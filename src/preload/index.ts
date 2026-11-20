@@ -28,6 +28,15 @@ const api: TermiaApi = {
   projects: {
     resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
   },
+  routes: {
+    list: () => ipcRenderer.invoke('routes:list'),
+    addFavorite: (path) => ipcRenderer.invoke('routes:addFavorite', path),
+    updateFavorite: (path, patch) => ipcRenderer.invoke('routes:updateFavorite', path, patch),
+    removeFavorite: (path) => ipcRenderer.invoke('routes:removeFavorite', path),
+    touchRecent: (path) => ipcRenderer.invoke('routes:touchRecent', path),
+    exists: (paths) => ipcRenderer.invoke('routes:exists', paths),
+    onChange: (cb) => subscribe('routes:changed', cb)
+  },
   app: {
     closeWindow: () => ipcRenderer.send('app:closeWindow'),
     setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n)

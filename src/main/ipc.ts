@@ -1,12 +1,16 @@
 import { ipcMain, shell, type WebContents } from 'electron'
+import type { RoutesSnapshot } from '../shared/types'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
+import type { RoutesStore } from './store/RoutesStore'
 import {
   InvalidInputError,
   asAbsolutePath,
   asConsoleId,
   asDimension,
   asExternalUrl,
+  asFavoritePatch,
+  asPathList,
   asNonNegativeInt,
   asPtyInput,
   asSpawnRequest
@@ -44,6 +48,26 @@ export function registerAppIpc(
   })
   onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
   onChannel(isTrusted, 'app:setBusyCount', (n) => deps.setBusyCount(asNonNegativeInt(n)))
+}
+
+export function registerRoutesIpc(
+  store: RoutesStore,
+  isTrusted: SenderCheck,
+  notify: (snapshot: RoutesSnapshot) => void
+): void {
+  const changed = async (p: Promise<RoutesSnapshot>): Promise<RoutesSnapshot> => {
+    const snapshot = await p
+    notify(snapshot)
+    return snapshot
+  }
+  handleChannel(isTrusted, 'routes:list', () => store.load())
+  handleChannel(isTrusted, 'routes:addFavorite', (path) => changed(store.addFavorite(asAbsolutePath(path))))
+  handleChannel(isTrusted, 'routes:updateFavorite', (path, patch) =>
+    changed(store.updateFavorite(asAbsolutePath(path), asFavoritePatch(patch)))
+  )
+  handleChannel(isTrusted, 'routes:removeFavorite', (path) => changed(store.removeFavorite(asAbsolutePath(path))))
+  handleChannel(isTrusted, 'routes:touchRecent', (path) => changed(store.touchRecent(asAbsolutePath(path))))
+  handleChannel(isTrusted, 'routes:exists', (paths) => store.exists(asPathList(paths)))
 }
 
 export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: SenderCheck): void {

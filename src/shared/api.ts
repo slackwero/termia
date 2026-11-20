@@ -1,6 +1,8 @@
 import type {
   ConsoleId,
+  FavoritePatch,
   MenuAction,
+  RoutesSnapshot,
   PtyDataEvent,
   ProjectInfo,
   PtyExitEvent,
@@ -25,6 +27,16 @@ export interface TermiaPtyApi {
   onExit(cb: (e: PtyExitEvent) => void): Unsubscribe
 }
 
+export interface TermiaRoutesApi {
+  list(): Promise<RoutesSnapshot>
+  addFavorite(path: string): Promise<RoutesSnapshot>
+  updateFavorite(path: string, patch: FavoritePatch): Promise<RoutesSnapshot>
+  removeFavorite(path: string): Promise<RoutesSnapshot>
+  touchRecent(path: string): Promise<RoutesSnapshot>
+  exists(paths: string[]): Promise<Record<string, boolean>>
+  onChange(cb: (s: RoutesSnapshot) => void): Unsubscribe
+}
+
 export interface TermiaProjectsApi {
   resolve(cwd: string): Promise<ProjectInfo>
 }
@@ -38,6 +50,7 @@ export interface TermiaAppApi {
 export interface TermiaApi {
   pty: TermiaPtyApi
   projects: TermiaProjectsApi
+  routes: TermiaRoutesApi
   app: TermiaAppApi
   config: { renderer: RendererKind }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe

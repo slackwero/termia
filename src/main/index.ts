@@ -2,9 +2,10 @@ import { app, dialog, Menu, type BrowserWindow, type WebContents } from 'electro
 import { existsSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import * as pty from 'node-pty'
-import { registerAppIpc, registerProjectsIpc, registerPtyIpc } from './ipc'
+import { registerAppIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
 import { buildAppMenu } from './menu'
 import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
+import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { createMainWindow } from './window'
@@ -67,6 +68,9 @@ void app.whenReady().then(() => {
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
+  registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
+  })
   registerAppIpc(isTrusted, {
     closeWindow: () => {
       // La interfaz la cierra al quedar sin consolas: no hay nada que confirmar.

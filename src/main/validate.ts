@@ -1,4 +1,5 @@
-import type { SpawnRequest } from '../shared/types'
+import { isPaletteColor } from '../shared/palette'
+import type { FavoritePatch, SpawnRequest } from '../shared/types'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
 // Cada validador devuelve el valor ya con su tipo, o lanza.
@@ -57,6 +58,32 @@ export function asExternalUrl(x: unknown): string {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new InvalidInputError('enlace inválido')
   return x
+}
+
+const MAX_NAME = 80
+const MAX_PATHS = 200
+
+export function asFavoritePatch(x: unknown): FavoritePatch {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('cambio inválido')
+  const r = x as Record<string, unknown>
+  const patch: FavoritePatch = {}
+  if (r.name !== undefined) {
+    if (r.name === null) patch.name = null
+    else if (typeof r.name === 'string' && r.name.length <= MAX_NAME && !CONTROL_CHARS.test(r.name)) {
+      patch.name = r.name.trim() || null
+    } else throw new InvalidInputError('nombre inválido')
+  }
+  if (r.color !== undefined) {
+    if (r.color === null) patch.color = null
+    else if (isPaletteColor(r.color)) patch.color = r.color
+    else throw new InvalidInputError('color inválido')
+  }
+  return patch
+}
+
+export function asPathList(x: unknown): string[] {
+  if (!Array.isArray(x) || x.length > MAX_PATHS) throw new InvalidInputError('lista de rutas inválida')
+  return x.map(asAbsolutePath)
 }
 
 export function asSpawnRequest(x: unknown): SpawnRequest {

@@ -4,6 +4,8 @@ import {
   asConsoleId,
   asDimension,
   asExternalUrl,
+  asFavoritePatch,
+  asPathList,
   asPtyInput,
   asSpawnRequest,
   isConsoleId
@@ -41,6 +43,21 @@ describe('validadores de IPC', () => {
     expect(() => asExternalUrl('x-apple.systempreferences:')).toThrow()
     expect(() => asExternalUrl('no es url')).toThrow()
     expect(() => asExternalUrl(`https://a.com/${'x'.repeat(3000)}`)).toThrow()
+  })
+  it('asFavoritePatch valida nombre y color', () => {
+    expect(asFavoritePatch({ name: ' Demo ', color: '#C792EA' })).toEqual({ name: 'Demo', color: '#C792EA' })
+    expect(asFavoritePatch({ name: null, color: null })).toEqual({ name: null, color: null })
+    expect(asFavoritePatch({})).toEqual({})
+    expect(() => asFavoritePatch({ color: '#000000' })).toThrow()
+    expect(() => asFavoritePatch({ name: 'x'.repeat(81) })).toThrow()
+    expect(() => asFavoritePatch({ name: 'a\nb' })).toThrow()
+    expect(() => asFavoritePatch(null)).toThrow()
+  })
+  it('asPathList acepta hasta 200 rutas absolutas', () => {
+    expect(asPathList(['/a', '/b'])).toEqual(['/a', '/b'])
+    expect(() => asPathList(['rel'])).toThrow()
+    expect(() => asPathList(Array.from({ length: 201 }, (_, i) => `/p${i}`))).toThrow()
+    expect(() => asPathList('/a')).toThrow()
   })
   it('asSpawnRequest valida tamaño y carpeta', () => {
     expect(asSpawnRequest({ cols: 80, rows: 24 })).toEqual({ cols: 80, rows: 24 })

@@ -1,5 +1,8 @@
 // Contrato entre el proceso principal, el preload y la interfaz.
 
+import type { PaletteColor } from './palette'
+import type { RecentRoute } from './recents'
+
 export type ConsoleId = string
 
 export interface SpawnRequest {
@@ -28,6 +31,24 @@ export interface ProjectInfo {
   root: string
   name: string
   inRepo: boolean
+}
+
+// Una ruta fijada por el usuario en la vista Rutas.
+export interface FavoriteRoute {
+  path: string
+  name: string | null
+  color: PaletteColor | null
+  addedAt: number
+}
+
+export interface FavoritePatch {
+  name?: string | null
+  color?: PaletteColor | null
+}
+
+export interface RoutesSnapshot {
+  favorites: FavoriteRoute[]
+  recents: RecentRoute[]
 }
 
 // Acciones del menú de la app. Los atajos de teclado pasan por el menú.
