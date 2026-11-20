@@ -43,6 +43,11 @@ describe('parseLimits', () => {
     )
     expect(parseLimits(fiveHour(1, { resets_at: 'mañana' }), 1).fiveHourResetsAt).toBeNull()
   })
+  it('un reinicio absurdo se ignora sin perder el porcentaje', () => {
+    const s = parseLimits(fiveHour(42, { resets_at: 1e20 }), 1)
+    expect(s.fiveHour).toBe(42)
+    expect(s.fiveHourResetsAt).toBeNull()
+  })
 })
 
 describe('isFiveHourStale', () => {

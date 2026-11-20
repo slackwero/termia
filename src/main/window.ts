@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 // La ventana principal. Toda la seguridad de la interfaz se fija aquí:
 // la interfaz no tiene acceso a Node y solo ve la API del preload.
-export function createMainWindow(): BrowserWindow {
+export function createMainWindow(opts: { renderer: 'webgl' | 'dom' }): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -23,7 +23,7 @@ export function createMainWindow(): BrowserWindow {
       // El renderer DOM deja el texto de la consola en la página; las pruebas lo usan.
       // La carpeta personal sirve para abreviar rutas con ~ en la interfaz.
       additionalArguments: [
-        `--termia-renderer=${process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl'}`,
+        `--termia-renderer=${opts.renderer}`,
         `--termia-home=${homedir()}`
       ]
     }

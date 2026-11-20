@@ -54,6 +54,9 @@ export async function launchApp(
   opts.prepare?.({ home, userData })
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
+  // La configuración de zsh de quien corre las pruebas no debe colarse.
+  delete env.ZDOTDIR
+  delete env.HISTFILE
   Object.assign(env, { HOME: home, TERMIA_USER_DATA_DIR: userData, TERMIA_RENDERER: 'dom' }, opts.env)
   // A veces, sobre todo justo después de recompilar, Playwright no recibe la
   // ventana aunque la app arranque. Se reintenta una vez, dejando registrado lo

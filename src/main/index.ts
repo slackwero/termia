@@ -1,25 +1,54 @@
 import { app, dialog, Menu, type BrowserWindow, type WebContents } from 'electron'
-import { existsSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
+import { join } from 'node:path'
 import * as pty from 'node-pty'
-import { limitsFile, userDataDir } from './paths'
+import { limitsFile, testHooksAllowed, userDataDir } from './paths'
 import { registerAppIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
 import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
 import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
+import { isDirectory, resolveCwd } from './pty/cwd'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { createMainWindow } from './window'
 
-// TERMIA_USER_DATA_DIR existe solo para las pruebas: una carpeta de datos temporal.
-const userDataOverride = process.env.TERMIA_USER_DATA_DIR
+function readPackageJson(): Record<string, unknown> {
+  try {
+    return JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+// Las variables de prueba solo valen en desarrollo o en la variante de prueba:
+// la app instalada las ignora.
+const testHooks = testHooksAllowed({ isPackaged: app.isPackaged, packageJson: readPackageJson() })
+// Una carpeta de datos temporal, para las pruebas.
+const userDataOverride = testHooks ? process.env.TERMIA_USER_DATA_DIR : undefined
 app.setPath(
   'userData',
   userDataDir({ isPackaged: app.isPackaged, appData: app.getPath('appData'), override: userDataOverride })
 )
 
 let mainWindow: BrowserWindow | null = null
+
+// Si la interfaz se cae, sus consolas quedarían huérfanas: se cierran y la
+// ventana se recarga con una consola nueva. Una sola vez cada 10 s, para no
+// entrar en un bucle si se cae al arrancar.
+let lastCrashReload = 0
+function watchRendererCrash(win: BrowserWindow): void {
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return
+    ptyManager.disposeAll()
+    busyCount = 0
+    const now = Date.now()
+    if (now - lastCrashReload < 10_000 || win.isDestroyed()) return
+    lastCrashReload = now
+    win.webContents.reload()
+  })
+}
 // Consolas con un comando en curso, según la interfaz.
 let busyCount = 0
 // La interfaz pidió cerrar porque se quedó sin consolas.
@@ -35,10 +64,6 @@ function userShell(): string {
   return '/bin/zsh'
 }
 
-function resolveCwd(cwd: string | undefined): string {
-  if (cwd && existsSync(cwd) && statSync(cwd).isDirectory()) return cwd
-  return homedir()
-}
 
 const ptyManager = new PtyManager({
   spawn: (file, args, opts) => pty.spawn(file, args, opts),
@@ -58,7 +83,8 @@ const ptyManager = new PtyManager({
       home: homedir(),
       nonce
     }),
-  resolveCwd
+  // La carpeta ya llega resuelta por el IPC (resolveCwd, asíncrona).
+  resolveCwd: (cwd) => cwd ?? homedir()
 })
 
 // Ninguna página puede abrir ventanas, navegar ni incrustar otras páginas.
@@ -77,7 +103,7 @@ app.on('will-quit', () => ptyManager.disposeAll())
 void app.whenReady().then(() => {
   const isTrusted = (sender: WebContents): boolean =>
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
-  registerPtyIpc(ptyManager, isTrusted)
+  registerPtyIpc(ptyManager, isTrusted, (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }))
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
@@ -109,7 +135,8 @@ void app.whenReady().then(() => {
       { isPackaged: app.isPackaged }
     )
   )
-  mainWindow = createMainWindow()
+  mainWindow = createMainWindow({ renderer: testHooks && process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl' })
+  watchRendererCrash(mainWindow)
   mainWindow.on('close', (event) => {
     if (closingWithoutConsoles || !mainWindow) return
     // Lo que informa la interfaz, más los procesos en primer plano que ve el

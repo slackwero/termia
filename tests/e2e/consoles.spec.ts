@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
@@ -11,6 +12,25 @@ test('una consola real responde', async () => {
   await typeInConsole(win, 'echo hola-$((40+2))\n')
   await expect(win.locator(ACTIVE_ROWS)).toContainText('hola-42')
   await closeApp(app)
+})
+
+test('las pruebas no usan la configuración de zsh de quien las corre', async () => {
+  // Un ZDOTDIR en el entorno de quien corre las pruebas no debe colarse.
+  const ajeno = mkdtempSync(join(tmpdir(), 'termia-zdotdir-ajeno-'))
+  writeFileSync(join(ajeno, '.zshrc'), 'echo CONFIG-AJENA-CARGADA\n')
+  const before = process.env.ZDOTDIR
+  process.env.ZDOTDIR = ajeno
+  try {
+    const { app, win } = await launchApp()
+    await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('~ · zsh')
+    await typeInConsole(win, 'echo listo-$((2+3))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('listo-5')
+    await expect(win.locator(ACTIVE_ROWS)).not.toContainText('CONFIG-AJENA-CARGADA')
+    await closeApp(app)
+  } finally {
+    if (before === undefined) delete process.env.ZDOTDIR
+    else process.env.ZDOTDIR = before
+  }
 })
 
 test('⌘T abre otra pestaña y ⌘W la cierra', async () => {

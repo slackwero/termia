@@ -36,7 +36,10 @@ function resetsAt(x: unknown): string | null {
     const parsed = Date.parse(x)
     if (Number.isFinite(parsed)) ms = parsed
   }
-  return ms === null ? null : new Date(ms).toISOString()
+  if (ms === null) return null
+  const date = new Date(ms)
+  // Una fecha fuera de rango no lanza: se ignora y los porcentajes se conservan.
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
 
 function field(obj: unknown, key: string): unknown {

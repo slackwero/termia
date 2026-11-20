@@ -80,8 +80,15 @@ export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: Sender
   handleChannel(isTrusted, 'projects:resolve', (cwd) => resolver.resolve(asAbsolutePath(cwd)))
 }
 
-export function registerPtyIpc(manager: PtyManager, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'pty:spawn', (req) => manager.spawn(asSpawnRequest(req)))
+export function registerPtyIpc(
+  manager: PtyManager,
+  isTrusted: SenderCheck,
+  resolveCwd: (cwd: string | undefined) => Promise<string>
+): void {
+  handleChannel(isTrusted, 'pty:spawn', async (req) => {
+    const r = asSpawnRequest(req)
+    return manager.spawn({ ...r, cwd: await resolveCwd(r.cwd) })
+  })
   handleChannel(isTrusted, 'pty:foreground', (id) => manager.foregroundProcess(asConsoleId(id)))
   onChannel(isTrusted, 'pty:write', (id, data) => manager.write(asConsoleId(id), asPtyInput(data)))
   onChannel(isTrusted, 'pty:writeBinary', (id, bytes) => manager.write(asConsoleId(id), asPtyBytes(bytes)))

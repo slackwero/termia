@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { extractFile } from '@electron/asar'
 import { FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -19,4 +20,12 @@ test('la app instalable tiene apagados los fuses que permiten correr código aje
   expect(on(FuseV1Options.EnableNodeCliInspectArguments)).toBe(false)
   expect(on(FuseV1Options.OnlyLoadAppFromAsar)).toBe(true)
   expect(on(FuseV1Options.EnableEmbeddedAsarIntegrityValidation)).toBe(true)
+})
+
+test('la app instalable no lee las variables de prueba', () => {
+  const pkg = JSON.parse(
+    extractFile(resolve(APP, 'Contents/Resources/app.asar'), 'package.json').toString('utf8')
+  ) as Record<string, unknown>
+  expect(pkg.productName).toBe('TermIA')
+  expect(pkg.termiaTestBuild).toBeUndefined()
 })
