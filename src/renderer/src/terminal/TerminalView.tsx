@@ -35,7 +35,10 @@ const THEME = {
   brightBlue: '#A5CDFF',
   brightMagenta: '#D9B3F0',
   brightCyan: '#7FE3DA',
-  brightWhite: '#F5F7FA'
+  brightWhite: '#F5F7FA',
+  scrollbarSliderBackground: 'rgba(138, 147, 158, 0.25)',
+  scrollbarSliderHoverBackground: 'rgba(138, 147, 158, 0.4)',
+  scrollbarSliderActiveBackground: 'rgba(138, 147, 158, 0.55)'
 }
 
 export function TerminalView({ id, active }: { id: ConsoleId; active: boolean }): React.JSX.Element {

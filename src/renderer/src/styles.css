@@ -16,6 +16,8 @@
   --fail: #f5876b;
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --font-mono: 'SF Mono', Menlo, monospace;
+  /* Controles nativos (barras de desplazamiento, campos) en su versión oscura. */
+  color-scheme: dark;
 }
 
 html,
@@ -524,6 +526,15 @@ button {
   box-sizing: border-box;
   padding: 8px 4px 4px 16px;
   background: var(--bg);
+}
+
+/* xterm.js trae fondo negro y una sombra negra arriba; aquí usan el fondo de la app. */
+.terminal .xterm {
+  --vscode-scrollbar-shadow: transparent;
+}
+
+.terminal .xterm-viewport {
+  background-color: var(--bg) !important;
 }
 
 /* Marca de cada comando, en el margen izquierdo de la consola. */
