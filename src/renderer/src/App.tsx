@@ -66,13 +66,30 @@ function CloseConfirmation(): React.JSX.Element | null {
   )
 }
 
+// Aviso cuando una consola no se pudo abrir, con la razón y para reintentar.
+function SpawnError(): React.JSX.Element | null {
+  const spawnError = useAppState((s) => s.spawnError)
+  if (!spawnError) return null
+  return (
+    <div className="spawn-error" role="alert" data-testid="spawn-error">
+      <span>No se pudo abrir la consola: {spawnError}</span>
+      <button className="button button--small" onClick={() => void appStore.addConsoleNextToActive()}>
+        Reintentar
+      </button>
+      <button className="button button--small button--ghost" onClick={() => appStore.dismissSpawnError()}>
+        Cerrar
+      </button>
+    </div>
+  )
+}
+
 export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
 
   useEffect(() => {
-    startPtyRouting((id) => appStore.removeConsole(id))
+    startPtyRouting((id, exitCode) => appStore.handleExit(id, exitCode))
     startProcessPolling()
     const offMenu = window.termia.onMenu(handleMenu)
     if (!bootstrapped) {
@@ -95,6 +112,7 @@ export function App(): React.JSX.Element {
         )}
         <main className="main">
           <TabStrip />
+          <SpawnError />
           <div className="terminals">
             {consoles.map((c) => (
               <TerminalView key={c.id} id={c.id} active={c.id === activeId} />

@@ -83,8 +83,10 @@ button {
   flex: 1 1 0;
 }
 
-/* Límites de Claude */
+/* Límites de Claude. Fuera de la zona de arrastre: macOS no entrega el mouse
+   ahí, y los avisos al pasar el mouse (reinicio, dato viejo) no aparecerían. */
 .limits {
+  -webkit-app-region: no-drag;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -511,6 +513,20 @@ button {
 
 .tab-new {
   width: 40px;
+}
+
+.spawn-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #2a1a16;
+  border-bottom: 1px solid #6b3a2e;
+  color: var(--fail);
+}
+
+.spawn-error > span {
+  flex: 1 1 auto;
 }
 
 /* Consolas */

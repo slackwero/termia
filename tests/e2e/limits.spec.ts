@@ -17,6 +17,15 @@ test('la barra superior muestra los límites de Claude', async () => {
   await closeApp(app)
 })
 
+test('los límites reciben el mouse aunque estén en la barra para arrastrar', async () => {
+  const { app, win } = await launchApp()
+  const region = await win
+    .locator('[data-testid="limits"]')
+    .evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))
+  expect(region).toBe('no-drag')
+  await closeApp(app)
+})
+
 test('los límites se actualizan cuando cambia el archivo', async () => {
   const { app, win, userData } = await launchApp()
   const limits = win.locator('[data-testid="limits"]')

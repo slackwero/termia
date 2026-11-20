@@ -12,7 +12,7 @@ const pending = new Map<ConsoleId, string[]>()
 const terminals = new Map<ConsoleId, Terminal>()
 let routing = false
 
-export function startPtyRouting(onExit: (id: ConsoleId) => void): void {
+export function startPtyRouting(onExit: (id: ConsoleId, exitCode: number) => void): void {
   if (routing) return
   routing = true
   window.termia.pty.onData(({ id, data }) => {
@@ -25,9 +25,9 @@ export function startPtyRouting(onExit: (id: ConsoleId) => void): void {
     list.push(data)
     pending.set(id, list)
   })
-  window.termia.pty.onExit(({ id }) => {
+  window.termia.pty.onExit(({ id, exitCode }) => {
     pending.delete(id)
-    onExit(id)
+    onExit(id, exitCode)
   })
 }
 

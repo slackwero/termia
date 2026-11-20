@@ -47,6 +47,46 @@ describe('consoleReducer', () => {
   })
 })
 
+describe('texto escrito durante un comando', () => {
+  it('cuenta para el prompt siguiente: zsh lo deja en la línea', () => {
+    const typedAhead = consoleReducer(s2, { type: 'userInput' })
+    const next = consoleReducer(typedAhead, { type: 'promptStart' })
+    expect(next.typedSincePrompt).toBe(true)
+    expect(routeClickAction(next, false)).toBe('new')
+  })
+  it('sin escribir durante el comando, el prompt siguiente queda limpio', () => {
+    const next = consoleReducer(s3, { type: 'promptStart' })
+    expect(routeClickAction(next, false)).toBe('cd')
+  })
+  it('el prompt de después vuelve a estar limpio', () => {
+    const typedAhead = consoleReducer(consoleReducer(s2, { type: 'userInput' }), { type: 'promptStart' })
+    const again = consoleReducer(consoleReducer(typedAhead, { type: 'commandStart', at: 20 }), { type: 'promptStart' })
+    expect(again.typedSincePrompt).toBe(false)
+  })
+})
+
+describe('shell que terminó con error', () => {
+  it('queda marcada y no cuenta como ocupada', () => {
+    const exited = consoleReducer(s2, { type: 'exited', exitCode: 3 })
+    expect(exited).toMatchObject({ phase: 'exited', lastExitCode: 3 })
+    expect(isBusy(exited)).toBe(false)
+    expect(routeClickAction(exited, false)).toBe('new')
+  })
+  it('las marcas que xterm.js procese después no la reviven', () => {
+    // El aviso de salida puede llegar antes de que xterm.js termine de procesar
+    // la salida anterior, con las marcas del comando `exit`.
+    let s = consoleReducer(s1, { type: 'exited', exitCode: 3 })
+    s = consoleReducer(s, { type: 'commandLine', commandLine: 'exit 3' })
+    s = consoleReducer(s, { type: 'commandStart', at: 99 })
+    s = consoleReducer(s, { type: 'promptStart' })
+    expect(s).toMatchObject({ phase: 'exited', commandLine: null, lastExitCode: 3 })
+  })
+  it('se puede renombrar aunque haya terminado', () => {
+    const exited = consoleReducer(s1, { type: 'exited', exitCode: 3 })
+    expect(consoleReducer(exited, { type: 'rename', name: 'roto' }).manualName).toBe('roto')
+  })
+})
+
 describe('routeClickAction', () => {
   it('en el prompt sin texto escrito hace cd', () => {
     expect(routeClickAction(s1, false)).toBe('cd')

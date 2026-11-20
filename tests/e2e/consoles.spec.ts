@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 const tabs = '[data-testid="tab"]'
@@ -37,6 +39,54 @@ test('exit en la última pestaña cierra la app', async () => {
   const closed = app.waitForEvent('close')
   await typeInConsole(win, 'exit\n')
   await closed
+})
+
+test('una shell que termina con error deja la pestaña con el aviso', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(ACTIVE_ROWS)).toBeVisible()
+  await typeInConsole(win, 'exit 3\n')
+  await expect(win.locator(ACTIVE_ROWS)).toContainText('terminó con código 3')
+  await expect(win.locator(tabs)).toHaveCount(1)
+  await expect(win.locator(tabs).first()).toContainText('terminó')
+  await closeApp(app)
+})
+
+test('con la ventana oculta, la salida abundante no se frena', async () => {
+  const { app, win, home } = await launchApp()
+  await expect(win.locator(ACTIVE_ROWS)).toBeVisible()
+  const marker = join(home, 'listo')
+  // Primero se oculta y se espera, para que Chromium alcance a tratar la página
+  // como de fondo. La salida empieza después.
+  await typeInConsole(win, `sleep 3; seq 1 2000000; touch '${marker}'\n`)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.hide())
+  await expect.poll(() => existsSync(marker), { timeout: 20_000 }).toBe(true)
+  await closeApp(app)
+})
+
+test('un enlace OSC 8 se abre en el navegador', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(ACTIVE_ROWS)).toBeVisible()
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as unknown as { __opened: string[] }).__opened = opened
+    shell.openExternal = async (url: string) => {
+      opened.push(url)
+    }
+  })
+  await typeInConsole(win, "printf '\\e]8;;https://example.com/termia\\e\\\\enlace-termia\\e]8;;\\e\\\\\\n'\n")
+  // La fila de salida es la que dice solo "enlace-termia" (la del comando también lo nombra).
+  const row = win.locator(`${ACTIVE_ROWS} > div`).filter({ hasText: /^\s*enlace-termia\s*$/ })
+  await expect(row).toHaveCount(1)
+  // Las filas quedan debajo de las capas de xterm.js que reciben el mouse: se hace
+  // clic en las coordenadas de la fila, como un usuario, no sobre el elemento.
+  const box = await row.boundingBox()
+  if (!box) throw new Error('la fila del enlace no tiene posición')
+  await win.mouse.move(box.x + 12, box.y + box.height / 2)
+  await win.mouse.click(box.x + 12, box.y + box.height / 2)
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened))
+    .toEqual(['https://example.com/termia'])
+  await closeApp(app)
 })
 
 test('yes no congela la ventana', async () => {

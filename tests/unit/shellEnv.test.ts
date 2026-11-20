@@ -55,6 +55,19 @@ describe('childBaseEnv', () => {
       })
     ).toEqual({ PATH: '/bin', HOME: '/Users/ana' })
   })
+  it('no pasa las marcas de una sesión de Claude Code que haya lanzado TermIA', () => {
+    expect(
+      childBaseEnv({
+        PATH: '/bin',
+        CLAUDECODE: '1',
+        CLAUDE_CODE_CHILD_SESSION: '1',
+        CLAUDE_CODE_SESSION_ID: 'abc',
+        CLAUDE_CODE_MESSAGING_TOKEN: 'secreto',
+        CLAUDE_PID: '123',
+        CLAUDE_EFFORT: 'high'
+      })
+    ).toEqual({ PATH: '/bin' })
+  })
 })
 
 describe('integrationDir', () => {

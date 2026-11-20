@@ -1,0 +1,12 @@
+# Variante solo para las pruebas (npm run test:packaged): igual a la app real,
+# salvo que deja encendida la inspección, que Playwright necesita para manejar la
+# app. Va a release-test/ y no se instala ni se reparte.
+extends: electron-builder.yml
+directories:
+  output: release-test
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: true
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true

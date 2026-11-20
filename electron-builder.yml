@@ -16,6 +16,16 @@ extraResources:
 # node-pty es nativo y lanza spawn-helper: tiene que quedar fuera del asar.
 asarUnpack:
   - node_modules/node-pty/**
+# Una terminal suele tener permisos de privacidad de macOS (Acceso total al
+# disco, por ejemplo). Estos fuses impiden que otro proceso lance TermIA como un
+# Node cualquiera, le pase NODE_OPTIONS o se le conecte con --inspect para usar
+# esos permisos, y exigen cargar la app desde su asar con integridad verificada.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
 mac:
   target:
     - target: dir

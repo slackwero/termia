@@ -1,5 +1,6 @@
 {
   "name": "termia",
+  "productName": "TermIA",
   "version": "0.1.0",
   "description": "Una app de terminal para macOS, a medio camino entre Warp y VS Code, con integración a Claude Code.",
   "private": true,
@@ -23,12 +24,13 @@
     "postinstall": "install-electron && electron-rebuild -f -w node-pty",
     "test:integration": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts",
     "dist": "electron-vite build && electron-builder --mac --arm64",
-    "test:packaged": "playwright test -c playwright.packaged.config.ts"
+    "test:packaged": "electron-builder --mac dir --arm64 --config electron-builder.test.yml && playwright test -c playwright.packaged.config.ts"
   },
   "dependencies": {
     "node-pty": "1.1.0"
   },
   "devDependencies": {
+    "@electron/fuses": "1.8.0",
     "@electron/rebuild": "4.2.1",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",

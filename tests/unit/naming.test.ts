@@ -33,6 +33,9 @@ describe('composeTabName', () => {
   it('el nombre manual manda', () => {
     expect(composeTabName({ ...base, phase: 'prompt', commandLine: null, manualName: 'servidor' }).full).toBe('servidor')
   })
+  it('una shell que terminó lo dice', () => {
+    expect(composeTabName({ ...base, phase: 'exited', commandLine: null }).full).toBe('termia · terminó')
+  })
   it('sin proyecto muestra solo la actividad', () => {
     expect(composeTabName({ ...base, project: null, phase: 'prompt', commandLine: null }).full).toBe('zsh')
   })

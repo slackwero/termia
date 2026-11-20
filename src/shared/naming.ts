@@ -1,6 +1,7 @@
 // "prompt": la shell espera un comando. "running": corre un comando.
 // "unknown": no hay integración de shell (otra shell, ssh, etc.).
-export type ConsolePhase = 'prompt' | 'running' | 'unknown'
+// "exited": la shell terminó con error y la pestaña quedó abierta para leerlo.
+export type ConsolePhase = 'prompt' | 'running' | 'unknown' | 'exited'
 
 const MAX_ACTIVITY = 24
 
@@ -35,6 +36,7 @@ export function composeTabName(i: TabNameInput): TabName {
 }
 
 function activityOf(i: TabNameInput): string {
+  if (i.phase === 'exited') return 'terminó'
   if (i.phase === 'running') return i.commandLine ?? i.processName ?? i.shellName
   if (i.phase === 'unknown') return i.processName ?? i.shellName
   return i.shellName

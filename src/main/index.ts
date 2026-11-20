@@ -2,7 +2,7 @@ import { app, dialog, Menu, type BrowserWindow, type WebContents } from 'electro
 import { existsSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import * as pty from 'node-pty'
-import { join } from 'node:path'
+import { limitsFile, userDataDir } from './paths'
 import { registerAppIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
@@ -12,9 +12,12 @@ import { PtyManager } from './pty/PtyManager'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { createMainWindow } from './window'
 
-// Solo para las pruebas: permite usar una carpeta de datos temporal.
+// TERMIA_USER_DATA_DIR existe solo para las pruebas: una carpeta de datos temporal.
 const userDataOverride = process.env.TERMIA_USER_DATA_DIR
-if (userDataOverride) app.setPath('userData', userDataOverride)
+app.setPath(
+  'userData',
+  userDataDir({ isPackaged: app.isPackaged, appData: app.getPath('appData'), override: userDataOverride })
+)
 
 let mainWindow: BrowserWindow | null = null
 // Consolas con un comando en curso, según la interfaz.
@@ -63,7 +66,10 @@ app.on('web-contents-created', (_event, contents) => {
 })
 
 app.on('window-all-closed', () => app.quit())
-app.on('before-quit', () => ptyManager.disposeAll())
+// will-quit llega cuando la salida ya es definitiva: después de que la ventana
+// aceptó cerrarse. En before-quit sería demasiado pronto, porque el diálogo
+// "Hay comandos en curso" todavía puede cancelarla.
+app.on('will-quit', () => ptyManager.disposeAll())
 
 void app.whenReady().then(() => {
   const isTrusted = (sender: WebContents): boolean =>
@@ -73,11 +79,14 @@ void app.whenReady().then(() => {
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
   })
-  const limits = new ClaudeLimitsWatcher(join(app.getPath('userData'), 'claude-statusline.json'), (snapshot) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('limits:changed', snapshot)
-  })
+  const limits = new ClaudeLimitsWatcher(
+    limitsFile({ appData: app.getPath('appData'), override: userDataOverride }),
+    (snapshot) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('limits:changed', snapshot)
+    }
+  )
   limits.start()
-  app.on('before-quit', () => limits.stop())
+  app.on('will-quit', () => limits.stop())
   registerLimitsIpc(limits, isTrusted)
   registerAppIpc(isTrusted, {
     closeWindow: () => {

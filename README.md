@@ -44,6 +44,8 @@ cp -R release/mac-arm64/TermIA.app /Applications/
 
 La app lleva una firma ad-hoc: abre sin problemas en la Mac donde se compiló. Para repartirla a otras personas hace falta firmarla con un Developer ID de Apple y notarizarla.
 
+Como una terminal suele tener permisos de privacidad de macOS (Acceso total al disco, por ejemplo), la app instalable apaga los fuses de Electron que permitirían a otro proceso usarla para correr su propio código: `RunAsNode`, `NODE_OPTIONS` y `--inspect`.
+
 ## Límites de uso de Claude
 
 Claude Code le pasa los límites de uso de tu plan a la statusline, y solo mientras hay una sesión abierta. Para que TermIA los vea, agrega esta línea a tu script de statusline (`$input` es la variable donde tu script guarda lo que recibe por la entrada estándar; el nombre depende de tu script):

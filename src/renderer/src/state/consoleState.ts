@@ -15,6 +15,9 @@ export interface ConsoleState {
   project: ProjectInfo | null
   manualName: string | null
   typedSincePrompt: boolean
+  // Lo tecleado mientras corre un comando queda en la tty y zsh lo pone en la
+  // línea del prompt siguiente: ese prompt no está limpio.
+  typedDuringCommand: boolean
 }
 
 export type ConsoleEvent =
@@ -27,6 +30,7 @@ export type ConsoleEvent =
   | { type: 'process'; name: string | null }
   | { type: 'rename'; name: string | null }
   | { type: 'userInput' }
+  | { type: 'exited'; exitCode: number }
 
 export function initialConsoleState(id: ConsoleId, shellName: string): ConsoleState {
   return {
@@ -40,14 +44,26 @@ export function initialConsoleState(id: ConsoleId, shellName: string): ConsoleSt
     processName: null,
     project: null,
     manualName: null,
-    typedSincePrompt: false
+    typedSincePrompt: false,
+    typedDuringCommand: false
   }
 }
 
 export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
+  // Una shell que terminó no vuelve: el aviso de salida puede llegar antes de que
+  // xterm.js procese la salida anterior, y esas marcas no deben revivirla.
+  if (s.phase === 'exited' && e.type !== 'rename') return s
   switch (e.type) {
     case 'promptStart':
-      return { ...s, phase: 'prompt', commandLine: null, commandStartedAt: null, processName: null, typedSincePrompt: false }
+      return {
+        ...s,
+        phase: 'prompt',
+        commandLine: null,
+        commandStartedAt: null,
+        processName: null,
+        typedSincePrompt: s.typedDuringCommand,
+        typedDuringCommand: false
+      }
     case 'commandStart':
       return { ...s, phase: 'running', commandStartedAt: e.at }
     case 'commandEnd':
@@ -65,7 +81,10 @@ export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
       return { ...s, manualName: name }
     }
     case 'userInput':
+      if (s.phase === 'running') return s.typedDuringCommand ? s : { ...s, typedDuringCommand: true }
       return s.typedSincePrompt ? s : { ...s, typedSincePrompt: true }
+    case 'exited':
+      return { ...s, phase: 'exited', lastExitCode: e.exitCode, commandLine: null, processName: null }
   }
 }
 

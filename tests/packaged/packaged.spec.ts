@@ -3,7 +3,9 @@ import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const APP = resolve(__dirname, '../../release/mac-arm64/TermIA.app/Contents/MacOS/TermIA')
+// La variante de prueba (electron-builder.test.yml): igual a la real, con la
+// inspección encendida para que Playwright pueda manejarla.
+const APP = resolve(__dirname, '../../release-test/mac-arm64/TermIA.app/Contents/MacOS/TermIA')
 const ROWS = '[data-testid="terminal"][data-active="true"] .xterm-rows'
 
 // Entorno mínimo, como el que recibe una app abierta desde el Dock: sin LANG

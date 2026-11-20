@@ -23,6 +23,8 @@ export interface AppState {
   missing: Readonly<Record<string, boolean>>
   // Colores que el usuario eligió para sus favoritas, por ruta.
   colorOverrides: Readonly<Record<string, PaletteColor>>
+  // Por qué no se pudo abrir la última consola, para mostrarlo.
+  spawnError: string | null
 }
 
 function overridesFrom(snapshot: RoutesSnapshot): Record<string, PaletteColor> {
@@ -43,7 +45,8 @@ let state: AppState = {
   confirmCloseId: null,
   routes: { favorites: [], recents: [] },
   missing: {},
-  colorOverrides: {}
+  colorOverrides: {},
+  spawnError: null
 }
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
@@ -77,9 +80,31 @@ export const appStore = {
     }
   },
 
+  // Abre una consola. Si la shell no arranca, el error queda en el estado para
+  // mostrarlo: nunca una ventana vacía sin explicación.
   async addConsole(cwd?: string): Promise<void> {
-    const { id, shellName } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
-    setState({ consoles: [...state.consoles, initialConsoleState(id, shellName)], activeId: id })
+    try {
+      const { id, shellName } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
+      setState({ consoles: [...state.consoles, initialConsoleState(id, shellName)], activeId: id, spawnError: null })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      setState({ spawnError: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })
+    }
+  },
+
+  dismissSpawnError(): void {
+    setState({ spawnError: null })
+  },
+
+  // La shell terminó. Si salió bien, se cierra su pestaña. Si salió con error,
+  // la pestaña queda abierta con el aviso, para que se pueda leer qué pasó.
+  handleExit(id: ConsoleId, exitCode: number): void {
+    if (exitCode === 0) {
+      appStore.removeConsole(id)
+      return
+    }
+    appStore.dispatch(id, { type: 'exited', exitCode })
+    getTerminal(id)?.write(`\r\n\x1b[2m[La shell terminó con código ${exitCode}. ⌘W cierra la pestaña.]\x1b[0m\r\n`)
   },
 
   // Una consola nueva en la carpeta de la activa, si se conoce.
@@ -113,6 +138,9 @@ export const appStore = {
       const command = quoteForCd(path)
       if (command) {
         window.termia.pty.write(active.id, `${command}\r`)
+        // La línea ya no está limpia hasta el próximo prompt: un segundo clic
+        // abre otra consola en vez de mandar otro cd encima.
+        appStore.dispatch(active.id, { type: 'userInput' })
         getTerminal(active.id)?.focus()
         return
       }

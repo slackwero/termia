@@ -35,13 +35,18 @@ export function buildShellEnv(o: ShellEnvOptions): ShellLaunch {
   return { file: o.shell, args: ['-l'], env }
 }
 
-// El entorno que heredan las consolas: el de la app, sin las variables internas
-// de Electron ni de TermIA. Una ELECTRON_RUN_AS_NODE que se colara, por
-// ejemplo, rompería las apps de Electron abiertas desde la consola.
+// Variables que no pasan a las consolas:
+// - las internas de Electron y de TermIA: una ELECTRON_RUN_AS_NODE que se
+//   colara, por ejemplo, rompería las apps de Electron abiertas desde la consola;
+// - las marcas de una sesión de Claude Code que haya lanzado TermIA: el Claude
+//   Code de una consola se creería subsesión de esa otra (sin transcripción y
+//   con su token de mensajería).
+const INHERITED_BLOCKLIST = /^(ELECTRON_|TERMIA_|CLAUDECODE$|CLAUDE_)/
+
 export function childBaseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(env)) {
-    if (value === undefined || key.startsWith('ELECTRON_') || key.startsWith('TERMIA_')) continue
+    if (value === undefined || INHERITED_BLOCKLIST.test(key)) continue
     out[key] = value
   }
   return out

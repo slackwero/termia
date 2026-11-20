@@ -55,7 +55,11 @@ export function TerminalView({ id, active }: { id: ConsoleId; active: boolean })
       fontSize: 13,
       cursorBlink: true,
       allowProposedApi: true,
-      theme: THEME
+      theme: THEME,
+      // Enlaces OSC 8 (ls --hyperlink, compiladores, etc.): al navegador, por el
+      // mismo camino validado que los enlaces de texto. Sin esto, xterm.js muestra
+      // un confirm() en inglés y luego intenta window.open, que la app bloquea.
+      linkHandler: { activate: (_event, uri) => window.termia.openExternal(uri) }
     })
     const fit = new FitAddon()
     term.loadAddon(fit)

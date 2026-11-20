@@ -54,6 +54,19 @@ test('clic con texto escrito abre una consola nueva', async () => {
   await closeApp(app)
 })
 
+test('lo escrito durante un comando no recibe el cd', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await typeInConsole(win, 'sleep 1\n')
+  await expect(win.locator(activeTab)).toContainText('sleep 1')
+  // Escrito por adelantado: zsh lo pondrá en la línea del prompt siguiente.
+  await typeInConsole(win, 'echo previo')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh', { timeout: 5000 })
+  await win.locator(favorites).first().click()
+  await expect(win.locator(tabs)).toHaveCount(2)
+  await closeApp(app)
+})
+
 test('⌘ clic abre siempre una consola nueva', async () => {
   const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
   await addDemoFavorite(win)
