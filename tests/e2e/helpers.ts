@@ -26,7 +26,7 @@ export async function clickMenu(app: ElectronApplication, id: string): Promise<v
 // app.close(), una prueba que termina justo después de un comando puede
 // encontrarse con ese diálogo y quedar esperando.
 export async function closeApp(app: ElectronApplication): Promise<void> {
-  const closed = app.waitForEvent('close')
+  const closed = app.waitForEvent('close', { timeout: 10_000 })
   await app
     .evaluate(({ BrowserWindow }) => {
       for (const w of BrowserWindow.getAllWindows()) w.destroy()

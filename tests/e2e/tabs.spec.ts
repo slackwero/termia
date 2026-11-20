@@ -68,6 +68,31 @@ test('cada pestaña lleva el color de su proyecto', async () => {
   await closeApp(app)
 })
 
+test('con muchas pestañas, se encogen para caber y la activa queda a la vista', async () => {
+  const { app, win } = await launchApp()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1100, 700))
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  for (let i = 2; i <= 6; i++) {
+    await clickMenu(app, 'new-console')
+    await expect(win.locator(tabs)).toHaveCount(i)
+  }
+  const strip = win.locator('nav.tabstrip')
+  // Seis pestañas caben sin desplazar la tira.
+  expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  for (let i = 7; i <= 14; i++) {
+    await clickMenu(app, 'new-console')
+    await expect(win.locator(tabs)).toHaveCount(i)
+  }
+  // Con catorce ya no caben, pero la activa (la última) se ve entera.
+  await win.waitForTimeout(300)
+  const stripBox = await strip.boundingBox()
+  const tabBox = await win.locator(activeTab).boundingBox()
+  expect(stripBox && tabBox).toBeTruthy()
+  expect(tabBox!.x).toBeGreaterThanOrEqual(stripBox!.x - 1)
+  expect(tabBox!.x + tabBox!.width).toBeLessThanOrEqual(stripBox!.x + stripBox!.width + 1)
+  await closeApp(app)
+})
+
 test('doble clic renombra y el nombre queda fijo', async () => {
   const { app, win } = await launchApp()
   await expect(win.locator(activeTab)).toContainText('~ · zsh')

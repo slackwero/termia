@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { composeTabName } from '../../../shared/naming'
 import { colorForProject, type PaletteColor } from '../../../shared/palette'
 import type { ConsoleState } from '../state/consoleState'
@@ -9,6 +9,12 @@ const NO_PROJECT_COLOR = '#8A939E'
 
 function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overrides: Readonly<Record<string, PaletteColor>> }) {
   const [editing, setEditing] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  // Si las pestañas no caben, la activa se trae a la vista.
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
   const name = composeTabName({
     project: c.project?.name ?? null,
     phase: c.phase,
@@ -27,6 +33,7 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
 
   return (
     <div
+      ref={ref}
       className={active ? 'tab tab--active' : 'tab'}
       data-testid="tab"
       data-active={active ? 'true' : 'false'}
