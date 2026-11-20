@@ -1,23 +1,41 @@
 import { useSyncExternalStore } from 'react'
 import type { ConsoleId } from '../../../shared/types'
-
-export interface ConsoleEntry {
-  id: ConsoleId
-  shellName: string
-}
+import { consoleReducer, initialConsoleState, isBusy, type ConsoleEvent, type ConsoleState } from './consoleState'
 
 export interface AppState {
-  consoles: ConsoleEntry[]
+  consoles: ConsoleState[]
   activeId: ConsoleId | null
   sidebarVisible: boolean
+  // Consola que pidió cerrarse con un comando en curso: espera confirmación.
+  confirmCloseId: ConsoleId | null
 }
 
-let state: AppState = { consoles: [], activeId: null, sidebarVisible: true }
+// Tiempo que se espera después de que empieza un comando para preguntar qué
+// proceso quedó en primer plano.
+const PROCESS_LOOKUP_DELAY_MS = 300
+const UNKNOWN_POLL_MS = 2000
+
+let state: AppState = { consoles: [], activeId: null, sidebarVisible: true, confirmCloseId: null }
 const listeners = new Set<() => void>()
+let lastBusyCount = 0
 
 function setState(next: Partial<AppState>): void {
   state = { ...state, ...next }
+  const busy = state.consoles.filter(isBusy).length
+  if (busy !== lastBusyCount) {
+    lastBusyCount = busy
+    window.termia.app.setBusyCount(busy)
+  }
   for (const listener of listeners) listener()
+}
+
+function findConsole(id: ConsoleId | null): ConsoleState | undefined {
+  return id ? state.consoles.find((c) => c.id === id) : undefined
+}
+
+async function lookupProcess(id: ConsoleId): Promise<void> {
+  const name = await window.termia.pty.foregroundProcess(id).catch(() => null)
+  appStore.dispatch(id, { type: 'process', name })
 }
 
 export const appStore = {
@@ -32,7 +50,53 @@ export const appStore = {
 
   async addConsole(cwd?: string): Promise<void> {
     const { id, shellName } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
-    setState({ consoles: [...state.consoles, { id, shellName }], activeId: id })
+    setState({ consoles: [...state.consoles, initialConsoleState(id, shellName)], activeId: id })
+  },
+
+  // Una consola nueva en la carpeta de la activa, si se conoce.
+  async addConsoleNextToActive(): Promise<void> {
+    await appStore.addConsole(findConsole(state.activeId)?.cwd ?? undefined)
+  },
+
+  dispatch(id: ConsoleId, e: ConsoleEvent): void {
+    const current = findConsole(id)
+    if (!current) return
+    const next = consoleReducer(current, e)
+    if (next === current) return
+    setState({ consoles: state.consoles.map((c) => (c.id === id ? next : c)) })
+    if (e.type === 'cwd') {
+      void window.termia.projects
+        .resolve(e.cwd)
+        .then((project) => {
+          // Solo si la consola sigue en esa carpeta.
+          if (findConsole(id)?.cwd === e.cwd) appStore.dispatch(id, { type: 'project', project })
+        })
+        .catch(() => {})
+    }
+    if (e.type === 'commandStart') setTimeout(() => void lookupProcess(id), PROCESS_LOOKUP_DELAY_MS)
+  },
+
+  // Pide cerrar una consola. Si está ocupada, primero pide confirmación.
+  async requestClose(id: ConsoleId): Promise<void> {
+    const c = findConsole(id)
+    if (!c) return
+    let busy = isBusy(c)
+    if (!busy) {
+      const name = await window.termia.pty.foregroundProcess(id).catch(() => null)
+      busy = !!name && name !== c.shellName
+    }
+    if (busy) setState({ confirmCloseId: id })
+    else appStore.closeConsole(id)
+  },
+
+  confirmClose(): void {
+    const id = state.confirmCloseId
+    setState({ confirmCloseId: null })
+    if (id) appStore.closeConsole(id)
+  },
+
+  cancelClose(): void {
+    setState({ confirmCloseId: null })
   },
 
   // Cierra la consola: SIGHUP a su shell y fuera la pestaña.
@@ -48,7 +112,8 @@ export const appStore = {
     const consoles = state.consoles.filter((c) => c.id !== id)
     let activeId = state.activeId
     if (activeId === id) activeId = consoles[Math.min(index, consoles.length - 1)]?.id ?? null
-    setState({ consoles, activeId })
+    const confirmCloseId = state.confirmCloseId === id ? null : state.confirmCloseId
+    setState({ consoles, activeId, confirmCloseId })
     if (consoles.length === 0) window.termia.app.closeWindow()
   },
 
@@ -72,6 +137,15 @@ export const appStore = {
   toggleSidebar(): void {
     setState({ sidebarVisible: !state.sidebarVisible })
   }
+}
+
+// Sin integración de shell, el nombre de la pestaña sale del proceso en primer plano.
+let polling: ReturnType<typeof setInterval> | null = null
+export function startProcessPolling(): void {
+  if (polling) return
+  polling = setInterval(() => {
+    for (const c of state.consoles) if (c.phase === 'unknown') void lookupProcess(c.id)
+  }, UNKNOWN_POLL_MS)
 }
 
 // El selector debe devolver una parte del estado, no un objeto nuevo.

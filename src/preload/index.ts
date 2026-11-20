@@ -29,7 +29,8 @@ const api: TermiaApi = {
     resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
   },
   app: {
-    closeWindow: () => ipcRenderer.send('app:closeWindow')
+    closeWindow: () => ipcRenderer.send('app:closeWindow'),
+    setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n)
   },
   config: { renderer },
   onMenu: (cb) => subscribe('menu:action', cb),

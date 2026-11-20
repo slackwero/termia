@@ -1,4 +1,4 @@
-import { app, Menu, type BrowserWindow, type WebContents } from 'electron'
+import { app, dialog, Menu, type BrowserWindow, type WebContents } from 'electron'
 import { existsSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import * as pty from 'node-pty'
@@ -14,6 +14,8 @@ const userDataOverride = process.env.TERMIA_USER_DATA_DIR
 if (userDataOverride) app.setPath('userData', userDataOverride)
 
 let mainWindow: BrowserWindow | null = null
+// Consolas con un comando en curso, según la interfaz.
+let busyCount = 0
 
 function userShell(): string {
   try {
@@ -65,7 +67,16 @@ void app.whenReady().then(() => {
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
-  registerAppIpc(isTrusted, { closeWindow: () => mainWindow?.close() })
+  registerAppIpc(isTrusted, {
+    closeWindow: () => {
+      // La interfaz la cierra al quedar sin consolas: no hay nada que confirmar.
+      busyCount = 0
+      mainWindow?.close()
+    },
+    setBusyCount: (n) => {
+      busyCount = n
+    }
+  })
   Menu.setApplicationMenu(
     buildAppMenu(
       (action) => {
@@ -75,6 +86,19 @@ void app.whenReady().then(() => {
     )
   )
   mainWindow = createMainWindow()
+  mainWindow.on('close', (event) => {
+    if (busyCount === 0 || !mainWindow) return
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Salir', 'Cancelar'],
+      defaultId: 1,
+      cancelId: 1,
+      message: busyCount === 1 ? 'Hay 1 comando en curso.' : `Hay ${busyCount} comandos en curso.`,
+      detail: '¿Salir igual?'
+    })
+    if (choice === 0) busyCount = 0
+    else event.preventDefault()
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
   })

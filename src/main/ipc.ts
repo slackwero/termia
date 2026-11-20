@@ -35,11 +35,15 @@ function handleChannel(isTrusted: SenderCheck, channel: string, fn: (...args: un
   })
 }
 
-export function registerAppIpc(isTrusted: SenderCheck, deps: { closeWindow: () => void }): void {
+export function registerAppIpc(
+  isTrusted: SenderCheck,
+  deps: { closeWindow: () => void; setBusyCount: (n: number) => void }
+): void {
   onChannel(isTrusted, 'app:openExternal', (url) => {
     void shell.openExternal(asExternalUrl(url))
   })
   onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
+  onChannel(isTrusted, 'app:setBusyCount', (n) => deps.setBusyCount(asNonNegativeInt(n)))
 }
 
 export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: SenderCheck): void {

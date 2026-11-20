@@ -31,6 +31,8 @@ export interface TermiaProjectsApi {
 
 export interface TermiaAppApi {
   closeWindow(): void
+  // Cuántas consolas tienen un comando en curso: ⌘Q pide confirmación si hay alguna.
+  setBusyCount(n: number): void
 }
 
 export interface TermiaApi {

@@ -6,6 +6,8 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
 import type { ConsoleId } from '../../../shared/types'
+import { appStore } from '../state/store'
+import { installIntegration } from './integration'
 import { attachTerminal } from './registry'
 
 // La interfaz confirma la salida en tramos de este tamaño. Debe ser menor que
@@ -69,6 +71,8 @@ export function TerminalView({ id, active }: { id: ConsoleId; active: boolean })
       }
     }
 
+    const integration = installIntegration(term, (event) => appStore.dispatch(id, event))
+
     let unacked = 0
     const detach = attachTerminal(id, term, (data) => {
       term.write(data, () => {
@@ -106,6 +110,7 @@ export function TerminalView({ id, active }: { id: ConsoleId; active: boolean })
       input.dispose()
       binary.dispose()
       resize.dispose()
+      integration.dispose()
       detach()
       term.dispose()
       termRef.current = null

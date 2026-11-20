@@ -135,6 +135,36 @@ button {
   white-space: nowrap;
 }
 
+.tab__color {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.tab__project {
+  font-weight: 500;
+}
+
+.tab__activity {
+  color: var(--text-2);
+}
+
+.tab--active .tab__activity {
+  color: var(--text);
+}
+
+.tab__rename {
+  width: 160px;
+  margin: 0 6px 0 10px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+
 .tab__close,
 .tab-new {
   display: flex;
@@ -175,4 +205,69 @@ button {
   box-sizing: border-box;
   padding: 8px 4px 4px 16px;
   background: var(--bg);
+}
+
+/* Marca de cada comando, en el margen izquierdo de la consola. */
+.xterm .xterm-decoration-container .cmd-mark {
+  width: 3px !important;
+  margin-left: -10px;
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+.cmd-mark--ok {
+  background: var(--ok);
+}
+
+.cmd-mark--fail {
+  background: var(--fail);
+}
+
+/* Diálogo de confirmación */
+.confirm {
+  max-width: 420px;
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.confirm__message {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+
+.confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.button {
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+}
+
+.button:hover {
+  background: var(--bg-hover);
+}
+
+.button--danger {
+  border-color: transparent;
+  background: var(--fail);
+  color: var(--bg-chrome);
+  font-weight: 500;
+}
+
+.button--danger:hover {
+  background: #ff9e7a;
 }

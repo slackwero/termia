@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
+import { composeTabName } from '../../shared/naming'
 import type { MenuAction } from '../../shared/types'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { TabStrip } from './components/TabStrip'
-import { appStore, useAppState } from './state/store'
+import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
 
@@ -11,10 +13,10 @@ function handleMenu(action: MenuAction): void {
   const { activeId } = appStore.getState()
   switch (action.type) {
     case 'newConsole':
-      void appStore.addConsole()
+      void appStore.addConsoleNextToActive()
       break
     case 'closeConsole':
-      if (activeId) appStore.closeConsole(activeId)
+      if (activeId) void appStore.requestClose(activeId)
       break
     case 'goToTab':
       appStore.activateIndex(action.index)
@@ -34,6 +36,33 @@ function handleMenu(action: MenuAction): void {
   }
 }
 
+function CloseConfirmation(): React.JSX.Element | null {
+  const confirmCloseId = useAppState((s) => s.confirmCloseId)
+  const consoles = useAppState((s) => s.consoles)
+  const c = consoles.find((x) => x.id === confirmCloseId)
+  if (!c) return null
+  const name = composeTabName({
+    project: c.project?.name ?? null,
+    phase: c.phase,
+    commandLine: c.commandLine,
+    shellName: c.shellName,
+    processName: c.processName,
+    manualName: c.manualName
+  }).full
+  return (
+    <ConfirmDialog
+      message={`Hay un comando en curso en «${name}». ¿Cerrar igual?`}
+      confirmLabel="Cerrar"
+      cancelLabel="Cancelar"
+      onConfirm={() => appStore.confirmClose()}
+      onCancel={() => {
+        appStore.cancelClose()
+        getTerminal(c.id)?.focus()
+      }}
+    />
+  )
+}
+
 export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
@@ -41,6 +70,7 @@ export function App(): React.JSX.Element {
 
   useEffect(() => {
     startPtyRouting((id) => appStore.removeConsole(id))
+    startProcessPolling()
     const offMenu = window.termia.onMenu(handleMenu)
     if (!bootstrapped) {
       bootstrapped = true
@@ -67,6 +97,7 @@ export function App(): React.JSX.Element {
           </div>
         </main>
       </div>
+      <CloseConfirmation />
     </div>
   )
 }

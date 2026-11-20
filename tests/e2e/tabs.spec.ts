@@ -1,0 +1,100 @@
+import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { colorForProject } from '../../src/shared/palette'
+import { ACTIVE_ROWS, clickMenu, launchApp, typeInConsole } from './helpers'
+
+const tabs = '[data-testid="tab"]'
+const activeTab = '[data-testid="tab"][data-active="true"]'
+
+function makeRepo(home: string, name: string): string {
+  const dir = join(home, 'proyectos', name)
+  mkdirSync(dir, { recursive: true })
+  execFileSync('git', ['init', '-q', dir])
+  return dir
+}
+
+test('la pestaña muestra el proyecto y el comando en curso', async () => {
+  const { app, win, home } = await launchApp()
+  makeRepo(home, 'demo')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await typeInConsole(win, 'cd ~/proyectos/demo\n')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await typeInConsole(win, 'sleep 2\n')
+  await expect(win.locator(activeTab)).toContainText('demo · sleep 2')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh', { timeout: 5000 })
+  await app.close()
+})
+
+test('⌘T abre la consola nueva en la carpeta de la activa', async () => {
+  const { app, win, home } = await launchApp()
+  makeRepo(home, 'demo')
+  await typeInConsole(win, 'cd ~/proyectos/demo\n')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await clickMenu(app, 'new-console')
+  await expect(win.locator(tabs)).toHaveCount(2)
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await app.close()
+})
+
+function rgb(hex: string): string {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+}
+
+test('cada pestaña lleva el color de su proyecto', async () => {
+  const { app, win, home } = await launchApp()
+  const demo = makeRepo(home, 'demo')
+  const otro = makeRepo(home, 'otro')
+  await typeInConsole(win, 'cd ~/proyectos/demo\n')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await clickMenu(app, 'new-console')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await clickMenu(app, 'new-console')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await typeInConsole(win, 'cd ~/proyectos/otro\n')
+  await expect(win.locator(activeTab)).toContainText('otro · zsh')
+  const colors = await win
+    .locator('[data-testid="tab-color"]')
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  // Las rutas temporales cambian en cada corrida: se compara con el color que
+  // le toca a cada raíz, no se supone que dos proyectos tengan colores distintos.
+  expect(colors).toEqual([
+    rgb(colorForProject(demo, {})),
+    rgb(colorForProject(demo, {})),
+    rgb(colorForProject(otro, {}))
+  ])
+  await app.close()
+})
+
+test('doble clic renombra y el nombre queda fijo', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await win.locator(`${activeTab} .tab__label`).dblclick()
+  const input = win.locator(`${activeTab} input`)
+  await input.fill('servidor')
+  await input.press('Enter')
+  await expect(win.locator(activeTab)).toHaveText(/servidor/)
+  await typeInConsole(win, 'cd /tmp\n')
+  await expect(win.locator(ACTIVE_ROWS)).toContainText('cd /tmp')
+  await win.waitForTimeout(500)
+  await expect(win.locator(activeTab)).toHaveText(/servidor/)
+  await app.close()
+})
+
+test('cerrar con un comando en curso pide confirmación', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await typeInConsole(win, 'sleep 30\n')
+  await expect(win.locator(activeTab)).toContainText('sleep 30')
+  await clickMenu(app, 'close-console')
+  const dialog = win.getByRole('dialog')
+  await expect(dialog).toContainText('Hay un comando en curso')
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(win.locator(tabs)).toHaveCount(1)
+  await typeInConsole(win, '\x03')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await app.close()
+})
