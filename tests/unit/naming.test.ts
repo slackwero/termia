@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { composeTabName, projectNameFrom } from '../../src/shared/naming'
+
+describe('projectNameFrom', () => {
+  it('usa el nombre de la carpeta raíz', () => {
+    expect(projectNameFrom('/Users/ana/proyectos/termia', '/Users/ana')).toBe('termia')
+  })
+  it('la carpeta personal es ~', () => {
+    expect(projectNameFrom('/Users/ana', '/Users/ana')).toBe('~')
+  })
+  it('la raíz del disco es /', () => {
+    expect(projectNameFrom('/', '/Users/ana')).toBe('/')
+  })
+})
+
+describe('composeTabName', () => {
+  const base = { project: 'termia', shellName: 'zsh', processName: null, manualName: null }
+
+  it('en el prompt muestra la shell', () => {
+    expect(composeTabName({ ...base, phase: 'prompt', commandLine: null }).full).toBe('termia · zsh')
+  })
+  it('mientras corre muestra el comando', () => {
+    expect(composeTabName({ ...base, phase: 'running', commandLine: 'npm run dev' }).activity).toBe('npm run dev')
+  })
+  it('recorta comandos largos a 24 caracteres', () => {
+    expect(composeTabName({ ...base, phase: 'running', commandLine: 'git log --oneline --graph --all' }).activity).toBe(
+      'git log --oneline --grap…'
+    )
+  })
+  it('sin integración usa el proceso en primer plano', () => {
+    expect(composeTabName({ ...base, phase: 'unknown', commandLine: null, processName: 'vim' }).activity).toBe('vim')
+  })
+  it('el nombre manual manda', () => {
+    expect(composeTabName({ ...base, phase: 'prompt', commandLine: null, manualName: 'servidor' }).full).toBe('servidor')
+  })
+  it('sin proyecto muestra solo la actividad', () => {
+    expect(composeTabName({ ...base, project: null, phase: 'prompt', commandLine: null }).full).toBe('zsh')
+  })
+})
