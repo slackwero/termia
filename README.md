@@ -4,22 +4,79 @@ Una app de terminal para macOS, a medio camino entre Warp y VS Code, con integra
 
 El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y **mía**, porque está hecha a la medida de quien la usa.
 
-> **Estado: en diseño.** Todavía no hay código; las funciones de abajo son el plan, no algo que ya funcione.
+> **Estado: prototipo 1.** Funciona la base: consolas reales en pestañas que se identifican solas, la vista de rutas y los límites de Claude. El resto de las funciones está en "Lo que viene".
 
-## Qué se quiere lograr
+## Qué incluye el prototipo 1
 
-- **Varias consolas** en una sola ventana, con terminales reales.
-- **Barra de actividad al estilo VS Code:** un menú lateral que cambia la vista de la barra lateral. Mostraría las consolas abiertas, los merge requests abiertos y el historial y los favoritos de rutas y proyectos.
-- **Integración con Claude Code sin API key:** usa la CLI de Claude Code con la misma sesión y el mismo plan de suscripción, sin consumo de API aparte.
-- **Límites de uso de Claude** visibles en la barra superior.
-- **Secretos desde el Llavero de macOS**, para que nunca queden en archivos ni en el historial de la shell.
-- **Estado de `caffeinate`**, con un botón para activarlo o desactivarlo sin tocar los que lanzan otros programas.
-- **Panel de puertos:** qué está escuchando y en qué interfaz.
-- **App instalable:** un `.app` normal que se abre desde el Dock o Spotlight.
+- **Consolas reales en pestañas**, con tu shell y tu configuración de siempre.
+- **Pestañas que se identifican solas:**
+  - Cada pestaña muestra `proyecto · lo que corre`, por ejemplo `termia · npm run dev`.
+  - Cada proyecto tiene su color, el mismo en todas sus pestañas.
+  - Con doble clic le pones un nombre fijo.
+- **Barra de actividad y vista Rutas:**
+  - **Favoritas** (con su color) y **recientes**.
+  - Un clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada.
+  - ⌘ clic abre siempre una consola nueva.
+- **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
+- **Límites de uso de Claude** en la barra superior, con la antigüedad del dato (ver más abajo cómo activarlos).
+- **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
+- **App instalable:** un `.app` que se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.
 
-## Stack previsto
+## Lo que viene
 
-Electron + TypeScript + React + [xterm.js](https://xtermjs.org/) + [node-pty](https://github.com/microsoft/node-pty). Es el mismo motor de terminal que usa VS Code. Todavía no está confirmado.
+- Vista de consolas abiertas, merge requests con el estado de sus pipelines y sesiones de Claude Code para retomarlas.
+- Aviso en la pestaña cuando Claude Code termina o pide permiso, y un botón para explicar el último error con Claude Code, sin API key.
+- Rama y estado de git por consola.
+- Panel de puertos: qué está escuchando, en qué interfaz y abrirlo en el router.
+- Estado de `caffeinate`, con un botón que maneja solo el suyo y deja ver los que lanzan otros programas.
+- Ícono en la barra de menú de macOS.
+- Secretos desde el Llavero de macOS.
+
+## Construir e instalar
+
+Requisitos: una Mac con Apple Silicon, Node.js 22 o más nuevo y las Command Line Tools de Xcode (`xcode-select --install`), que hacen falta para compilar `node-pty`.
+
+```sh
+npm install
+npm run dist
+cp -R release/mac-arm64/TermIA.app /Applications/
+```
+
+La app lleva una firma ad-hoc: abre sin problemas en la Mac donde se compiló. Para repartirla a otras personas hace falta firmarla con un Developer ID de Apple y notarizarla.
+
+## Límites de uso de Claude
+
+Claude Code le pasa los límites de uso de tu plan a la statusline, y solo mientras hay una sesión abierta. Para que TermIA los vea, agrega esta línea a tu script de statusline (`$input` es la variable donde tu script guarda lo que recibe por la entrada estándar; el nombre depende de tu script):
+
+```sh
+termia_dir="$HOME/Library/Application Support/TermIA"
+mkdir -p "$termia_dir" \
+  && printf '%s' "$input" > "$termia_dir/claude-statusline.json.tmp" \
+  && mv "$termia_dir/claude-statusline.json.tmp" "$termia_dir/claude-statusline.json"
+```
+
+TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
+
+## Integración de shell
+
+Para saber en qué carpeta está cada consola y qué comando corre, TermIA arranca zsh con su propia carpeta de configuración (`resources/shell/zsh`). Esa carpeta carga tus archivos (`.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`) sin modificarlos y agrega marcas estándar (OSC 133, OSC 7) al prompt. Tu historial sigue en `~/.zsh_history`.
+
+Con otra shell, TermIA funciona igual, pero las pestañas usan el nombre del proceso en vez del proyecto.
+
+## Desarrollo
+
+```sh
+npm run dev               # la app con recarga en caliente
+npm run typecheck
+npm test                  # pruebas unitarias
+npm run test:integration  # zsh y node-pty reales, dentro de Electron
+npm run test:e2e          # la app compilada, con Playwright
+npm run test:packaged     # la app empaquetada (después de npm run dist)
+```
+
+## Stack
+
+Electron + TypeScript + React + [xterm.js](https://xtermjs.org/) + [node-pty](https://github.com/microsoft/node-pty), el mismo motor de terminal que usa VS Code. Se compila con electron-vite y se empaqueta con electron-builder.
 
 ## Licencia
 

@@ -1,0 +1,28 @@
+appId: io.github.slackwero.termia
+productName: TermIA
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+# La integración de shell vive fuera del asar: zsh la lee como archivos normales.
+extraResources:
+  - from: resources/shell
+    to: shell
+    filter:
+      - '**/*'
+      - '**/.*'
+# node-pty es nativo y lanza spawn-helper: tiene que quedar fuera del asar.
+asarUnpack:
+  - node_modules/node-pty/**
+mac:
+  target:
+    - target: dir
+      arch: arm64
+    - target: dmg
+      arch: arm64
+  category: public.app-category.developer-tools
+  # Firma ad-hoc: sirve para usarla en esta Mac. Repartirla exige Developer ID.
+  # En electron-builder 26, la identidad va en mac.identity (mac.sign es una función propia).
+  identity: '-'
