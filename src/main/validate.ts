@@ -1,0 +1,52 @@
+import type { SpawnRequest } from '../shared/types'
+
+// Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
+// Cada validador devuelve el valor ya con su tipo, o lanza.
+
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+const MAX_PATH = 4096
+const MAX_PTY_INPUT = 1_000_000
+
+export class InvalidInputError extends Error {}
+
+export function isConsoleId(x: unknown): x is string {
+  return typeof x === 'string' && UUID_V4.test(x)
+}
+
+export function asConsoleId(x: unknown): string {
+  if (!isConsoleId(x)) throw new InvalidInputError('identificador de consola inválido')
+  return x
+}
+
+export function asDimension(x: unknown): number {
+  if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 1000) {
+    throw new InvalidInputError('dimensión inválida')
+  }
+  return x
+}
+
+export function asAbsolutePath(x: unknown): string {
+  if (typeof x !== 'string' || !x.startsWith('/') || x.length > MAX_PATH || CONTROL_CHARS.test(x)) {
+    throw new InvalidInputError('ruta inválida')
+  }
+  return x
+}
+
+export function asPtyInput(x: unknown): string {
+  if (typeof x !== 'string' || x.length > MAX_PTY_INPUT) throw new InvalidInputError('entrada inválida')
+  return x
+}
+
+export function asNonNegativeInt(x: unknown): number {
+  if (typeof x !== 'number' || !Number.isInteger(x) || x < 0) throw new InvalidInputError('número inválido')
+  return x
+}
+
+export function asSpawnRequest(x: unknown): SpawnRequest {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('pedido inválido')
+  const r = x as Record<string, unknown>
+  const req: SpawnRequest = { cols: asDimension(r.cols), rows: asDimension(r.rows) }
+  if (r.cwd !== undefined) req.cwd = asAbsolutePath(r.cwd)
+  return req
+}

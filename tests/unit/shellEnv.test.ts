@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildShellEnv, integrationDir } from '../../src/main/pty/shellEnv'
+import { buildShellEnv, childBaseEnv, integrationDir } from '../../src/main/pty/shellEnv'
 
 const o = {
   baseEnv: { PATH: '/usr/bin' } as NodeJS.ProcessEnv,
@@ -39,6 +39,21 @@ describe('buildShellEnv', () => {
   })
   it('no copia variables sin valor', () => {
     expect('X' in buildShellEnv({ ...o, baseEnv: { X: undefined } }).env).toBe(false)
+  })
+})
+
+describe('childBaseEnv', () => {
+  it('no pasa a las consolas las variables internas de Electron ni de TermIA', () => {
+    expect(
+      childBaseEnv({
+        PATH: '/bin',
+        HOME: '/Users/ana',
+        ELECTRON_RUN_AS_NODE: '1',
+        ELECTRON_RENDERER_URL: 'http://localhost:5173',
+        TERMIA_USER_DATA_DIR: '/tmp/x',
+        TERMIA_RENDERER: 'dom'
+      })
+    ).toEqual({ PATH: '/bin', HOME: '/Users/ana' })
   })
 })
 

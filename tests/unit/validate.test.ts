@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import {
+  asAbsolutePath,
+  asConsoleId,
+  asDimension,
+  asPtyInput,
+  asSpawnRequest,
+  isConsoleId
+} from '../../src/main/validate'
+
+describe('validadores de IPC', () => {
+  it('asDimension acepta enteros de 1 a 1000', () => {
+    expect(asDimension(80)).toBe(80)
+    expect(() => asDimension(0)).toThrow()
+    expect(() => asDimension(1.5)).toThrow()
+    expect(() => asDimension(1001)).toThrow()
+    expect(() => asDimension('80')).toThrow()
+  })
+  it('asAbsolutePath rechaza rutas relativas y caracteres de control', () => {
+    expect(asAbsolutePath('/Users/ana/año')).toBe('/Users/ana/año')
+    expect(() => asAbsolutePath('rel')).toThrow()
+    expect(() => asAbsolutePath('/a\nb')).toThrow()
+    expect(() => asAbsolutePath(42)).toThrow()
+  })
+  it('isConsoleId exige un UUID v4', () => {
+    expect(isConsoleId('no-uuid')).toBe(false)
+    expect(isConsoleId('3b241101-e2bb-4255-8caf-4136c566a962')).toBe(true)
+    expect(() => asConsoleId('x')).toThrow()
+  })
+  it('asPtyInput acepta texto de hasta 1 000 000 de caracteres', () => {
+    expect(asPtyInput('ls\r')).toBe('ls\r')
+    expect(() => asPtyInput('x'.repeat(1_000_001))).toThrow()
+    expect(() => asPtyInput({})).toThrow()
+  })
+  it('asSpawnRequest valida tamaño y carpeta', () => {
+    expect(asSpawnRequest({ cols: 80, rows: 24 })).toEqual({ cols: 80, rows: 24 })
+    expect(asSpawnRequest({ cols: 80, rows: 24, cwd: '/tmp' })).toEqual({ cols: 80, rows: 24, cwd: '/tmp' })
+    expect(() => asSpawnRequest({ cols: 80, rows: 24, cwd: 'tmp' })).toThrow()
+    expect(() => asSpawnRequest(null)).toThrow()
+  })
+})

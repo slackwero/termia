@@ -1,9 +1,52 @@
-import { app } from 'electron'
+import { app, type BrowserWindow } from 'electron'
+import { existsSync, statSync } from 'node:fs'
+import { homedir, userInfo } from 'node:os'
+import * as pty from 'node-pty'
+import { registerPtyIpc } from './ipc'
+import { PtyManager } from './pty/PtyManager'
+import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { createMainWindow } from './window'
 
 // Solo para las pruebas: permite usar una carpeta de datos temporal.
 const userDataOverride = process.env.TERMIA_USER_DATA_DIR
 if (userDataOverride) app.setPath('userData', userDataOverride)
+
+let mainWindow: BrowserWindow | null = null
+
+function userShell(): string {
+  try {
+    const shell = userInfo().shell
+    if (shell && shell.startsWith('/')) return shell
+  } catch {
+    // Sin información del usuario: se usa zsh.
+  }
+  return '/bin/zsh'
+}
+
+function resolveCwd(cwd: string | undefined): string {
+  if (cwd && existsSync(cwd) && statSync(cwd).isDirectory()) return cwd
+  return homedir()
+}
+
+const ptyManager = new PtyManager({
+  spawn: (file, args, opts) => pty.spawn(file, args, opts),
+  send: (channel, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
+  },
+  envFor: () =>
+    buildShellEnv({
+      baseEnv: childBaseEnv(process.env),
+      shell: userShell(),
+      integrationDir: integrationDir({
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath
+      }),
+      systemLocale: app.getSystemLocale(),
+      home: homedir()
+    }),
+  resolveCwd
+})
 
 // Ninguna página puede abrir ventanas, navegar ni incrustar otras páginas.
 app.on('web-contents-created', (_event, contents) => {
@@ -13,7 +56,12 @@ app.on('web-contents-created', (_event, contents) => {
 })
 
 app.on('window-all-closed', () => app.quit())
+app.on('before-quit', () => ptyManager.disposeAll())
 
 void app.whenReady().then(() => {
-  createMainWindow()
+  registerPtyIpc(ptyManager, (sender) => !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id)
+  mainWindow = createMainWindow()
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
 })

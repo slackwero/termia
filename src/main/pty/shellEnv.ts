@@ -35,6 +35,18 @@ export function buildShellEnv(o: ShellEnvOptions): ShellLaunch {
   return { file: o.shell, args: ['-l'], env }
 }
 
+// El entorno que heredan las consolas: el de la app, sin las variables internas
+// de Electron ni de TermIA. Una ELECTRON_RUN_AS_NODE que se colara, por
+// ejemplo, rompería las apps de Electron abiertas desde la consola.
+export function childBaseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined || key.startsWith('ELECTRON_') || key.startsWith('TERMIA_')) continue
+    out[key] = value
+  }
+  return out
+}
+
 export function integrationDir(o: { isPackaged: boolean; appPath: string; resourcesPath: string }): string {
   return o.isPackaged ? join(o.resourcesPath, 'shell', 'zsh') : join(o.appPath, 'resources', 'shell', 'zsh')
 }
