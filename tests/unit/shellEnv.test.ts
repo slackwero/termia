@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { buildShellEnv, integrationDir } from '../../src/main/pty/shellEnv'
+
+const o = {
+  baseEnv: { PATH: '/usr/bin' } as NodeJS.ProcessEnv,
+  shell: '/bin/zsh',
+  integrationDir: '/app/shell/zsh',
+  systemLocale: 'es-CL',
+  home: '/Users/ana'
+}
+
+describe('buildShellEnv', () => {
+  it('lanza la shell como shell de login con el entorno de TermIA', () => {
+    const r = buildShellEnv(o)
+    expect(r.file).toBe('/bin/zsh')
+    expect(r.args).toEqual(['-l'])
+    expect(r.env).toMatchObject({
+      PATH: '/usr/bin',
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      TERM_PROGRAM: 'TermIA',
+      LANG: 'es_CL.UTF-8',
+      ZDOTDIR: '/app/shell/zsh',
+      TERMIA_USER_ZDOTDIR: '/Users/ana'
+    })
+  })
+  it('no pisa un LANG existente', () => {
+    expect(buildShellEnv({ ...o, baseEnv: { LANG: 'fr_FR.UTF-8' } }).env.LANG).toBe('fr_FR.UTF-8')
+  })
+  it('guarda el ZDOTDIR propio del usuario', () => {
+    expect(buildShellEnv({ ...o, baseEnv: { ZDOTDIR: '/Users/ana/.config/zsh' } }).env.TERMIA_USER_ZDOTDIR).toBe(
+      '/Users/ana/.config/zsh'
+    )
+  })
+  it('fuera de zsh no instala la integración', () => {
+    const env = buildShellEnv({ ...o, shell: '/bin/bash' }).env
+    expect(env.ZDOTDIR).toBeUndefined()
+    expect(env.TERMIA_USER_ZDOTDIR).toBeUndefined()
+  })
+  it('no copia variables sin valor', () => {
+    expect('X' in buildShellEnv({ ...o, baseEnv: { X: undefined } }).env).toBe(false)
+  })
+})
+
+describe('integrationDir', () => {
+  it('empaquetada usa la carpeta de recursos', () => {
+    expect(integrationDir({ isPackaged: true, appPath: '/a', resourcesPath: '/r' })).toBe('/r/shell/zsh')
+  })
+  it('en desarrollo usa la carpeta del repo', () => {
+    expect(integrationDir({ isPackaged: false, appPath: '/a', resourcesPath: '/r' })).toBe('/a/resources/shell/zsh')
+  })
+})

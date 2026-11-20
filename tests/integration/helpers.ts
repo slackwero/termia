@@ -1,0 +1,63 @@
+import * as pty from 'node-pty'
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { buildShellEnv } from '../../src/main/pty/shellEnv'
+
+export const INTEGRATION_DIR = resolve(__dirname, '../../resources/shell/zsh')
+
+// Una carpeta personal falsa con configuración de zsh propia: define variables,
+// su propio precmd, su PS1 y un alias, como haría un usuario real.
+export function makeFixtureHome(): string {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'termia-zsh-')))
+  writeFileSync(join(home, '.zshenv'), 'export FIXTURE_ENV=1\n')
+  writeFileSync(join(home, '.zprofile'), "path+=('/opt/fixture/bin')\n")
+  writeFileSync(join(home, '.zshrc'), "PS1='fixture> '\nprecmd() { FIXTURE_PRECMD=1 }\nalias ll='echo alias-ok'\n")
+  return home
+}
+
+const PROMPT_MARK = '\x1b]133;A\x07'
+
+function count(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1
+}
+
+// Lanza zsh con la integración de TermIA, escribe cada línea cuando aparece un
+// prompt nuevo y devuelve toda la salida cuando la shell termina.
+export function runShell(home: string, lines: string[], cwd = home): Promise<string> {
+  const { file, args, env } = buildShellEnv({
+    baseEnv: { HOME: home, USER: process.env.USER, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
+    shell: '/bin/zsh',
+    integrationDir: INTEGRATION_DIR,
+    systemLocale: 'es-CL',
+    home
+  })
+  return new Promise((resolvePromise, reject) => {
+    const proc = pty.spawn(file, args, { name: 'xterm-256color', cols: 120, rows: 30, cwd, env })
+    let out = ''
+    let sent = 0
+    const timer = setTimeout(() => {
+      proc.kill()
+      reject(new Error(`zsh no terminó a tiempo. Salida:\n${JSON.stringify(out)}`))
+    }, 10_000)
+    proc.onData((data) => {
+      out += data
+      while (sent < lines.length && count(out, PROMPT_MARK) > sent) {
+        proc.write(`${lines[sent]}\r`)
+        sent += 1
+      }
+    })
+    proc.onExit(() => {
+      clearTimeout(timer)
+      resolvePromise(out)
+    })
+  })
+}
+
+export function osc7Payloads(out: string): string[] {
+  return [...out.matchAll(/\x1b\]7;([^\x07]*)\x07/g)].map((m) => m[1] ?? '')
+}
+
+export function osc633Payloads(out: string): string[] {
+  return [...out.matchAll(/\x1b\]633;([^\x07]*)\x07/g)].map((m) => m[1] ?? '')
+}

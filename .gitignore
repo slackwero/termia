@@ -22,3 +22,6 @@ release/
 # Resultados de Playwright
 test-results/
 playwright-report/
+
+# Red de seguridad: un historial de zsh nunca se publica
+.zsh_history
