@@ -13,6 +13,8 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
 }
 
 const renderer = process.argv.includes('--termia-renderer=dom') ? 'dom' : 'webgl'
+const homeArg = '--termia-home='
+const home = process.argv.find((a) => a.startsWith(homeArg))?.slice(homeArg.length) ?? ''
 
 const api: TermiaApi = {
   pty: {
@@ -41,7 +43,7 @@ const api: TermiaApi = {
     closeWindow: () => ipcRenderer.send('app:closeWindow'),
     setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n)
   },
-  config: { renderer },
+  config: { renderer, home },
   onMenu: (cb) => subscribe('menu:action', cb),
   openExternal: (url) => ipcRenderer.send('app:openExternal', url)
 }

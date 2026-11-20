@@ -6,7 +6,6 @@ import { appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
 
 const NO_PROJECT_COLOR = '#8A939E'
-const NO_OVERRIDES: Readonly<Record<string, PaletteColor>> = {}
 
 function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overrides: Readonly<Record<string, PaletteColor>> }) {
   const [editing, setEditing] = useState(false)
@@ -76,9 +75,10 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
   )
 }
 
-export function TabStrip({ overrides = NO_OVERRIDES }: { overrides?: Readonly<Record<string, PaletteColor>> }): React.JSX.Element {
+export function TabStrip(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
+  const overrides = useAppState((s) => s.colorOverrides)
 
   return (
     <nav className="tabstrip" aria-label="Consolas">

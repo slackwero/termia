@@ -1,6 +1,16 @@
 import { useSyncExternalStore } from 'react'
-import type { ConsoleId } from '../../../shared/types'
-import { consoleReducer, initialConsoleState, isBusy, type ConsoleEvent, type ConsoleState } from './consoleState'
+import type { PaletteColor } from '../../../shared/palette'
+import { quoteForCd } from '../../../shared/shellQuote'
+import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
+import { getTerminal } from '../terminal/registry'
+import {
+  consoleReducer,
+  initialConsoleState,
+  isBusy,
+  routeClickAction,
+  type ConsoleEvent,
+  type ConsoleState
+} from './consoleState'
 
 export interface AppState {
   consoles: ConsoleState[]
@@ -8,6 +18,17 @@ export interface AppState {
   sidebarVisible: boolean
   // Consola que pidió cerrarse con un comando en curso: espera confirmación.
   confirmCloseId: ConsoleId | null
+  routes: RoutesSnapshot
+  // Rutas que ya no existen en el disco.
+  missing: Readonly<Record<string, boolean>>
+  // Colores que el usuario eligió para sus favoritas, por ruta.
+  colorOverrides: Readonly<Record<string, PaletteColor>>
+}
+
+function overridesFrom(snapshot: RoutesSnapshot): Record<string, PaletteColor> {
+  const out: Record<string, PaletteColor> = {}
+  for (const f of snapshot.favorites) if (f.color) out[f.path] = f.color
+  return out
 }
 
 // Tiempo que se espera después de que empieza un comando para preguntar qué
@@ -15,7 +36,15 @@ export interface AppState {
 const PROCESS_LOOKUP_DELAY_MS = 300
 const UNKNOWN_POLL_MS = 2000
 
-let state: AppState = { consoles: [], activeId: null, sidebarVisible: true, confirmCloseId: null }
+let state: AppState = {
+  consoles: [],
+  activeId: null,
+  sidebarVisible: true,
+  confirmCloseId: null,
+  routes: { favorites: [], recents: [] },
+  missing: {},
+  colorOverrides: {}
+}
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
 
@@ -74,6 +103,43 @@ export const appStore = {
         .catch(() => {})
     }
     if (e.type === 'commandStart') setTimeout(() => void lookupProcess(id), PROCESS_LOOKUP_DELAY_MS)
+    if (e.type === 'project') void window.termia.routes.touchRecent(e.project.root).catch(() => {})
+  },
+
+  // Abre una ruta: `cd` en la consola activa si está libre, o una consola nueva.
+  openRoute(path: string, forceNew: boolean): void {
+    const active = findConsole(state.activeId) ?? null
+    if (routeClickAction(active, forceNew) === 'cd' && active) {
+      const command = quoteForCd(path)
+      if (command) {
+        window.termia.pty.write(active.id, `${command}\r`)
+        getTerminal(active.id)?.focus()
+        return
+      }
+    }
+    void appStore.addConsole(path)
+  },
+
+  setRoutes(routes: RoutesSnapshot): void {
+    setState({ routes, colorOverrides: overridesFrom(routes) })
+  },
+
+  // Revisa qué rutas guardadas ya no existen.
+  async checkMissing(): Promise<void> {
+    const { favorites, recents } = state.routes
+    const paths = [...new Set([...favorites.map((f) => f.path), ...recents.map((r) => r.path)])].slice(0, 200)
+    if (paths.length === 0) return
+    const exists = await window.termia.routes.exists(paths).catch(() => null)
+    if (!exists) return
+    const missing: Record<string, boolean> = {}
+    for (const p of paths) if (exists[p] === false) missing[p] = true
+    setState({ missing })
+  },
+
+  async loadRoutes(): Promise<void> {
+    window.termia.routes.onChange((routes) => appStore.setRoutes(routes))
+    appStore.setRoutes(await window.termia.routes.list())
+    await appStore.checkMissing()
   },
 
   // Pide cerrar una consola. Si está ocupada, primero pide confirmación.

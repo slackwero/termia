@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 // La ventana principal. Toda la seguridad de la interfaz se fija aquí:
@@ -20,7 +21,11 @@ export function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       webSecurity: true,
       // El renderer DOM deja el texto de la consola en la página; las pruebas lo usan.
-      additionalArguments: [`--termia-renderer=${process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl'}`]
+      // La carpeta personal sirve para abreviar rutas con ~ en la interfaz.
+      additionalArguments: [
+        `--termia-renderer=${process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl'}`,
+        `--termia-home=${homedir()}`
+      ]
     }
   })
 

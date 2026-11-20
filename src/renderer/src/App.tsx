@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { composeTabName } from '../../shared/naming'
 import type { MenuAction } from '../../shared/types'
+import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { RoutesView } from './components/routes/RoutesView'
 import { TabStrip } from './components/TabStrip'
 import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
@@ -75,6 +77,7 @@ export function App(): React.JSX.Element {
     if (!bootstrapped) {
       bootstrapped = true
       void appStore.addConsole()
+      void appStore.loadRoutes()
     }
     return offMenu
   }, [])
@@ -87,7 +90,12 @@ export function App(): React.JSX.Element {
         </span>
       </header>
       <div className="workspace">
-        {sidebarVisible && <aside className="sidebar" data-testid="sidebar" aria-label="Barra lateral" />}
+        <ActivityBar />
+        {sidebarVisible && (
+          <aside className="sidebar" data-testid="sidebar" aria-label="Barra lateral">
+            <RoutesView />
+          </aside>
+        )}
         <main className="main">
           <TabStrip />
           <div className="terminals">

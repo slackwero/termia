@@ -52,7 +52,7 @@ export interface TermiaApi {
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
   app: TermiaAppApi
-  config: { renderer: RendererKind }
+  config: { renderer: RendererKind; home: string }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe
   openExternal(url: string): void
 }

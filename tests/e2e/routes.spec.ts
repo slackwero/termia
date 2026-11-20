@@ -1,0 +1,114 @@
+import { test, expect, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { launchApp, typeInConsole } from './helpers'
+
+const tabs = '[data-testid="tab"]'
+const activeTab = '[data-testid="tab"][data-active="true"]'
+const favorites = '[data-testid="favorites"] [data-testid="route"]'
+const recents = '[data-testid="recents"] [data-testid="route"]'
+
+function makeRepo(home: string, name: string): string {
+  const dir = join(home, 'proyectos', name)
+  mkdirSync(dir, { recursive: true })
+  execFileSync('git', ['init', '-q', dir])
+  return dir
+}
+
+async function addDemoFavorite(win: Page): Promise<void> {
+  await typeInConsole(win, 'cd ~/proyectos/demo\n')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await win.getByRole('button', { name: 'Agregar ruta favorita' }).click()
+  await expect(win.locator(favorites)).toContainText(['demo'])
+}
+
+test('+ agrega la carpeta de la consola activa a Favoritas', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await expect(win.locator(favorites).first()).toContainText('~/proyectos/demo')
+  await app.close()
+})
+
+test('clic en una favorita hace cd en la consola activa', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await typeInConsole(win, 'cd ~\n')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await win.locator(favorites).first().click()
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await expect(win.locator(tabs)).toHaveCount(1)
+  await app.close()
+})
+
+test('clic con texto escrito abre una consola nueva', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await typeInConsole(win, 'cd ~\n')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await typeInConsole(win, 'ech')
+  await win.locator(favorites).first().click()
+  await expect(win.locator(tabs)).toHaveCount(2)
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await expect(win.locator(tabs).first()).toContainText('~ · zsh')
+  await app.close()
+})
+
+test('⌘ clic abre siempre una consola nueva', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await win.locator(favorites).first().click({ modifiers: ['Meta'] })
+  await expect(win.locator(tabs)).toHaveCount(2)
+  await app.close()
+})
+
+test('una favorita que ya no existe se atenúa y ofrece quitarla', async () => {
+  const { app, win } = await launchApp({
+    prepare: ({ userData }) =>
+      writeFileSync(
+        join(userData, 'favorites.json'),
+        JSON.stringify([{ path: '/tmp/termia-no-existe-xyz', name: null, color: null, addedAt: 1 }])
+      )
+  })
+  const item = win.locator(favorites).first()
+  await expect(item).toHaveAttribute('data-missing', 'true')
+  await item.click()
+  await win.getByRole('button', { name: 'Quitar' }).click()
+  await expect(win.locator(favorites)).toHaveCount(0)
+  await app.close()
+})
+
+test('el color elegido para una favorita pinta las pestañas de ese proyecto', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await win.locator(favorites).first().click({ button: 'right' })
+  await win.getByRole('button', { name: 'Color rosa' }).click()
+  await expect(win.locator(`${activeTab} [data-testid="tab-color"]`)).toHaveCSS('background-color', 'rgb(247, 143, 179)')
+  await app.close()
+})
+
+test('Recientes muestra los proyectos visitados sin las favoritas', async () => {
+  const { app, win } = await launchApp({
+    prepare: ({ home }) => {
+      makeRepo(home, 'demo')
+      makeRepo(home, 'otro')
+    }
+  })
+  await typeInConsole(win, 'cd ~/proyectos/otro\n')
+  await expect(win.locator(activeTab)).toContainText('otro · zsh')
+  await expect(win.locator(recents)).toContainText([/otro/])
+  await addDemoFavorite(win)
+  await expect(win.locator(recents).filter({ hasText: 'demo' })).toHaveCount(0)
+  await expect(win.locator(recents).filter({ hasText: 'otro' })).toHaveCount(1)
+  await app.close()
+})
+
+test('los íconos que vienen después están deshabilitados', async () => {
+  const { app, win } = await launchApp()
+  const disabled = win.locator('[data-testid="activity-bar"] button:disabled')
+  await expect(disabled).toHaveCount(5)
+  for (const title of await disabled.evaluateAll((els) => els.map((el) => el.getAttribute('title')))) {
+    expect(title).toContain('más adelante')
+  }
+  await app.close()
+})
