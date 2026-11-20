@@ -52,10 +52,12 @@ Claude Code le pasa los límites de uso de tu plan a la statusline, y solo mient
 
 ```sh
 termia_dir="$HOME/Library/Application Support/TermIA"
-mkdir -p "$termia_dir" \
-  && printf '%s' "$input" > "$termia_dir/claude-statusline.json.tmp" \
-  && mv "$termia_dir/claude-statusline.json.tmp" "$termia_dir/claude-statusline.json"
+{ mkdir -p "$termia_dir" \
+  && printf '%s' "$input" > "$termia_dir/claude-statusline.json.$$" \
+  && mv "$termia_dir/claude-statusline.json.$$" "$termia_dir/claude-statusline.json"; } 2>/dev/null || true
 ```
+
+Cada proceso usa su propio archivo temporal, así que dos sesiones de Claude Code no se pisan, y si algo falla tu statusline sigue igual.
 
 TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
 

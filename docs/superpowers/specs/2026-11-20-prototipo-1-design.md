@@ -146,7 +146,7 @@ xterm.js pinta una grilla de caracteres, así que encerrar la salida de cada com
 - **Lectura:** TermIA vigila el archivo con `fs.watch`, más una revisión cada 10 s por si el aviso falla. Si el archivo no existe o no trae los campos, muestra "sin dato".
   - Lee `.rate_limits.five_hour.used_percentage` y `.rate_limits.seven_day.used_percentage`.
   - Son números de 0 a 100, con decimales. Verificado el 2026-11-20 con una statusline real. Se acotan a 0–100 y se muestran redondeados.
-  - Si vienen campos de reinicio (`resets_at`), los muestra al pasar el mouse. Su formato no está verificado, así que se aceptan segundos o milisegundos desde 1970, o texto ISO, y se ignora cualquier otra cosa.
+  - Si vienen campos de reinicio (`resets_at`), los muestra al pasar el mouse. Verificado el 2026-11-20: llegan en segundos desde 1970. Igual se aceptan milisegundos o texto ISO, y se ignora cualquier otra cosa.
 - **Presentación:** `Claude  5 h ▬▬ 42 %  7 días ▬▬ 18 %  dato de hace 3 min`.
   - La antigüedad sale de la fecha de modificación del archivo y se actualiza cada 30 s.
   - Si el dato tiene más de 5 h, la barra de 5 h se atenúa, porque esa ventana ya pudo reiniciarse.
