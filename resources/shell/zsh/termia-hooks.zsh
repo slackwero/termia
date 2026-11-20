@@ -1,0 +1,77 @@
+# Marcas de la integración de shell de TermIA. Cada una termina con el nonce de
+# la consola ($__termia_nonce), así una salida ajena no puede imitarlas:
+#   OSC 133;A;<nonce>          empieza el prompt
+#   OSC 133;C;<nonce>          empieza un comando
+#   OSC 133;D;<n>;<nonce>      terminó el comando, con su código de salida
+#   OSC 633;E;<línea>;<nonce>  la línea de comando (escape al estilo de VS Code)
+#   OSC 7;file://<host><ruta>  la carpeta actual
+#
+# Todo funciona aunque el usuario tenga `setopt nounset`.
+
+typeset -g __termia_ran=
+typeset -g __termia_nonce=${__termia_nonce-}
+typeset -ga precmd_functions preexec_functions
+
+__termia_osc() {
+  builtin printf '\e]%s\a' "$1"
+}
+
+# Codifica una ruta como URL, byte por byte. Deja el resultado en REPLY.
+__termia_urlencode() {
+  emulate -L zsh
+  setopt nomultibyte
+  local s=$1 c hex i
+  REPLY=
+  for (( i = 1; i <= ${#s}; i++ )); do
+    c=${s[i]}
+    if [[ $c == [A-Za-z0-9/._~-] ]]; then
+      REPLY+=$c
+    else
+      builtin printf -v hex '%%%02X' "'$c"
+      REPLY+=$hex
+    fi
+  done
+}
+
+# Escapa "\", ";" y los caracteres de control. Deja el resultado en REPLY.
+# Reemplaza en bloque, sin recorrer carácter por carácter: un pegado grande no
+# debe congelar la consola.
+__termia_escape() {
+  emulate -L zsh
+  local s=$1 ctrl c hex
+  s=${s//\\/\\\\}
+  s=${s//;/\\x3b}
+  ctrl=${s//[^[:cntrl:]]/}
+  if [[ -n $ctrl ]]; then
+    for c in ${(u)${(s::)ctrl}}; do
+      builtin printf -v hex '\\x%02x' "'$c"
+      s=${s//$c/$hex}
+    done
+  fi
+  REPLY=$s
+}
+
+__termia_precmd() {
+  local ret=$?
+  emulate -L zsh
+  if [[ -n $__termia_ran ]]; then
+    __termia_osc "133;D;$ret;$__termia_nonce"
+    __termia_ran=
+  fi
+  __termia_urlencode "$PWD"
+  __termia_osc "7;file://${HOST}${REPLY}"
+  __termia_osc "133;A;$__termia_nonce"
+}
+
+__termia_preexec() {
+  emulate -L zsh
+  __termia_escape "$1"
+  __termia_osc "633;E;${REPLY};$__termia_nonce"
+  __termia_osc "133;C;$__termia_nonce"
+  __termia_ran=1
+}
+
+# El precmd de TermIA va primero, para leer el código de salida antes que los
+# hooks del usuario. El preexec va al final.
+precmd_functions=(__termia_precmd $precmd_functions)
+preexec_functions+=(__termia_preexec)

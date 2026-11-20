@@ -41,7 +41,7 @@ const THEME = {
   scrollbarSliderActiveBackground: 'rgba(138, 147, 158, 0.55)'
 }
 
-export function TerminalView({ id, active }: { id: ConsoleId; active: boolean }): React.JSX.Element {
+export function TerminalView({ id, nonce, active }: { id: ConsoleId; nonce: string; active: boolean }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -78,7 +78,7 @@ export function TerminalView({ id, active }: { id: ConsoleId; active: boolean })
       }
     }
 
-    const integration = installIntegration(term, (event) => appStore.dispatch(id, event))
+    const integration = installIntegration(term, (event) => appStore.dispatch(id, event), nonce)
 
     let unacked = 0
     const detach = attachTerminal(id, term, (data) => {
@@ -123,7 +123,7 @@ export function TerminalView({ id, active }: { id: ConsoleId; active: boolean })
       termRef.current = null
       fitRef.current = null
     }
-  }, [id])
+  }, [id, nonce])
 
   useEffect(() => {
     if (!active) return

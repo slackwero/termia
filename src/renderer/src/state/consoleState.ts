@@ -6,6 +6,8 @@ import type { ConsoleId, ProjectInfo } from '../../../shared/types'
 export interface ConsoleState {
   id: ConsoleId
   shellName: string
+  // Identifica las marcas de la integración de esta consola.
+  nonce: string
   cwd: string | null
   phase: ConsolePhase
   commandLine: string | null
@@ -32,10 +34,11 @@ export type ConsoleEvent =
   | { type: 'userInput' }
   | { type: 'exited'; exitCode: number }
 
-export function initialConsoleState(id: ConsoleId, shellName: string): ConsoleState {
+export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''): ConsoleState {
   return {
     id,
     shellName,
+    nonce,
     cwd: null,
     phase: 'unknown',
     commandLine: null,

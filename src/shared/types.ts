@@ -14,6 +14,8 @@ export interface SpawnRequest {
 export interface SpawnResult {
   id: ConsoleId
   shellName: string
+  // Identifica las marcas de la integración de esta consola.
+  nonce: string
 }
 
 export interface PtyDataEvent {

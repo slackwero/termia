@@ -1,11 +1,13 @@
 import type { IDisposable, IMarker, Terminal } from '@xterm/xterm'
-import { decodeOsc7, parseOsc633 } from '../../../shared/osc'
+import { decodeOsc7 } from '../../../shared/osc'
 import { formatDuration, type ConsoleEvent } from '../state/consoleState'
+import { parseCommandLine, parseMark } from './marks'
 
 // Lee las marcas de la integración de shell y las convierte en eventos de la
-// consola. También dibuja la marca de cada comando en el margen: verde si salió
-// con 0, naranja si no, con el código y la duración al pasar el mouse.
-export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) => void): IDisposable {
+// consola. Solo cuentan las que traen el nonce de esta consola. También dibuja
+// la marca de cada comando en el margen: verde si salió con 0, naranja si no,
+// con el código y la duración al pasar el mouse.
+export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) => void, nonce: string): IDisposable {
   let promptMarker: IMarker | undefined
   let startedAt: number | null = null
   const disposables: IDisposable[] = []
@@ -21,19 +23,17 @@ export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) =
 
   disposables.push(
     term.parser.registerOscHandler(133, (data) => {
-      const [kind, arg] = data.split(';')
-      if (kind === 'A') {
+      const mark = parseMark(data, nonce)
+      if (mark?.type === 'promptStart') {
         promptMarker = term.registerMarker(0)
         dispatch({ type: 'promptStart' })
-      } else if (kind === 'C') {
+      } else if (mark?.type === 'commandStart') {
         startedAt = Date.now()
         dispatch({ type: 'commandStart', at: startedAt })
-      } else if (kind === 'D') {
-        const parsed = Number.parseInt(arg ?? '', 10)
-        const exitCode = Number.isFinite(parsed) ? parsed : 0
-        decorate(promptMarker, exitCode, startedAt === null ? null : Date.now() - startedAt)
+      } else if (mark?.type === 'commandEnd') {
+        decorate(promptMarker, mark.exitCode, startedAt === null ? null : Date.now() - startedAt)
         startedAt = null
-        dispatch({ type: 'commandEnd', exitCode })
+        dispatch({ type: 'commandEnd', exitCode: mark.exitCode })
       }
       return true
     })
@@ -49,8 +49,8 @@ export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) =
 
   disposables.push(
     term.parser.registerOscHandler(633, (data) => {
-      const parsed = parseOsc633(data)
-      if (parsed) dispatch({ type: 'commandLine', commandLine: parsed.commandLine })
+      const commandLine = parseCommandLine(data, nonce)
+      if (commandLine !== null) dispatch({ type: 'commandLine', commandLine })
       return true
     })
   )

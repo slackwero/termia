@@ -84,8 +84,8 @@ export const appStore = {
   // mostrarlo: nunca una ventana vacía sin explicación.
   async addConsole(cwd?: string): Promise<void> {
     try {
-      const { id, shellName } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
-      setState({ consoles: [...state.consoles, initialConsoleState(id, shellName)], activeId: id, spawnError: null })
+      const { id, shellName, nonce } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
+      setState({ consoles: [...state.consoles, initialConsoleState(id, shellName, nonce)], activeId: id, spawnError: null })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       setState({ spawnError: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })

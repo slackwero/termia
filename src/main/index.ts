@@ -22,6 +22,8 @@ app.setPath(
 let mainWindow: BrowserWindow | null = null
 // Consolas con un comando en curso, según la interfaz.
 let busyCount = 0
+// La interfaz pidió cerrar porque se quedó sin consolas.
+let closingWithoutConsoles = false
 
 function userShell(): string {
   try {
@@ -43,7 +45,7 @@ const ptyManager = new PtyManager({
   send: (channel, payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
   },
-  envFor: () =>
+  envFor: (_cwd, nonce) =>
     buildShellEnv({
       baseEnv: childBaseEnv(process.env),
       shell: userShell(),
@@ -53,7 +55,8 @@ const ptyManager = new PtyManager({
         resourcesPath: process.resourcesPath
       }),
       systemLocale: app.getSystemLocale(),
-      home: homedir()
+      home: homedir(),
+      nonce
     }),
   resolveCwd
 })
@@ -91,7 +94,7 @@ void app.whenReady().then(() => {
   registerAppIpc(isTrusted, {
     closeWindow: () => {
       // La interfaz la cierra al quedar sin consolas: no hay nada que confirmar.
-      busyCount = 0
+      closingWithoutConsoles = true
       mainWindow?.close()
     },
     setBusyCount: (n) => {
@@ -108,17 +111,20 @@ void app.whenReady().then(() => {
   )
   mainWindow = createMainWindow()
   mainWindow.on('close', (event) => {
-    if (busyCount === 0 || !mainWindow) return
+    if (closingWithoutConsoles || !mainWindow) return
+    // Lo que informa la interfaz, más los procesos en primer plano que ve el
+    // proceso principal: esto último vale aunque falten las marcas.
+    const busy = Math.max(busyCount, ptyManager.foregroundBusyCount())
+    if (busy === 0) return
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'warning',
       buttons: ['Salir', 'Cancelar'],
       defaultId: 1,
       cancelId: 1,
-      message: busyCount === 1 ? 'Hay 1 comando en curso.' : `Hay ${busyCount} comandos en curso.`,
+      message: busy === 1 ? 'Hay 1 comando en curso.' : `Hay ${busy} comandos en curso.`,
       detail: '¿Salir igual?'
     })
-    if (choice === 0) busyCount = 0
-    else event.preventDefault()
+    if (choice !== 0) event.preventDefault()
   })
   mainWindow.on('closed', () => {
     mainWindow = null

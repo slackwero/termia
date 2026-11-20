@@ -115,7 +115,7 @@ export function App(): React.JSX.Element {
           <SpawnError />
           <div className="terminals">
             {consoles.map((c) => (
-              <TerminalView key={c.id} id={c.id} active={c.id === activeId} />
+              <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={c.id === activeId} />
             ))}
           </div>
         </main>

@@ -130,6 +130,37 @@ describe('PtyManager', () => {
     expect(manager.size).toBe(0)
   })
 
+  it('cada consola recibe un nonce propio y se lo pasa a la shell', () => {
+    const seen: string[] = []
+    manager = new PtyManager({
+      spawn: () => {
+        const p = new FakePty()
+        ptys.push(p)
+        return p
+      },
+      send: () => {},
+      envFor: (_cwd, nonce) => {
+        seen.push(nonce)
+        return { file: '/bin/zsh', args: ['-l'], env: {} }
+      },
+      resolveCwd: (cwd) => cwd ?? '/Users/ana'
+    })
+    const a = manager.spawn({ cols: 80, rows: 24 })
+    const b = manager.spawn({ cols: 80, rows: 24 })
+    expect(a.nonce).toMatch(/^[0-9a-f]{32}$/)
+    expect(a.nonce).not.toBe(b.nonce)
+    expect(seen).toEqual([a.nonce, b.nonce])
+  })
+
+  it('cuenta las consolas con un proceso en primer plano que no es la shell', () => {
+    manager.spawn({ cols: 80, rows: 24 })
+    manager.spawn({ cols: 80, rows: 24 })
+    manager.spawn({ cols: 80, rows: 24 })
+    ptys[1]!.process = 'vim'
+    ptys[2]!.process = 'sleep'
+    expect(manager.foregroundBusyCount()).toBe(2)
+  })
+
   it('informa el proceso en primer plano', () => {
     const { id } = manager.spawn({ cols: 80, rows: 24 })
     ptys[0]!.process = 'vim'

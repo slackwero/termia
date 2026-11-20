@@ -24,6 +24,9 @@ describe('buildShellEnv', () => {
       TERMIA_USER_ZDOTDIR: '/Users/ana'
     })
   })
+  it('pasa el nonce de la consola a la integración', () => {
+    expect(buildShellEnv({ ...o, nonce: 'abc123' }).env.TERMIA_NONCE).toBe('abc123')
+  })
   it('no pisa un LANG existente', () => {
     expect(buildShellEnv({ ...o, baseEnv: { LANG: 'fr_FR.UTF-8' } }).env.LANG).toBe('fr_FR.UTF-8')
   })

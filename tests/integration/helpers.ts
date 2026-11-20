@@ -1,22 +1,35 @@
 import * as pty from 'node-pty'
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { buildShellEnv } from '../../src/main/pty/shellEnv'
 
 export const INTEGRATION_DIR = resolve(__dirname, '../../resources/shell/zsh')
 
+export const HOOKS_FILE = join(INTEGRATION_DIR, 'termia-hooks.zsh')
+
+// El nonce que reciben las consolas de prueba. Las marcas lo llevan al final.
+export const NONCE = 'n0nce5eguro'
+
 // Una carpeta personal falsa con configuración de zsh propia: define variables,
-// su propio precmd, su PS1 y un alias, como haría un usuario real.
-export function makeFixtureHome(): string {
+// su propio precmd, su PS1 y un alias, como haría un usuario real. `files`
+// reemplaza o agrega archivos (rutas relativas a la carpeta personal).
+export function makeFixtureHome(files: Record<string, string> = {}): string {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'termia-zsh-')))
-  writeFileSync(join(home, '.zshenv'), 'export FIXTURE_ENV=1\n')
-  writeFileSync(join(home, '.zprofile'), "path+=('/opt/fixture/bin')\n")
-  writeFileSync(join(home, '.zshrc'), "PS1='fixture> '\nprecmd() { FIXTURE_PRECMD=1 }\nalias ll='echo alias-ok'\n")
+  const all: Record<string, string> = {
+    '.zshenv': 'export FIXTURE_ENV=1\n',
+    '.zprofile': "path+=('/opt/fixture/bin')\n",
+    '.zshrc': "PS1='fixture> '\nprecmd() { FIXTURE_PRECMD=1 }\nalias ll='echo alias-ok'\n",
+    ...files
+  }
+  for (const [rel, content] of Object.entries(all)) {
+    mkdirSync(dirname(join(home, rel)), { recursive: true })
+    writeFileSync(join(home, rel), content)
+  }
   return home
 }
 
-const PROMPT_MARK = '\x1b]133;A\x07'
+const PROMPT_MARK = '\x1b]133;A;'
 
 function count(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1
@@ -30,7 +43,8 @@ export function runShell(home: string, lines: string[], cwd = home): Promise<str
     shell: '/bin/zsh',
     integrationDir: INTEGRATION_DIR,
     systemLocale: 'es-CL',
-    home
+    home,
+    nonce: NONCE
   })
   return new Promise((resolvePromise, reject) => {
     const proc = pty.spawn(file, args, { name: 'xterm-256color', cols: 120, rows: 30, cwd, env })

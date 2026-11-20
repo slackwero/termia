@@ -18,8 +18,9 @@ function setup() {
         received += data.length
       }
     },
-    envFor: () =>
+    envFor: (_cwd, nonce) =>
       buildShellEnv({
+        nonce,
         baseEnv: { HOME: home, USER: process.env.USER, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
         shell: '/bin/zsh',
         integrationDir: INTEGRATION_DIR,

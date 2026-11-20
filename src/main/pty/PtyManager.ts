@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { ConsoleId, PtyDataEvent, PtyExitEvent, SpawnRequest, SpawnResult } from '../../shared/types'
 import type { ShellLaunch } from './shellEnv'
@@ -28,7 +28,8 @@ export type SpawnFn = (file: string, args: string[], opts: PtySpawnOptions) => P
 export interface PtyManagerDeps {
   spawn: SpawnFn
   send: (channel: 'pty:data' | 'pty:exit', payload: PtyDataEvent | PtyExitEvent) => void
-  envFor: (cwd: string) => ShellLaunch
+  // nonce: identifica las marcas de la integración de esta consola.
+  envFor: (cwd: string, nonce: string) => ShellLaunch
   // Devuelve la carpeta donde arranca la consola: la pedida si existe, o la personal.
   resolveCwd: (cwd: string | undefined) => string
   flushMs?: number
@@ -69,7 +70,8 @@ export class PtyManager {
 
   spawn(r: SpawnRequest): SpawnResult {
     const cwd = this.d.resolveCwd(r.cwd)
-    const launch = this.d.envFor(cwd)
+    const nonce = randomBytes(16).toString('hex')
+    const launch = this.d.envFor(cwd, nonce)
     const proc = this.d.spawn(launch.file, launch.args, {
       name: 'xterm-256color',
       cols: Math.max(MIN_DIMENSION, r.cols),
@@ -82,7 +84,7 @@ export class PtyManager {
     this.consoles.set(id, entry)
     proc.onData((data) => this.onData(id, data))
     proc.onExit(({ exitCode }) => this.onExit(id, exitCode))
-    return { id, shellName: entry.shellName }
+    return { id, shellName: entry.shellName, nonce }
   }
 
   write(id: ConsoleId, data: string): void {
@@ -111,6 +113,17 @@ export class PtyManager {
       entry.paused = false
       entry.proc.resume()
     }
+  }
+
+  // Consolas cuyo proceso en primer plano no es la shell. No depende de las
+  // marcas de la integración, así que vale aunque falten o se falsifiquen.
+  foregroundBusyCount(): number {
+    let busy = 0
+    for (const [id, entry] of this.consoles) {
+      const name = this.foregroundProcess(id)
+      if (name && name !== entry.shellName) busy += 1
+    }
+    return busy
   }
 
   foregroundProcess(id: ConsoleId): string | null {

@@ -7,6 +7,8 @@ export interface ShellEnvOptions {
   integrationDir: string
   systemLocale: string | undefined
   home: string
+  // Identifica las marcas de esta consola: una salida ajena no lo conoce.
+  nonce?: string
 }
 
 export interface ShellLaunch {
@@ -31,6 +33,7 @@ export function buildShellEnv(o: ShellEnvOptions): ShellLaunch {
   if (basename(o.shell) === 'zsh') {
     env.TERMIA_USER_ZDOTDIR = env.ZDOTDIR ?? o.home
     env.ZDOTDIR = o.integrationDir
+    if (o.nonce) env.TERMIA_NONCE = o.nonce
   }
   return { file: o.shell, args: ['-l'], env }
 }

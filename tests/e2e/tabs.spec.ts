@@ -27,6 +27,17 @@ test('la pestaña muestra el proyecto y el comando en curso', async () => {
   await closeApp(app)
 })
 
+test('una marca falsa impresa por un comando no cambia la pestaña', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  // El comando imprime una marca de "prompt" sin el nonce de la consola.
+  await typeInConsole(win, "printf '\\e]133;A\\a'; sleep 3\n")
+  await win.waitForTimeout(1000)
+  await expect(win.locator(activeTab)).toContainText('printf')
+  await expect(win.locator(activeTab)).not.toContainText('~ · zsh')
+  await closeApp(app)
+})
+
 test('⌘T abre la consola nueva en la carpeta de la activa', async () => {
   const { app, win, home } = await launchApp()
   makeRepo(home, 'demo')
