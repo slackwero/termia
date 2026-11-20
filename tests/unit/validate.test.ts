@@ -3,6 +3,7 @@ import {
   asAbsolutePath,
   asConsoleId,
   asDimension,
+  asExternalUrl,
   asPtyInput,
   asSpawnRequest,
   isConsoleId
@@ -31,6 +32,15 @@ describe('validadores de IPC', () => {
     expect(asPtyInput('ls\r')).toBe('ls\r')
     expect(() => asPtyInput('x'.repeat(1_000_001))).toThrow()
     expect(() => asPtyInput({})).toThrow()
+  })
+  it('asExternalUrl solo deja abrir http y https', () => {
+    expect(asExternalUrl('https://xtermjs.org/')).toBe('https://xtermjs.org/')
+    expect(asExternalUrl('http://localhost:5173/a')).toBe('http://localhost:5173/a')
+    expect(() => asExternalUrl('file:///etc/passwd')).toThrow()
+    expect(() => asExternalUrl('javascript:alert(1)')).toThrow()
+    expect(() => asExternalUrl('x-apple.systempreferences:')).toThrow()
+    expect(() => asExternalUrl('no es url')).toThrow()
+    expect(() => asExternalUrl(`https://a.com/${'x'.repeat(3000)}`)).toThrow()
   })
   it('asSpawnRequest valida tamaño y carpeta', () => {
     expect(asSpawnRequest({ cols: 80, rows: 24 })).toEqual({ cols: 80, rows: 24 })

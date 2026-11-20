@@ -12,6 +12,8 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
   }
 }
 
+const renderer = process.argv.includes('--termia-renderer=dom') ? 'dom' : 'webgl'
+
 const api: TermiaApi = {
   pty: {
     spawn: (r) => ipcRenderer.invoke('pty:spawn', r),
@@ -22,7 +24,13 @@ const api: TermiaApi = {
     foregroundProcess: (id) => ipcRenderer.invoke('pty:foreground', id),
     onData: (cb) => subscribe('pty:data', cb),
     onExit: (cb) => subscribe('pty:exit', cb)
-  }
+  },
+  app: {
+    closeWindow: () => ipcRenderer.send('app:closeWindow')
+  },
+  config: { renderer },
+  onMenu: (cb) => subscribe('menu:action', cb),
+  openExternal: (url) => ipcRenderer.send('app:openExternal', url)
 }
 
 contextBridge.exposeInMainWorld('termia', api)

@@ -1,9 +1,10 @@
-import { ipcMain, type WebContents } from 'electron'
+import { ipcMain, shell, type WebContents } from 'electron'
 import type { PtyManager } from './pty/PtyManager'
 import {
   InvalidInputError,
   asConsoleId,
   asDimension,
+  asExternalUrl,
   asNonNegativeInt,
   asPtyInput,
   asSpawnRequest
@@ -30,6 +31,13 @@ function handleChannel(isTrusted: SenderCheck, channel: string, fn: (...args: un
     if (!isTrusted(event.sender)) throw new Error('remitente no autorizado')
     return fn(...args)
   })
+}
+
+export function registerAppIpc(isTrusted: SenderCheck, deps: { closeWindow: () => void }): void {
+  onChannel(isTrusted, 'app:openExternal', (url) => {
+    void shell.openExternal(asExternalUrl(url))
+  })
+  onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
 }
 
 export function registerPtyIpc(manager: PtyManager, isTrusted: SenderCheck): void {

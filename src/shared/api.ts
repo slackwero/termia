@@ -1,4 +1,12 @@
-import type { ConsoleId, PtyDataEvent, PtyExitEvent, SpawnRequest, SpawnResult } from './types'
+import type {
+  ConsoleId,
+  MenuAction,
+  PtyDataEvent,
+  PtyExitEvent,
+  RendererKind,
+  SpawnRequest,
+  SpawnResult
+} from './types'
 
 // La API que el preload expone como window.termia. Es la única forma en que la
 // interfaz habla con el proceso principal.
@@ -16,6 +24,14 @@ export interface TermiaPtyApi {
   onExit(cb: (e: PtyExitEvent) => void): Unsubscribe
 }
 
+export interface TermiaAppApi {
+  closeWindow(): void
+}
+
 export interface TermiaApi {
   pty: TermiaPtyApi
+  app: TermiaAppApi
+  config: { renderer: RendererKind }
+  onMenu(cb: (a: MenuAction) => void): Unsubscribe
+  openExternal(url: string): void
 }

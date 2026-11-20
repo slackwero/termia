@@ -5,9 +5,11 @@
   --bg-raised: #1a1e24;
   --bg-hover: #1e232a;
   --border: #262b33;
+  --border-strong: #353c46;
   --text: #e6e8eb;
   --text-2: #a3acb7;
   --muted: #8a939e;
+  --disabled: #4a515b;
   --accent: #4fd1c5;
   --claude: #f2b366;
   --ok: #6fd59a;
@@ -32,7 +34,145 @@ body {
   overflow: hidden;
 }
 
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
 .app {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+/* Barra superior: sirve para arrastrar la ventana y deja lugar a los botones de macOS. */
+.topbar {
+  flex: 0 0 auto;
+  min-height: 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 16px 0 84px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.topbar button,
+.topbar a {
+  -webkit-app-region: no-drag;
+}
+
+.brand {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.2px;
+}
+
+.brand__ia {
+  color: var(--accent);
+}
+
+.workspace {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.sidebar {
+  flex: 0 0 280px;
+  box-sizing: border-box;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Pestañas */
+.tabstrip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  min-height: 38px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  border-right: 1px solid var(--border);
+  border-top: 2px solid transparent;
+  color: var(--text-2);
+}
+
+.tab--active {
+  background: var(--bg);
+  color: var(--text);
+  border-top-color: var(--accent);
+}
+
+.tab__label {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 14px;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.tab__close,
+.tab-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tab__close {
+  width: 26px;
+  height: 26px;
+  margin-right: 6px;
+  border-radius: 6px;
+}
+
+.tab__close:hover,
+.tab-new:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tab-new {
+  width: 40px;
+}
+
+/* Consolas */
+.terminals {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.terminal {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 8px 4px 4px 16px;
   background: var(--bg);
 }

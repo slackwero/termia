@@ -18,7 +18,9 @@ export function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      webSecurity: true
+      webSecurity: true,
+      // El renderer DOM deja el texto de la consola en la página; las pruebas lo usan.
+      additionalArguments: [`--termia-renderer=${process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl'}`]
     }
   })
 

@@ -43,6 +43,22 @@ export function asNonNegativeInt(x: unknown): number {
   return x
 }
 
+const MAX_URL = 2048
+
+// Solo enlaces web: un file:// o un esquema de otra app abierto desde un
+// enlace de la consola podría ejecutar o abrir cosas que el usuario no pidió.
+export function asExternalUrl(x: unknown): string {
+  if (typeof x !== 'string' || x.length > MAX_URL) throw new InvalidInputError('enlace inválido')
+  let url: URL
+  try {
+    url = new URL(x)
+  } catch {
+    throw new InvalidInputError('enlace inválido')
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new InvalidInputError('enlace inválido')
+  return x
+}
+
 export function asSpawnRequest(x: unknown): SpawnRequest {
   if (typeof x !== 'object' || x === null) throw new InvalidInputError('pedido inválido')
   const r = x as Record<string, unknown>

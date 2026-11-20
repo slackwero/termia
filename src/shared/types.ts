@@ -22,3 +22,15 @@ export interface PtyExitEvent {
   id: ConsoleId
   exitCode: number
 }
+
+// Acciones del menú de la app. Los atajos de teclado pasan por el menú.
+export type MenuAction =
+  | { type: 'newConsole' }
+  | { type: 'closeConsole' }
+  | { type: 'goToTab'; index: number }
+  | { type: 'prevTab' }
+  | { type: 'nextTab' }
+  | { type: 'clear' }
+  | { type: 'toggleSidebar' }
+
+export type RendererKind = 'webgl' | 'dom'

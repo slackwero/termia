@@ -1,8 +1,9 @@
-import { app, type BrowserWindow } from 'electron'
+import { app, Menu, type BrowserWindow, type WebContents } from 'electron'
 import { existsSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import * as pty from 'node-pty'
-import { registerPtyIpc } from './ipc'
+import { registerAppIpc, registerPtyIpc } from './ipc'
+import { buildAppMenu } from './menu'
 import { PtyManager } from './pty/PtyManager'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { createMainWindow } from './window'
@@ -59,7 +60,18 @@ app.on('window-all-closed', () => app.quit())
 app.on('before-quit', () => ptyManager.disposeAll())
 
 void app.whenReady().then(() => {
-  registerPtyIpc(ptyManager, (sender) => !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id)
+  const isTrusted = (sender: WebContents): boolean =>
+    !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
+  registerPtyIpc(ptyManager, isTrusted)
+  registerAppIpc(isTrusted, { closeWindow: () => mainWindow?.close() })
+  Menu.setApplicationMenu(
+    buildAppMenu(
+      (action) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:action', action)
+      },
+      { isPackaged: app.isPackaged }
+    )
+  )
   mainWindow = createMainWindow()
   mainWindow.on('closed', () => {
     mainWindow = null

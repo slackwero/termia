@@ -10,6 +10,26 @@ export interface LaunchedApp {
   userData: string
 }
 
+// Dispara un ítem del menú de la app por su id. Playwright no pasa por los
+// atajos de teclado del sistema, así que las pruebas usan el menú, que es el
+// mismo camino que siguen los atajos.
+export async function clickMenu(app: ElectronApplication, id: string): Promise<void> {
+  await app.evaluate(({ Menu }, itemId) => {
+    const item = Menu.getApplicationMenu()?.getMenuItemById(itemId)
+    if (!item) throw new Error(`no existe el ítem de menú ${itemId}`)
+    item.click()
+  }, id)
+}
+
+// La consola visible.
+export const ACTIVE_ROWS = '[data-testid="terminal"][data-active="true"] .xterm-rows'
+
+// Escribe en la consola visible.
+export async function typeInConsole(win: Page, text: string): Promise<void> {
+  await win.locator('[data-testid="terminal"][data-active="true"] .xterm-helper-textarea').focus()
+  await win.keyboard.type(text)
+}
+
 // Lanza la app compilada con una carpeta personal y una de datos temporales,
 // para que las pruebas no lean ni escriban la configuración real.
 export async function launchApp(opts: { env?: Record<string, string> } = {}): Promise<LaunchedApp> {
