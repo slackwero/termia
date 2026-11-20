@@ -1,0 +1,38 @@
+:root {
+  --bg: #0f1115;
+  --bg-chrome: #0b0d10;
+  --bg-sidebar: #14171c;
+  --bg-raised: #1a1e24;
+  --bg-hover: #1e232a;
+  --border: #262b33;
+  --text: #e6e8eb;
+  --text-2: #a3acb7;
+  --muted: #8a939e;
+  --accent: #4fd1c5;
+  --claude: #f2b366;
+  --ok: #6fd59a;
+  --fail: #f5876b;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: 'SF Mono', Menlo, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+.app {
+  height: 100%;
+  background: var(--bg);
+}
