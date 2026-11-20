@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { launchApp } from './helpers'
+import { closeApp, launchApp } from './helpers'
 
 test('abre la ventana de TermIA sin acceso a Node', async () => {
   const { app, win } = await launchApp()
@@ -7,5 +7,5 @@ test('abre la ventana de TermIA sin acceso a Node', async () => {
   expect(await win.evaluate(() => typeof (window as any).require)).toBe('undefined')
   expect(await win.evaluate(() => typeof (window as any).process)).toBe('undefined')
   expect(await win.evaluate(() => typeof (window as any).termia)).toBe('object')
-  await app.close()
+  await closeApp(app)
 })

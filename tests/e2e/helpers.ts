@@ -21,6 +21,20 @@ export async function clickMenu(app: ElectronApplication, id: string): Promise<v
   }, id)
 }
 
+// Cierra la app sin el diálogo "Hay comandos en curso": destruye la ventana,
+// lo que igual dispara el cierre normal de la app y mata las consolas. Con
+// app.close(), una prueba que termina justo después de un comando puede
+// encontrarse con ese diálogo y quedar esperando.
+export async function closeApp(app: ElectronApplication): Promise<void> {
+  const closed = app.waitForEvent('close')
+  await app
+    .evaluate(({ BrowserWindow }) => {
+      for (const w of BrowserWindow.getAllWindows()) w.destroy()
+    })
+    .catch(() => {})
+  await closed
+}
+
 // La consola visible.
 export const ACTIVE_ROWS = '[data-testid="terminal"][data-active="true"] .xterm-rows'
 

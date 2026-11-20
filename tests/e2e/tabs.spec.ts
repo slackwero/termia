@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { colorForProject } from '../../src/shared/palette'
-import { ACTIVE_ROWS, clickMenu, launchApp, typeInConsole } from './helpers'
+import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 const tabs = '[data-testid="tab"]'
 const activeTab = '[data-testid="tab"][data-active="true"]'
@@ -24,7 +24,7 @@ test('la pestaña muestra el proyecto y el comando en curso', async () => {
   await typeInConsole(win, 'sleep 2\n')
   await expect(win.locator(activeTab)).toContainText('demo · sleep 2')
   await expect(win.locator(activeTab)).toContainText('demo · zsh', { timeout: 5000 })
-  await app.close()
+  await closeApp(app)
 })
 
 test('⌘T abre la consola nueva en la carpeta de la activa', async () => {
@@ -35,7 +35,7 @@ test('⌘T abre la consola nueva en la carpeta de la activa', async () => {
   await clickMenu(app, 'new-console')
   await expect(win.locator(tabs)).toHaveCount(2)
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
-  await app.close()
+  await closeApp(app)
 })
 
 function rgb(hex: string): string {
@@ -65,7 +65,7 @@ test('cada pestaña lleva el color de su proyecto', async () => {
     rgb(colorForProject(demo, {})),
     rgb(colorForProject(otro, {}))
   ])
-  await app.close()
+  await closeApp(app)
 })
 
 test('doble clic renombra y el nombre queda fijo', async () => {
@@ -80,7 +80,7 @@ test('doble clic renombra y el nombre queda fijo', async () => {
   await expect(win.locator(ACTIVE_ROWS)).toContainText('cd /tmp')
   await win.waitForTimeout(500)
   await expect(win.locator(activeTab)).toHaveText(/servidor/)
-  await app.close()
+  await closeApp(app)
 })
 
 test('cerrar con un comando en curso pide confirmación', async () => {
@@ -96,5 +96,5 @@ test('cerrar con un comando en curso pide confirmación', async () => {
   await expect(win.locator(tabs)).toHaveCount(1)
   await typeInConsole(win, '\x03')
   await expect(win.locator(activeTab)).toContainText('~ · zsh')
-  await app.close()
+  await closeApp(app)
 })
