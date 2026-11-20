@@ -2,8 +2,9 @@ import { app, Menu, type BrowserWindow, type WebContents } from 'electron'
 import { existsSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import * as pty from 'node-pty'
-import { registerAppIpc, registerPtyIpc } from './ipc'
+import { registerAppIpc, registerProjectsIpc, registerPtyIpc } from './ipc'
 import { buildAppMenu } from './menu'
+import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
 import { PtyManager } from './pty/PtyManager'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { createMainWindow } from './window'
@@ -63,6 +64,7 @@ void app.whenReady().then(() => {
   const isTrusted = (sender: WebContents): boolean =>
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted)
+  registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerAppIpc(isTrusted, { closeWindow: () => mainWindow?.close() })
   Menu.setApplicationMenu(
     buildAppMenu(

@@ -25,6 +25,9 @@ const api: TermiaApi = {
     onData: (cb) => subscribe('pty:data', cb),
     onExit: (cb) => subscribe('pty:exit', cb)
   },
+  projects: {
+    resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
+  },
   app: {
     closeWindow: () => ipcRenderer.send('app:closeWindow')
   },

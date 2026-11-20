@@ -1,7 +1,9 @@
 import { ipcMain, shell, type WebContents } from 'electron'
+import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
 import {
   InvalidInputError,
+  asAbsolutePath,
   asConsoleId,
   asDimension,
   asExternalUrl,
@@ -38,6 +40,10 @@ export function registerAppIpc(isTrusted: SenderCheck, deps: { closeWindow: () =
     void shell.openExternal(asExternalUrl(url))
   })
   onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
+}
+
+export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'projects:resolve', (cwd) => resolver.resolve(asAbsolutePath(cwd)))
 }
 
 export function registerPtyIpc(manager: PtyManager, isTrusted: SenderCheck): void {

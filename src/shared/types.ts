@@ -23,6 +23,13 @@ export interface PtyExitEvent {
   exitCode: number
 }
 
+// El proyecto de una carpeta: la raíz del repo git que la contiene o la carpeta misma.
+export interface ProjectInfo {
+  root: string
+  name: string
+  inRepo: boolean
+}
+
 // Acciones del menú de la app. Los atajos de teclado pasan por el menú.
 export type MenuAction =
   | { type: 'newConsole' }

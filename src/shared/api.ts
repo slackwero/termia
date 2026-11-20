@@ -2,6 +2,7 @@ import type {
   ConsoleId,
   MenuAction,
   PtyDataEvent,
+  ProjectInfo,
   PtyExitEvent,
   RendererKind,
   SpawnRequest,
@@ -24,12 +25,17 @@ export interface TermiaPtyApi {
   onExit(cb: (e: PtyExitEvent) => void): Unsubscribe
 }
 
+export interface TermiaProjectsApi {
+  resolve(cwd: string): Promise<ProjectInfo>
+}
+
 export interface TermiaAppApi {
   closeWindow(): void
 }
 
 export interface TermiaApi {
   pty: TermiaPtyApi
+  projects: TermiaProjectsApi
   app: TermiaAppApi
   config: { renderer: RendererKind }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe
