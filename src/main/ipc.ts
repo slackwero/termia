@@ -1,5 +1,6 @@
 import { ipcMain, shell, type WebContents } from 'electron'
 import type { RoutesSnapshot } from '../shared/types'
+import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
@@ -68,6 +69,10 @@ export function registerRoutesIpc(
   handleChannel(isTrusted, 'routes:removeFavorite', (path) => changed(store.removeFavorite(asAbsolutePath(path))))
   handleChannel(isTrusted, 'routes:touchRecent', (path) => changed(store.touchRecent(asAbsolutePath(path))))
   handleChannel(isTrusted, 'routes:exists', (paths) => store.exists(asPathList(paths)))
+}
+
+export function registerLimitsIpc(watcher: ClaudeLimitsWatcher, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'limits:get', () => watcher.current())
 }
 
 export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: SenderCheck): void {

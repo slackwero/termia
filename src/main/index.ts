@@ -2,7 +2,9 @@ import { app, dialog, Menu, type BrowserWindow, type WebContents } from 'electro
 import { existsSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import * as pty from 'node-pty'
-import { registerAppIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { join } from 'node:path'
+import { registerAppIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
 import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
 import { RoutesStore } from './store/RoutesStore'
@@ -71,6 +73,12 @@ void app.whenReady().then(() => {
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
   })
+  const limits = new ClaudeLimitsWatcher(join(app.getPath('userData'), 'claude-statusline.json'), (snapshot) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('limits:changed', snapshot)
+  })
+  limits.start()
+  app.on('before-quit', () => limits.stop())
+  registerLimitsIpc(limits, isTrusted)
   registerAppIpc(isTrusted, {
     closeWindow: () => {
       // La interfaz la cierra al quedar sin consolas: no hay nada que confirmar.

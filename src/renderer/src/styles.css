@@ -77,6 +77,63 @@ button {
   color: var(--accent);
 }
 
+.topbar__spacer {
+  flex: 1 1 0;
+}
+
+/* Límites de Claude */
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+.limits__label {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.limits__age {
+  color: var(--muted);
+}
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter--stale {
+  opacity: 0.45;
+}
+
+.meter__label {
+  color: var(--text-2);
+}
+
+.meter__track {
+  width: 80px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.meter__fill {
+  display: block;
+  height: 100%;
+  background: var(--claude);
+}
+
+.meter__fill--warning {
+  background: var(--fail);
+}
+
+.meter__value {
+  font-variant-numeric: tabular-nums;
+}
+
 .workspace {
   flex: 1 1 auto;
   display: flex;

@@ -1,3 +1,4 @@
+import type { LimitsSnapshot } from './limits'
 import type {
   ConsoleId,
   FavoritePatch,
@@ -37,6 +38,11 @@ export interface TermiaRoutesApi {
   onChange(cb: (s: RoutesSnapshot) => void): Unsubscribe
 }
 
+export interface TermiaLimitsApi {
+  get(): Promise<LimitsSnapshot>
+  onChange(cb: (s: LimitsSnapshot) => void): Unsubscribe
+}
+
 export interface TermiaProjectsApi {
   resolve(cwd: string): Promise<ProjectInfo>
 }
@@ -51,6 +57,7 @@ export interface TermiaApi {
   pty: TermiaPtyApi
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
+  limits: TermiaLimitsApi
   app: TermiaAppApi
   config: { renderer: RendererKind; home: string }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe

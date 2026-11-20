@@ -5,6 +5,7 @@ import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { RoutesView } from './components/routes/RoutesView'
 import { TabStrip } from './components/TabStrip'
+import { TopBar } from './components/TopBar'
 import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
@@ -84,11 +85,7 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <span className="brand">
-          Term<span className="brand__ia">IA</span>
-        </span>
-      </header>
+      <TopBar />
       <div className="workspace">
         <ActivityBar />
         {sidebarVisible && (

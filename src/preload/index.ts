@@ -39,6 +39,10 @@ const api: TermiaApi = {
     exists: (paths) => ipcRenderer.invoke('routes:exists', paths),
     onChange: (cb) => subscribe('routes:changed', cb)
   },
+  limits: {
+    get: () => ipcRenderer.invoke('limits:get'),
+    onChange: (cb) => subscribe('limits:changed', cb)
+  },
   app: {
     closeWindow: () => ipcRenderer.send('app:closeWindow'),
     setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n)
