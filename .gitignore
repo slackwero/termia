@@ -1,0 +1,20 @@
+# Contexto privado: notas con datos personales y de trabajo. Nunca se publica.
+CLAUDE.md
+CLAUDE.local.md
+docs/privado/
+.claude/
+.superpowers/
+
+# Secretos (deben vivir en el Llavero de macOS, no en archivos)
+.env
+.env.*
+
+# Node / Electron
+node_modules/
+dist/
+out/
+release/
+*.log
+
+# macOS
+.DS_Store
