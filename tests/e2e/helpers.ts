@@ -55,8 +55,24 @@ export async function launchApp(
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   Object.assign(env, { HOME: home, TERMIA_USER_DATA_DIR: userData, TERMIA_RENDERER: 'dom' }, opts.env)
-  const app = await electron.launch({ args: [resolve(__dirname, '../..')], env })
-  const win = await app.firstWindow()
-  await win.waitForLoadState('domcontentloaded')
-  return { app, win, home, userData }
+  // A veces, sobre todo justo después de recompilar, Playwright no recibe la
+  // ventana aunque la app arranque. Se reintenta una vez, dejando registrado lo
+  // que ve el proceso principal: una app que de verdad no abre su ventana falla
+  // igual en el segundo intento.
+  for (let attempt = 1; ; attempt++) {
+    const app = await electron.launch({ args: [resolve(__dirname, '../..')], env, timeout: 30_000 })
+    try {
+      const win = await app.firstWindow({ timeout: 15_000 })
+      await win.waitForLoadState('domcontentloaded')
+      return { app, win, home, userData }
+    } catch (err) {
+      const seen = await Promise.race([
+        app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL())),
+        new Promise<string>((r) => setTimeout(() => r('el proceso principal no responde'), 3000))
+      ]).catch((e: unknown) => String(e))
+      console.warn(`[launchApp] intento ${attempt}: Playwright no recibió la ventana. Ventanas: ${JSON.stringify(seen)}`)
+      app.process().kill('SIGKILL')
+      if (attempt >= 2) throw err
+    }
+  }
 }
