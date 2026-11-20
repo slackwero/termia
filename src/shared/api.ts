@@ -20,6 +20,7 @@ export type Unsubscribe = () => void
 export interface TermiaPtyApi {
   spawn(r: SpawnRequest): Promise<SpawnResult>
   write(id: ConsoleId, data: string): void
+  writeBinary(id: ConsoleId, bytes: Uint8Array): void
   resize(id: ConsoleId, cols: number, rows: number): void
   kill(id: ConsoleId): void
   ack(id: ConsoleId, chars: number): void

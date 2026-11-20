@@ -39,6 +39,11 @@ export function asPtyInput(x: unknown): string {
   return x
 }
 
+export function asPtyBytes(x: unknown): Uint8Array {
+  if (!(x instanceof Uint8Array) || x.length > MAX_PTY_INPUT) throw new InvalidInputError('entrada binaria inválida')
+  return x
+}
+
 export function asNonNegativeInt(x: unknown): number {
   if (typeof x !== 'number' || !Number.isInteger(x) || x < 0) throw new InvalidInputError('número inválido')
   return x

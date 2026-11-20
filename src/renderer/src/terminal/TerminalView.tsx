@@ -5,6 +5,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
+import { binaryStringToBytes, splitForPty } from '../../../shared/ptyInput'
 import type { ConsoleId } from '../../../shared/types'
 import { appStore } from '../state/store'
 import { installIntegration } from './integration'
@@ -90,8 +91,11 @@ export function TerminalView({ id, nonce, active }: { id: ConsoleId; nonce: stri
         }
       })
     })
-    const input = term.onData((data) => window.termia.pty.write(id, data))
-    const binary = term.onBinary((data) => window.termia.pty.write(id, data))
+    // Un pegado grande va en trozos que caben en el IPC.
+    const input = term.onData((data) => {
+      for (const chunk of splitForPty(data)) window.termia.pty.write(id, chunk)
+    })
+    const binary = term.onBinary((data) => window.termia.pty.writeBinary(id, binaryStringToBytes(data)))
     const resize = term.onResize(({ cols, rows }) => {
       if (cols >= 1 && rows >= 1) window.termia.pty.resize(id, cols, rows)
     })

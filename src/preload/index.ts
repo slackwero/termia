@@ -20,6 +20,7 @@ const api: TermiaApi = {
   pty: {
     spawn: (r) => ipcRenderer.invoke('pty:spawn', r),
     write: (id, data) => ipcRenderer.send('pty:write', id, data),
+    writeBinary: (id, bytes) => ipcRenderer.send('pty:writeBinary', id, bytes),
     resize: (id, cols, rows) => ipcRenderer.send('pty:resize', id, cols, rows),
     kill: (id) => ipcRenderer.send('pty:kill', id),
     ack: (id, chars) => ipcRenderer.send('pty:ack', id, chars),

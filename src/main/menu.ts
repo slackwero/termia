@@ -50,6 +50,10 @@ export function buildAppMenu(send: (action: MenuAction) => void, opts: { isPacka
     {
       label: 'Editar',
       submenu: [
+        { role: 'undo', label: 'Deshacer' },
+        { role: 'redo', label: 'Rehacer' },
+        { type: 'separator' },
+        { role: 'cut', label: 'Cortar' },
         { id: 'copy', role: 'copy', label: 'Copiar' },
         { id: 'paste', role: 'paste', label: 'Pegar' },
         { role: 'selectAll', label: 'Seleccionar todo' }

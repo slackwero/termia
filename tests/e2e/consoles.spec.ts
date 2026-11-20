@@ -89,6 +89,18 @@ test('un enlace OSC 8 se abre en el navegador', async () => {
   await closeApp(app)
 })
 
+test('el menú Editar tiene deshacer, rehacer, cortar, copiar, pegar y seleccionar todo', async () => {
+  const { app } = await launchApp()
+  const roles = await app.evaluate(({ Menu }) => {
+    const edit = Menu.getApplicationMenu()?.items.find((i) => i.label === 'Editar')
+    return edit?.submenu?.items.map((i) => i.role ?? i.type) ?? []
+  })
+  for (const role of ['undo', 'redo', 'cut', 'copy', 'paste', 'selectall']) {
+    expect(roles.map((r) => String(r).toLowerCase())).toContain(role)
+  }
+  await closeApp(app)
+})
+
 test('yes no congela la ventana', async () => {
   const { app, win } = await launchApp()
   await expect(win.locator(ACTIVE_ROWS)).toBeVisible()

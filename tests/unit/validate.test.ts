@@ -6,6 +6,7 @@ import {
   asExternalUrl,
   asFavoritePatch,
   asPathList,
+  asPtyBytes,
   asPtyInput,
   asSpawnRequest,
   isConsoleId
@@ -43,6 +44,11 @@ describe('validadores de IPC', () => {
     expect(() => asExternalUrl('x-apple.systempreferences:')).toThrow()
     expect(() => asExternalUrl('no es url')).toThrow()
     expect(() => asExternalUrl(`https://a.com/${'x'.repeat(3000)}`)).toThrow()
+  })
+  it('asPtyBytes acepta bytes de hasta 1 MB', () => {
+    expect(Array.from(asPtyBytes(new Uint8Array([1, 2])))).toEqual([1, 2])
+    expect(() => asPtyBytes('texto')).toThrow()
+    expect(() => asPtyBytes(new Uint8Array(1_000_001))).toThrow()
   })
   it('asFavoritePatch valida nombre y color', () => {
     expect(asFavoritePatch({ name: ' Demo ', color: '#C792EA' })).toEqual({ name: 'Demo', color: '#C792EA' })

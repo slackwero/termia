@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PALETTE, type PaletteColor } from '../../../../shared/palette'
 import type { FavoriteRoute } from '../../../../shared/types'
 import { appStore } from '../../state/store'
+import { clampMenuPosition } from './menuPosition'
 
 const COLOR_NAMES: Record<PaletteColor, string> = {
   '#79B8FF': 'azul',
@@ -24,6 +25,23 @@ interface RouteMenuProps {
 // Menú de una favorita, con clic derecho: abrir, color, renombrar y quitar.
 export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState({ left: x, top: y })
+
+  // Se mide el menú ya dibujado y se acota para que no se salga de la ventana.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setPosition(
+      clampMenuPosition({
+        x,
+        y,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
+      })
+    )
+  }, [x, y])
   const [renaming, setRenaming] = useState(false)
 
   useEffect(() => {
@@ -47,7 +65,7 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
   }
 
   return (
-    <div ref={ref} className="route-menu" style={{ left: x, top: y }} aria-label={`Opciones de ${favorite.name ?? favorite.path}`}>
+    <div ref={ref} className="route-menu" style={{ left: position.left, top: position.top }} aria-label={`Opciones de ${favorite.name ?? favorite.path}`}>
       <button
         className="route-menu__item"
         onClick={() => {
@@ -75,6 +93,7 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
           className="route-menu__rename"
           aria-label="Nombre de la ruta"
           defaultValue={favorite.name ?? ''}
+          maxLength={80}
           autoFocus
           onKeyDown={(e) => {
             if (e.key === 'Enter') update({ name: e.currentTarget.value.trim() || null })

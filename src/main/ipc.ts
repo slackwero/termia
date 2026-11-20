@@ -13,6 +13,7 @@ import {
   asFavoritePatch,
   asPathList,
   asNonNegativeInt,
+  asPtyBytes,
   asPtyInput,
   asSpawnRequest
 } from './validate'
@@ -83,6 +84,7 @@ export function registerPtyIpc(manager: PtyManager, isTrusted: SenderCheck): voi
   handleChannel(isTrusted, 'pty:spawn', (req) => manager.spawn(asSpawnRequest(req)))
   handleChannel(isTrusted, 'pty:foreground', (id) => manager.foregroundProcess(asConsoleId(id)))
   onChannel(isTrusted, 'pty:write', (id, data) => manager.write(asConsoleId(id), asPtyInput(data)))
+  onChannel(isTrusted, 'pty:writeBinary', (id, bytes) => manager.write(asConsoleId(id), asPtyBytes(bytes)))
   onChannel(isTrusted, 'pty:resize', (id, cols, rows) =>
     manager.resize(asConsoleId(id), asDimension(cols), asDimension(rows))
   )

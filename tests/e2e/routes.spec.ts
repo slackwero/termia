@@ -100,6 +100,19 @@ test('el color elegido para una favorita pinta las pestañas de ese proyecto', a
   await closeApp(app)
 })
 
+test('el nombre de una favorita no pasa de 80 caracteres', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await win.locator(favorites).first().click({ button: 'right' })
+  await win.getByRole('button', { name: 'Renombrar' }).click()
+  const input = win.getByRole('textbox', { name: 'Nombre de la ruta' })
+  await input.fill('x'.repeat(100))
+  expect((await input.inputValue()).length).toBe(80)
+  await input.press('Enter')
+  await expect(win.locator(favorites).first()).toContainText('x'.repeat(80))
+  await closeApp(app)
+})
+
 test('Recientes muestra los proyectos visitados sin las favoritas', async () => {
   const { app, win } = await launchApp({
     prepare: ({ home }) => {

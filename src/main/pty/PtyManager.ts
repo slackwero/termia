@@ -8,7 +8,7 @@ export interface PtyLike {
   readonly process: string
   onData(cb: (data: string) => void): { dispose(): void }
   onExit(cb: (e: { exitCode: number }) => void): { dispose(): void }
-  write(data: string): void
+  write(data: string | Buffer): void
   resize(cols: number, rows: number): void
   kill(signal?: string): void
   pause(): void
@@ -87,8 +87,10 @@ export class PtyManager {
     return { id, shellName: entry.shellName, nonce }
   }
 
-  write(id: ConsoleId, data: string): void {
-    this.consoles.get(id)?.proc.write(data)
+  // Texto (lo que se escribe o pega) o bytes (la entrada binaria del mouse, que
+  // no debe pasar por UTF-8).
+  write(id: ConsoleId, data: string | Uint8Array): void {
+    this.consoles.get(id)?.proc.write(typeof data === 'string' ? data : Buffer.from(data))
   }
 
   resize(id: ConsoleId, cols: number, rows: number): void {

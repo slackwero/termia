@@ -3,7 +3,7 @@ import { PtyManager, type PtyLike } from '../../src/main/pty/PtyManager'
 
 class FakePty implements PtyLike {
   process = 'zsh'
-  written: string[] = []
+  written: Array<string | Buffer> = []
   resized: Array<[number, number]> = []
   killedWith: string[] = []
   paused = false
@@ -17,7 +17,7 @@ class FakePty implements PtyLike {
     this.exitCb = cb
     return { dispose() {} }
   }
-  write(d: string) {
+  write(d: string | Buffer) {
     this.written.push(d)
   }
   resize(c: number, r: number) {
@@ -107,6 +107,14 @@ describe('PtyManager', () => {
     ])
     expect(() => manager.write(id, 'x')).not.toThrow()
     expect(ptys[0]!.written).toEqual([])
+  })
+
+  it('escribe bytes tal cual, sin recodificarlos', () => {
+    const { id } = manager.spawn({ cols: 80, rows: 24 })
+    manager.write(id, new Uint8Array([27, 91, 77, 255]))
+    const written = ptys[0]!.written[0] as unknown as Buffer
+    expect(Buffer.isBuffer(written)).toBe(true)
+    expect(Array.from(written)).toEqual([27, 91, 77, 255])
   })
 
   it('cerrar manda SIGHUP', () => {
