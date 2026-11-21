@@ -433,6 +433,12 @@ __termia_secretos_precmd() {
   setopt no_xtrace
   local variable
   local -a lista
+  if [[ -n $__termia_secretos_ocultos ]]; then
+    for variable in ${(k)__termia_secretos_nombre}; do
+      export -- "$variable=${__termia_secretos_valor[$variable]}"
+    done
+    __termia_secretos_ocultos=
+  fi
   for variable in ${(k)__termia_secretos_nombre}; do
     if [[ ${(tP)variable} != *export* || ${(P)variable} != "${__termia_secretos_valor[$variable]}" ]]; then
       builtin unset "__termia_secretos_nombre[$variable]" "__termia_secretos_valor[$variable]"
@@ -442,4 +448,74 @@ __termia_secretos_precmd() {
     lista+=("$variable=${__termia_secretos_nombre[$variable]}")
   done
   __termia_osc "633;S;${(j:,:)lista};$__termia_nonce"
+}
+
+# ── Claude Code corre sin secretos ──────────────────────────────────────────
+#
+# Si se lanza un programa de `termia_sin_secretos` (por defecto, claude), el
+# preexec de TermIA le quita las variables cargadas antes de que arranque y el
+# precmd siguiente las repone. Es una protección de buena fe: no ve un claude
+# que lance un script o una función.
+
+(( ${+termia_sin_secretos} )) || typeset -ga termia_sin_secretos=(claude)
+typeset -g __termia_secretos_ocultos=
+
+# ¿El texto del comando (con los alias ya expandidos) lanza un programa de la
+# lista? Revisa cada palabra en posición de comando, saltando asignaciones y
+# palabras que solo anteponen algo. Deja el nombre del programa en REPLY.
+__termia_lanza_protegido() {
+  emulate -L zsh
+  setopt no_xtrace
+  local palabra limpia buscando=1 previa=0 consume=0
+  local -a palabras
+  REPLY=
+  (( ${#termia_sin_secretos} )) || return 1
+  palabras=(${(z)1})
+  for palabra in $palabras; do
+    case $palabra in
+      ('|'|'|&'|'||'|'&&'|';'|';;'|'&'|'&|'|'&!'|$'\n'|'('|')'|'{'|'}'|'!'|if|then|else|elif|do|while|until|time|coproc)
+        buscando=1 previa=0 consume=0
+        continue ;;
+    esac
+    (( buscando )) || continue
+    if (( consume )); then
+      consume=0
+      continue
+    fi
+    limpia=${(Q)palabra}
+    # Asignaciones que van antes del comando: X=1 claude.
+    if [[ $limpia =~ '^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=' ]]; then
+      continue
+    fi
+    # Palabras que solo anteponen algo, y las opciones que van tras ellas.
+    case $limpia in
+      (command|builtin|exec|noglob|nocorrect|nohup|env)
+        previa=1
+        continue ;;
+    esac
+    if (( previa )) && [[ $limpia == -* ]]; then
+      [[ $limpia == (-u|-P|-S|-C|-a) ]] && consume=1
+      continue
+    fi
+    buscando=0 previa=0
+    if (( ${termia_sin_secretos[(Ie)${limpia:t}]} )); then
+      REPLY=${limpia:t}
+      return 0
+    fi
+  done
+  return 1
+}
+
+# __termia_preexec la llama con el texto completo del comando.
+__termia_secretos_preexec() {
+  emulate -L zsh
+  setopt no_xtrace
+  local variable
+  (( ${#__termia_secretos_nombre} )) || return 0
+  __termia_lanza_protegido "$1" || return 0
+  for variable in ${(k)__termia_secretos_nombre}; do
+    builtin unset -- "$variable"
+  done
+  __termia_secretos_ocultos=1
+  print -ru2 -- "TermIA: $REPLY corre sin tus secretos (${(j:, :)${(ok)__termia_secretos_nombre}})."
 }

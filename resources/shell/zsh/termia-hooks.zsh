@@ -70,6 +70,7 @@ __termia_preexec() {
   __termia_escape "$1"
   __termia_osc "633;E;${REPLY};$__termia_nonce"
   __termia_osc "133;C;$__termia_nonce"
+  __termia_secretos_preexec "${3-$1}"
   __termia_ran=1
 }
 

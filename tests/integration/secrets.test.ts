@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { hasItem, makeTempKeychain, type TempKeychain, type TempKeychainItem } from '../support/keychain'
@@ -275,6 +276,100 @@ describe('marca 633;S', () => {
         zshrc: "setopt nounset\nPS1='estricto> '\n"
       })
       expect(marcas(out).at(-1)).toBe(`S;;${NONCE}`)
+      expect(out).not.toContain('parameter not set')
+    })
+  })
+})
+
+describe('Claude Code corre sin secretos', () => {
+  const lanza = (texto: string, antes = ''): string =>
+    execFileSync(
+      'zsh',
+      ['-f', '-c', `${antes} source '${HOOKS_FILE}'; __termia_lanza_protegido "$1" && print -n "si:$REPLY" || print -n no`, 'x', texto],
+      { encoding: 'utf8' }
+    )
+
+  it.each([
+    'claude',
+    'claude -p x',
+    '/opt/x/bin/claude',
+    'command claude',
+    'env X=1 claude',
+    'env -i claude',
+    'env -u HOME claude',
+    'X=1 claude',
+    'cd x && claude',
+    'echo hola | claude',
+    'nohup claude &',
+    'time claude',
+    "'claude'",
+    '(claude)',
+    'if claude; then :; fi'
+  ])('lo detecta: %s', (texto) => {
+    expect(lanza(texto)).toBe('si:claude')
+  })
+
+  it.each(['echo claude', './script', 'claudette', 'git commit -m claude', 'cat claude.md'])('no lo confunde: %s', (texto) => {
+    expect(lanza(texto)).toBe('no')
+  })
+
+  it('respeta la lista del usuario', () => {
+    expect(lanza('aider', 'termia_sin_secretos=(claude aider);')).toBe('si:aider')
+    expect(lanza('claude', 'termia_sin_secretos=();')).toBe('no')
+  })
+
+  // Un claude falso que solo dice si ve el secreto. Las pruebas nunca
+  // ejecutan el claude real: la primera línea verifica que se use este.
+  function fakes(): string {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'termia-falso-')))
+    const script = (nombre: string, etiqueta: string): void => {
+      writeFileSync(join(dir, nombre), `#!/bin/sh\nif [ -n "$DEMO_TOKEN" ]; then echo ${etiqueta}=si; else echo ${etiqueta}=no; fi\n`)
+      chmodSync(join(dir, nombre), 0o755)
+    }
+    script('claude', 'VE')
+    script('ver.sh', 'VER')
+    return dir
+  }
+  const conFalso = (dir: string): string[] => [`path=('${dir}' $path)`, `[[ $(command -v claude) == '${dir}/claude' ]] || exit 9`]
+  const AVISO = 'TermIA: claude corre sin tus secretos (DEMO_TOKEN).'
+  const cuenta = (out: string, texto: string): number => out.split(texto).length - 1
+
+  it('claude no ve el secreto y la consola lo recupera al volver al prompt', async () => {
+    const dir = fakes()
+    await withKeychain([DEMO], async (kc) => {
+      const R = 'print -r -- "REP=${DEMO_TOKEN:+si}"'
+      const out = await run(kc, [
+        ...conFalso(dir),
+        'termia-secreto cargar demo',
+        'claude',
+        R,
+        "alias cc='claude -p'",
+        'cc x',
+        R,
+        'cd . && claude',
+        R,
+        'echo hola | claude',
+        R,
+        `'${dir}/ver.sh'`
+      ])
+      expect({ no: cuenta(out, 'VE=no'), si: cuenta(out, 'VE=si'), r: cuenta(out, 'REP=si'), aviso: cuenta(out, AVISO) }).toEqual({
+        no: 4,
+        si: 0,
+        r: 4,
+        aviso: 4
+      })
+      expect(out).toContain('VER=si')
+    })
+  })
+
+  it('con setopt nounset, nada falla', async () => {
+    const dir = fakes()
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [...conFalso(dir), 'termia-secreto cargar demo', 'claude', 'print -r -- "R=${DEMO_TOKEN:+si}"'], {
+        zshrc: "setopt nounset\nPS1='estricto> '\n"
+      })
+      expect(out).toContain('VE=no')
+      expect(out).toContain('R=si')
       expect(out).not.toContain('parameter not set')
     })
   })
