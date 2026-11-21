@@ -4,6 +4,7 @@ import { quoteForCd } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
 import { getTerminal } from '../terminal/registry'
 import {
+  canUnloadSecrets,
   consoleReducer,
   initialConsoleState,
   isBusy,
@@ -146,6 +147,16 @@ export const appStore = {
       }
     }
     void appStore.addConsole(path)
+  },
+
+  // Descarga los secretos de una consola escribiendo el comando en ella. Es un
+  // texto fijo: nada de la marca ni de otro lado entra en la consola.
+  unloadSecrets(id: ConsoleId): void {
+    const c = findConsole(id)
+    if (!c || !canUnloadSecrets(c)) return
+    window.termia.pty.write(id, 'termia-secreto descargar\r')
+    appStore.dispatch(id, { type: 'userInput' })
+    getTerminal(id)?.focus()
   },
 
   setRoutes(routes: RoutesSnapshot): void {

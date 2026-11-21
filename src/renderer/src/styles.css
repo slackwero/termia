@@ -342,6 +342,58 @@ button {
   border-top: 1px solid var(--border);
 }
 
+/* La llave de una pestaña con secretos cargados */
+.tab__secrets {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #f2b366;
+}
+
+.tab__secrets:hover {
+  background: var(--bg-hover);
+}
+
+.secrets-menu__title {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.secrets-menu__list {
+  margin: 0;
+  padding: 2px 10px 8px;
+  list-style: none;
+  color: var(--text-2);
+}
+
+.secrets-menu__variable {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.secrets-menu .route-menu__item:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.secrets-menu .route-menu__item:disabled:hover {
+  background: transparent;
+}
+
+.secrets-menu__hint {
+  margin: 2px 10px 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 /* Menú de una favorita */
 .route-menu {
   position: fixed;

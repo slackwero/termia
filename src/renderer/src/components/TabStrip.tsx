@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../shared/naming'
 import { colorForProject, type PaletteColor } from '../../../shared/palette'
-import type { ConsoleState } from '../state/consoleState'
+import { secretsLabel, type ConsoleState } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
+import { SecretsMenu } from './SecretsMenu'
 
 const NO_PROJECT_COLOR = '#8A939E'
 
 function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overrides: Readonly<Record<string, PaletteColor>> }) {
   const [editing, setEditing] = useState(false)
+  const [secretsMenu, setSecretsMenu] = useState<{ x: number; y: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   // Si las pestañas no caben, la activa se trae a la vista.
@@ -73,6 +76,27 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
           )}
         </button>
       )}
+      {c.secrets.length > 0 && (
+        <button
+          className="tab__secrets"
+          data-testid="tab-secrets"
+          title={secretsLabel(c.secrets)}
+          aria-label={secretsLabel(c.secrets)}
+          aria-haspopup="dialog"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            setSecretsMenu({ x: r.left, y: r.bottom + 4 })
+          }}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="8" cy="15" r="4" />
+            <path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" />
+          </svg>
+        </button>
+      )}
+      {secretsMenu &&
+        c.secrets.length > 0 &&
+        createPortal(<SecretsMenu console={c} x={secretsMenu.x} y={secretsMenu.y} onClose={() => setSecretsMenu(null)} />, document.body)}
       <button className="tab__close" aria-label={`Cerrar la consola ${name.full}`} onClick={() => void appStore.requestClose(c.id)}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M6 6l12 12M18 6L6 18" />
