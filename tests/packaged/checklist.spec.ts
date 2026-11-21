@@ -129,6 +129,32 @@ test('el historial queda en la carpeta personal del usuario', async () => {
   }).toContain('echo historial-ok')
 })
 
+test('termia-secreto viene en la app empaquetada', async () => {
+  const { app, win } = await launch()
+  await type(win, 'whence -w termia-secreto\n')
+  await expect(win.locator(ROWS)).toContainText('termia-secreto: function')
+  await close(app)
+})
+
+test('una línea con pinta de secreto no queda en el historial', async () => {
+  const { app, win, home } = await launch()
+  await type(win, 'export FALSO_TOKEN=abc123\n')
+  await expect(win.locator(ROWS)).toContainText('no se guardó en el historial')
+  await type(win, 'echo despues-del-secreto\n')
+  await expect(win.locator(ROWS)).toContainText('despues-del-secreto')
+  await close(app)
+  await expect
+    .poll(() => {
+      try {
+        return readFileSync(join(home, '.zsh_history'), 'utf8')
+      } catch {
+        return ''
+      }
+    })
+    .toContain('echo despues-del-secreto')
+  expect(readFileSync(join(home, '.zsh_history'), 'utf8')).not.toContain('abc123')
+})
+
 test('seis pestañas de tres proyectos se distinguen de un vistazo', async () => {
   const { app, win, home } = await launch()
   for (const name of ['api', 'blog', 'web']) {

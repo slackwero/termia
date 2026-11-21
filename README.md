@@ -67,6 +67,24 @@ Para saber en qué carpeta está cada consola y qué comando corre, TermIA arran
 
 Con otra shell, TermIA funciona igual, pero las pestañas usan el nombre del proceso en vez del proyecto.
 
+## Secretos
+
+Para probar un script que necesita un token, por ejemplo `GITLAB_TOKEN`, no hace falta escribir `export GITLAB_TOKEN=…`: esa línea quedaría en tu historial con el token a la vista. TermIA guarda el token en el Llavero de macOS y lo carga solo en la consola donde lo pides.
+
+```sh
+termia-secreto guardar gitlab GITLAB_TOKEN   # security te pide el valor, sin mostrarlo
+termia-secreto cargar gitlab                 # exporta GITLAB_TOKEN en esta consola
+termia-secreto descargar                     # lo quita (o: descargar gitlab)
+termia-secreto lista                         # qué secretos de TermIA hay en el Llavero
+termia-secreto borrar gitlab                 # lo borra del Llavero, con confirmación
+```
+
+- **Una consola a la vez.** El secreto vale en la consola donde lo cargaste y en los programas que lances desde ella. Las otras consolas no lo tienen, y al cerrar la consola desaparece.
+- **La llave de la pestaña.** Mientras haya secretos cargados, la pestaña muestra una llave con sus nombres (nunca el valor). Desde ella se descargan.
+- **El valor no pasa por TermIA.** Va de `/usr/bin/security` a la shell. Cada secreto es una contraseña genérica del llavero de sesión, con el servicio `termia:<nombre>` y la variable como cuenta. Si creas el ítem a mano en Acceso a Llaveros, la primera lectura puede pedirte permiso.
+- **Historial sin secretos.** En las consolas de TermIA, una línea con pinta de token (`glpat-…`, `ghp_…`, `sk-ant-…`, o `export ALGO_TOKEN=valor`) se ejecuta igual, pero no se guarda en `~/.zsh_history`.
+- **Claude Code corre sin tus secretos.** Si abres `claude` en una consola con secretos, ese comando arranca sin ellos y la consola los recupera al volver al prompt. Para cambiar la lista de programas, define `termia_sin_secretos=(claude otro)` en tu `.zshrc`, o `termia_sin_secretos=()` para desactivarlo. Es una protección de buena fe: no ve un `claude` que lance un script o una función tuya. Y mientras un programa corre con el secreto en su entorno, otro proceso tuyo podría leerlo con `ps -E`, como pasa con cualquier variable de entorno.
+
 ## Desarrollo
 
 ```sh
