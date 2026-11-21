@@ -1,6 +1,13 @@
 import type { ConsolePhase } from '../../../shared/naming'
 import type { ConsoleId, ProjectInfo } from '../../../shared/types'
 
+// Un secreto del Llavero cargado en la consola: la variable y el nombre del
+// secreto. Nunca el valor: la interfaz no lo conoce.
+export interface LoadedSecret {
+  variable: string
+  name: string
+}
+
 // Lo que TermIA sabe de cada consola. Sale de las marcas de la integración de
 // shell (OSC 133, 7 y 633), del proceso en primer plano y de lo que hace el usuario.
 export interface ConsoleState {
@@ -20,6 +27,8 @@ export interface ConsoleState {
   // Lo tecleado mientras corre un comando queda en la tty y zsh lo pone en la
   // línea del prompt siguiente: ese prompt no está limpio.
   typedDuringCommand: boolean
+  // Lo que avisa la integración con la marca 633;S en cada prompt.
+  secrets: LoadedSecret[]
 }
 
 export type ConsoleEvent =
@@ -33,6 +42,7 @@ export type ConsoleEvent =
   | { type: 'rename'; name: string | null }
   | { type: 'userInput' }
   | { type: 'exited'; exitCode: number }
+  | { type: 'secrets'; secrets: LoadedSecret[] }
 
 export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''): ConsoleState {
   return {
@@ -48,7 +58,8 @@ export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''
     project: null,
     manualName: null,
     typedSincePrompt: false,
-    typedDuringCommand: false
+    typedDuringCommand: false,
+    secrets: []
   }
 }
 
@@ -87,7 +98,9 @@ export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
       if (s.phase === 'running') return s.typedDuringCommand ? s : { ...s, typedDuringCommand: true }
       return s.typedSincePrompt ? s : { ...s, typedSincePrompt: true }
     case 'exited':
-      return { ...s, phase: 'exited', lastExitCode: e.exitCode, commandLine: null, processName: null }
+      return { ...s, phase: 'exited', lastExitCode: e.exitCode, commandLine: null, processName: null, secrets: [] }
+    case 'secrets':
+      return sameSecrets(s.secrets, e.secrets) ? s : { ...s, secrets: e.secrets }
   }
 }
 
@@ -108,4 +121,19 @@ export function isBusy(s: ConsoleState): boolean {
 
 export function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1).replace('.', ',')} s`
+}
+
+function sameSecrets(a: LoadedSecret[], b: LoadedSecret[]): boolean {
+  return a.length === b.length && a.every((x, i) => x.variable === b[i]?.variable && x.name === b[i]?.name)
+}
+
+// El texto de la llave de la pestaña.
+export function secretsLabel(secrets: LoadedSecret[]): string {
+  return `Secretos cargados: ${secrets.map((x) => `${x.variable} (${x.name})`).join(', ')}`
+}
+
+// "Descargar" escribe un comando en la consola: solo si está en el prompt y el
+// usuario no dejó nada escrito, la misma regla que decide si una ruta hace cd.
+export function canUnloadSecrets(s: ConsoleState): boolean {
+  return s.secrets.length > 0 && s.phase === 'prompt' && !s.typedSincePrompt
 }

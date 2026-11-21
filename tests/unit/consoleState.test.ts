@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canUnloadSecrets,
   consoleReducer,
   formatDuration,
   initialConsoleState,
   isBusy,
-  routeClickAction
+  routeClickAction,
+  secretsLabel,
+  type LoadedSecret
 } from '../../src/renderer/src/state/consoleState'
 
 const s0 = initialConsoleState('id', 'zsh')
@@ -123,5 +126,39 @@ describe('formatDuration', () => {
   it('usa coma decimal', () => {
     expect(formatDuration(3200)).toBe('3,2 s')
     expect(formatDuration(45)).toBe('0,0 s')
+  })
+})
+
+describe('secretos cargados', () => {
+  const x: LoadedSecret = { variable: 'GITLAB_TOKEN', name: 'gitlab' }
+  const y: LoadedSecret = { variable: 'NPM_TOKEN', name: 'npm' }
+
+  it('una consola nueva no tiene secretos', () => {
+    expect(s0.secrets).toEqual([])
+  })
+  it('la marca reemplaza la lista', () => {
+    const conDos = consoleReducer(s1, { type: 'secrets', secrets: [x, y] })
+    expect(conDos.secrets).toEqual([x, y])
+    expect(consoleReducer(conDos, { type: 'secrets', secrets: [y] }).secrets).toEqual([y])
+  })
+  it('la misma lista no cambia el estado', () => {
+    const conUno = consoleReducer(s1, { type: 'secrets', secrets: [x] })
+    expect(consoleReducer(conUno, { type: 'secrets', secrets: [{ ...x }] })).toBe(conUno)
+  })
+  it('la consola que termina queda sin secretos y no revive', () => {
+    const conUno = consoleReducer(s1, { type: 'secrets', secrets: [x] })
+    const terminada = consoleReducer(conUno, { type: 'exited', exitCode: 0 })
+    expect(terminada.secrets).toEqual([])
+    expect(consoleReducer(terminada, { type: 'secrets', secrets: [x] }).secrets).toEqual([])
+  })
+  it('el texto de la llave nombra variable y secreto', () => {
+    expect(secretsLabel([x, y])).toBe('Secretos cargados: GITLAB_TOKEN (gitlab), NPM_TOKEN (npm)')
+  })
+  it('solo se puede descargar en el prompt, sin nada escrito', () => {
+    const enPrompt = consoleReducer(s1, { type: 'secrets', secrets: [x] })
+    expect(canUnloadSecrets(enPrompt)).toBe(true)
+    expect(canUnloadSecrets(consoleReducer(enPrompt, { type: 'userInput' }))).toBe(false)
+    expect(canUnloadSecrets(consoleReducer(enPrompt, { type: 'commandStart', at: 1 }))).toBe(false)
+    expect(canUnloadSecrets(s1)).toBe(false)
   })
 })

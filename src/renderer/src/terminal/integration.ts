@@ -1,10 +1,10 @@
 import type { IDisposable, IMarker, Terminal } from '@xterm/xterm'
 import { decodeOsc7 } from '../../../shared/osc'
 import { formatDuration, type ConsoleEvent } from '../state/consoleState'
-import { parseCommandLine, parseMark } from './marks'
+import { parseCommandLine, parseMark, parseSecretsMark } from './marks'
 
 // Lee las marcas de la integración de shell y las convierte en eventos de la
-// consola. Solo cuentan las que traen el nonce de esta consola. También dibuja
+// consola, incluidos los secretos cargados (633;S). Solo cuentan las que traen el nonce de esta consola. También dibuja
 // la marca de cada comando en el margen: verde si salió con 0, naranja si no,
 // con el código y la duración al pasar el mouse.
 export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) => void, nonce: string): IDisposable {
@@ -49,6 +49,11 @@ export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) =
 
   disposables.push(
     term.parser.registerOscHandler(633, (data) => {
+      if (data.startsWith('S;')) {
+        const secrets = parseSecretsMark(data, nonce)
+        if (secrets !== null) dispatch({ type: 'secrets', secrets })
+        return true
+      }
       const commandLine = parseCommandLine(data, nonce)
       if (commandLine !== null) dispatch({ type: 'commandLine', commandLine })
       return true
