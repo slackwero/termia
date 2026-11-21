@@ -35,9 +35,17 @@ function count(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1
 }
 
+// Una respuesta a una pregunta que hace un comando a mitad de camino: cuando
+// `prompt` aparece en la salida, se escribe `reply` tal cual, sin Enter.
+export interface ShellAnswer {
+  prompt: string
+  reply: string
+}
+
 // Lanza zsh con la integración de TermIA, escribe cada línea cuando aparece un
-// prompt nuevo y devuelve toda la salida cuando la shell termina.
-export function runShell(home: string, lines: string[], cwd = home): Promise<string> {
+// prompt nuevo y devuelve toda la salida cuando la shell termina. Las
+// respuestas se usan una vez cada una, en orden.
+export function runShell(home: string, lines: string[], cwd = home, answers: ShellAnswer[] = []): Promise<string> {
   const { file, args, env } = buildShellEnv({
     baseEnv: { HOME: home, USER: process.env.USER, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
     shell: '/bin/zsh',
@@ -50,6 +58,8 @@ export function runShell(home: string, lines: string[], cwd = home): Promise<str
     const proc = pty.spawn(file, args, { name: 'xterm-256color', cols: 120, rows: 30, cwd, env })
     let out = ''
     let sent = 0
+    let answered = 0
+    let searchFrom = 0
     const timer = setTimeout(() => {
       proc.kill()
       reject(new Error(`zsh no terminó a tiempo. Salida:\n${JSON.stringify(out)}`))
@@ -59,6 +69,14 @@ export function runShell(home: string, lines: string[], cwd = home): Promise<str
       while (sent < lines.length && count(out, PROMPT_MARK) > sent) {
         proc.write(`${lines[sent]}\r`)
         sent += 1
+      }
+      while (answered < answers.length) {
+        const answer = answers[answered]!
+        const at = out.indexOf(answer.prompt, searchFrom)
+        if (at === -1) break
+        proc.write(answer.reply)
+        searchFrom = at + answer.prompt.length
+        answered += 1
       }
     })
     proc.onExit(() => {

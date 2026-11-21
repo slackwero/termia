@@ -1,0 +1,181 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { hasItem, makeTempKeychain, type TempKeychain, type TempKeychainItem } from '../support/keychain'
+import { makeFixtureHome, runShell, type ShellAnswer } from './helpers'
+
+// Valores inventados: ninguno imita el formato de un token real.
+const VALOR = 'valor-de-prueba-7f3a'
+const ESPECIAL = 'a b\'c"$d\\e;ñ\tz\nfin'
+
+const DEMO: TempKeychainItem = { name: 'demo', variable: 'DEMO_TOKEN', value: VALOR }
+
+// Corre las líneas en una consola con la integración, apuntando
+// `termia-secreto` al llavero temporal, y borra el llavero al terminar.
+async function withKeychain(
+  items: TempKeychainItem[],
+  body: (kc: TempKeychain) => Promise<void>
+): Promise<void> {
+  const kc = makeTempKeychain(items)
+  try {
+    await body(kc)
+  } finally {
+    kc.dispose()
+  }
+}
+
+function run(kc: TempKeychain, lines: string[], opts: { zshrc?: string; answers?: ShellAnswer[] } = {}): Promise<string> {
+  const home = makeFixtureHome(opts.zshrc === undefined ? {} : { '.zshrc': opts.zshrc })
+  return runShell(home, [`__termia_llavero='${kc.path}'`, ...lines, 'exit'], home, opts.answers)
+}
+
+describe('termia-secreto', () => {
+  it('cargar exporta sin mostrar el valor; descargar lo quita', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [
+        'termia-secreto cargar demo',
+        'print -r -- "LARGO=${#DEMO_TOKEN} T=${(t)DEMO_TOKEN}"',
+        'termia-secreto descargar',
+        'print -r -- "DESPUES=${DEMO_TOKEN:-vacío}"'
+      ])
+      expect(out).toContain('Cargué DEMO_TOKEN (demo) en esta consola.')
+      expect(out).toContain(`LARGO=${VALOR.length} T=scalar-export`)
+      expect(out).toContain('Descargué DEMO_TOKEN (demo).')
+      expect(out).toContain('DESPUES=vacío')
+      expect(out).not.toContain(VALOR)
+    })
+  })
+
+  it('carga exacto un valor con caracteres especiales', async () => {
+    await withKeychain([{ ...DEMO, value: ESPECIAL }], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'print -rn -- "$DEMO_TOKEN" | shasum -a 256'])
+      expect(out).toContain(createHash('sha256').update(ESPECIAL, 'utf8').digest('hex'))
+    })
+  })
+
+  it('avisa si la variable ya tenía un valor', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['export DEMO_TOKEN=anterior', 'termia-secreto cargar demo'])
+      expect(out).toContain('DEMO_TOKEN ya tenía un valor; lo reemplacé. Al descargar quedará sin valor.')
+    })
+  })
+
+  it('con setopt xtrace, el valor no aparece en la traza', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['setopt xtrace', 'termia-secreto cargar demo', 'true', 'unsetopt xtrace'])
+      expect(out).toContain('Cargué DEMO_TOKEN (demo) en esta consola.')
+      expect(out).not.toContain(VALOR)
+    })
+  })
+
+  it('un ítem que no existe da el mensaje y no exporta nada', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar nada; print -r -- "C=$?"'])
+      expect(out).toContain('No encontré el secreto «nada» en el Llavero. Guárdalo con: termia-secreto guardar nada VARIABLE')
+      expect(out).toContain('C=1')
+    })
+  })
+
+  it('rechaza un ítem cuya cuenta no es una variable permitida', async () => {
+    const items = [
+      { name: 'mala', variable: 'PATH', value: '/tmp/falso' },
+      { name: 'espacio', variable: 'con espacio', value: 'x' }
+    ]
+    await withKeychain(items, async (kc) => {
+      const out = await run(kc, [
+        'antes=$PATH',
+        'termia-secreto cargar mala; print -r -- "C=$? P=${${PATH:#$antes}:-igual}"',
+        'termia-secreto cargar espacio; print -r -- "C=$?"'
+      ])
+      expect(out).toContain('C=1 P=igual')
+      expect(out.match(/no es una variable que TermIA pueda cargar/g)?.length).toBe(2)
+      expect(out).not.toContain('C=0')
+    })
+  })
+
+  it('rechaza nombres inválidos', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [
+        'termia-secreto cargar -x; print -r -- "C=$?"',
+        'termia-secreto cargar Mayus; print -r -- "C=$?"',
+        'termia-secreto cargar ../a; print -r -- "C=$?"'
+      ])
+      expect(out.match(/no es un nombre válido/g)?.length).toBe(3)
+      expect(out).not.toContain('C=0')
+    })
+  })
+
+  it('ignora __termia_llavero si viene exportado', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [
+        `export __termia_llavero='${kc.path}'`,
+        'termia-secreto cargar demo; print -r -- "C=$? V=${DEMO_TOKEN:-vacío}"'
+      ])
+      expect(out).toContain('__termia_llavero viene exportada')
+      expect(out).toContain('V=vacío')
+      expect(out).not.toContain('C=0')
+    })
+  })
+
+  it('lista muestra nombre → VARIABLE y marca los cargados', async () => {
+    await withKeychain([DEMO, { name: 'otro', variable: 'OTRO_TOKEN', value: 'otro-valor' }], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'termia-secreto lista'])
+      expect(out).toContain('demo → DEMO_TOKEN (cargado)')
+      expect(out).toMatch(/otro → OTRO_TOKEN\r?\n/)
+      expect(out).not.toContain('otro-valor')
+    })
+  })
+
+  it('descargar un nombre que no está cargado avisa y devuelve 1', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto descargar demo; print -r -- "C=$?"'])
+      expect(out).toContain('«demo» no está cargado en esta consola.')
+      expect(out).toContain('C=1')
+    })
+  })
+
+  it('borrar con s borra el ítem y lo descarga', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(
+        kc,
+        ['termia-secreto cargar demo', 'termia-secreto borrar demo', 'print -r -- "V=${DEMO_TOKEN:-vacío}"'],
+        { answers: [{ prompt: '¿Borrar «demo» del Llavero? [s/N]', reply: 's' }] }
+      )
+      expect(out).toContain('V=vacío')
+      expect(hasItem(kc.path, 'demo')).toBe(false)
+    })
+  })
+
+  it('borrar con n no borra nada', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto borrar demo; print -r -- "C=$?"'], {
+        answers: [{ prompt: '¿Borrar «demo» del Llavero? [s/N]', reply: 'n' }]
+      })
+      expect(out).toContain('¿Borrar «demo» del Llavero? [s/N]')
+      expect(out).toContain('C=1')
+      expect(hasItem(kc.path, 'demo')).toBe(true)
+    })
+  })
+
+  it('guardar rechaza el valor como argumento, variables prohibidas y un nombre con otra variable', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [
+        'termia-secreto guardar demo DEMO_TOKEN algo; print -r -- "C=$?"',
+        'termia-secreto guardar nuevo PATH; print -r -- "C=$?"',
+        'termia-secreto guardar demo OTRO_TOKEN; print -r -- "C=$?"'
+      ])
+      expect(out).toContain('El valor no va en la línea de comandos: security te lo pedirá.')
+      expect(out).toContain('no es una variable que TermIA pueda cargar')
+      expect(out).toContain('«demo» ya existe para DEMO_TOKEN. Bórralo primero con: termia-secreto borrar demo')
+      expect(out).not.toContain('C=0')
+    })
+  })
+
+  it('guardar se niega con un llavero alternativo', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto guardar nuevo NUEVO_TOKEN; print -r -- "C=$?"'])
+      expect(out).toContain('guardar no admite un llavero alternativo')
+      expect(out).toContain('C=1')
+      expect(hasItem(kc.path, 'nuevo')).toBe(false)
+    })
+  })
+})

@@ -71,6 +71,10 @@ __termia_preexec() {
   __termia_ran=1
 }
 
+# Los secretos del Llavero (termia-secreto). Se busca junto a este archivo, así
+# también se encuentra cuando una prueba lo carga directo.
+. "${${(%):-%x}:A:h}/termia-secretos.zsh"
+
 # El precmd de TermIA va primero, para leer el código de salida antes que los
 # hooks del usuario. El preexec va al final.
 precmd_functions=(__termia_precmd $precmd_functions)

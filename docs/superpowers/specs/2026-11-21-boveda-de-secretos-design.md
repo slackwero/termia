@@ -77,7 +77,7 @@ El **nombre** identifica al secreto y es lo que se escribe. Puede haber varios s
 
 ### El comando `termia-secreto`
 
-Es una función de la integración de zsh. Usa `emulate -L zsh`, así que no la afectan las opciones del usuario (ni `xtrace`). Nunca imprime un valor. Los errores van a la salida de error y la función devuelve un código distinto de 0.
+Es una función de la integración de zsh. Usa `emulate -L zsh` y `setopt no_xtrace`, así que no la afectan las opciones del usuario. `emulate -L zsh` solo no basta: no apaga `xtrace`, y la traza mostraría el valor. Nunca imprime un valor. Los errores van a la salida de error y la función devuelve un código distinto de 0.
 
 | Uso | Qué hace |
 |---|---|

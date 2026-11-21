@@ -1,0 +1,392 @@
+# Secretos del Llavero de macOS para las consolas de TermIA.
+#
+# `termia-secreto cargar <nombre>` exporta un secreto del Llavero solo en esta
+# consola. El valor nunca va como argumento de un programa, nunca se imprime y
+# nunca pasa por TermIA: viaja de `security` a esta shell y de aquí a los
+# programas que se lancen en ella.
+#
+# Cada secreto es un ítem de contraseña genérica del llavero de sesión:
+#   servicio  termia:<nombre>
+#   cuenta    la variable que se exporta (por ejemplo, GITLAB_TOKEN)
+#   etiqueta  TermIA: <nombre>
+#
+# Siempre se usa /usr/bin/security por su ruta absoluta: un `security` puesto
+# antes en el PATH de un proyecto no debe recibir los valores.
+
+# Qué cargó TermIA en esta consola: variable → nombre y variable → valor. No se
+# exportan, así que ningún programa los hereda. El valor ya está en la memoria
+# de la shell por estar exportado; la copia sirve para reponerlo después de
+# ocultárselo a un programa y para notar si el usuario lo cambió.
+typeset -gA __termia_secretos_nombre __termia_secretos_valor
+
+# Un llavero alternativo, solo para las pruebas. Vale únicamente si se definió
+# en esta shell: si llega exportado (heredado del entorno), no se usa.
+typeset -g __termia_llavero=${__termia_llavero-}
+
+# Llama a security con el llavero alternativo, si hay uno, como último argumento.
+__termia_security() {
+  emulate -L zsh
+  setopt no_xtrace
+  if [[ -n ${__termia_llavero-} ]]; then
+    /usr/bin/security "$@" "$__termia_llavero"
+  else
+    /usr/bin/security "$@"
+  fi
+}
+
+__termia_nombre_valido() {
+  emulate -L zsh
+  setopt no_xtrace
+  [[ $1 =~ '^[a-z0-9][a-z0-9._-]{0,63}$' ]]
+}
+
+# Las variables que cambian cómo funciona la shell o cómo cargan código los
+# programas no se pueden cargar desde el Llavero.
+__termia_variable_valida() {
+  emulate -L zsh
+  setopt no_xtrace
+  [[ $1 =~ '^[A-Z_][A-Z0-9_]{0,63}$' ]] || return 1
+  case $1 in
+    (PATH|HOME|SHELL|USER|LOGNAME|TMPDIR|PWD|OLDPWD|IFS|TERM|LANG|ZDOTDIR|HISTFILE|HISTSIZE|SAVEHIST|FPATH|CDPATH|MANPATH|SHLVL|TERMINFO|PS1|PS2|PS3|PS4|PROMPT*|LC_*|ZSH_*)
+      return 1 ;;
+    (DYLD_*|LD_*|BASH_ENV|ENV|NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME|PERL5LIB|PERL5OPT|PERLLIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS)
+      return 1 ;;
+    (GIT_SSH|GIT_SSH_COMMAND|GIT_EXEC_PATH|GIT_PROXY_COMMAND|GIT_ASKPASS|SSH_ASKPASS|GIT_CONFIG_*|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE)
+      return 1 ;;
+    (TERMIA_*|ELECTRON_*|CLAUDE*)
+      return 1 ;;
+  esac
+  return 0
+}
+
+__termia_secreto_ayuda() {
+  emulate -L zsh
+  setopt no_xtrace
+  print -r -- 'Uso:'
+  print -r -- '  termia-secreto guardar <nombre> <VARIABLE>   guarda un secreto en el Llavero (security te pide el valor)'
+  print -r -- '  termia-secreto cargar <nombre>…              lo exporta en esta consola'
+  print -r -- '  termia-secreto descargar [<nombre>…]         lo quita de esta consola (sin nombres, todos)'
+  print -r -- '  termia-secreto lista                         lista los secretos de TermIA del Llavero'
+  print -r -- '  termia-secreto borrar <nombre>               lo borra del Llavero'
+}
+
+__termia_nombre_invalido() {
+  print -ru2 -- "«$1» no es un nombre válido: usa minúsculas, dígitos, «.», «-» y «_», y empieza con una letra o un dígito."
+}
+
+__termia_variable_invalida() {
+  print -ru2 -- "$1 no es una variable que TermIA pueda cargar."
+}
+
+# Lee la cuenta (la variable) de un ítem, sin tocar su valor y sin pedir
+# permiso. Deja la cuenta en REPLY. Devuelve el código de security: 44 si el
+# ítem no existe.
+__termia_cuenta_de() {
+  emulate -L zsh
+  setopt no_xtrace
+  local attrs linea codigo
+  REPLY=
+  attrs=$(__termia_security find-generic-password -s "termia:$1" 2>/dev/null)
+  codigo=$?
+  (( codigo == 0 )) || return $codigo
+  for linea in ${(f)attrs}; do
+    if [[ $linea == *'"acct"<blob>="'*'"' ]]; then
+      REPLY=${linea#*\"acct\"<blob>=\"}
+      REPLY=${REPLY%\"}
+      break
+    fi
+  done
+  return 0
+}
+
+__termia_error_llavero() {
+  print -ru2 -- "No pude leer «$1» del Llavero (security salió con $2). ¿Está bloqueado o negaste el permiso?"
+}
+
+__termia_secreto_cargar_uno() {
+  emulate -L zsh
+  setopt no_xtrace
+  local nombre=$1 cuenta linea valor hex esc par codigo i
+  if ! __termia_nombre_valido "$nombre"; then
+    __termia_nombre_invalido "$nombre"
+    return 1
+  fi
+  __termia_cuenta_de "$nombre"
+  codigo=$?
+  if (( codigo == 44 )); then
+    print -ru2 -- "No encontré el secreto «$nombre» en el Llavero. Guárdalo con: termia-secreto guardar $nombre VARIABLE"
+    return 1
+  elif (( codigo != 0 )); then
+    __termia_error_llavero "$nombre" "$codigo"
+    return 1
+  fi
+  cuenta=$REPLY
+  if ! __termia_variable_valida "$cuenta"; then
+    print -ru2 -- "La cuenta de «$nombre» es «$cuenta», que no es una variable que TermIA pueda cargar."
+    return 1
+  fi
+
+  # -g deja el valor en la salida de error: entre comillas si es texto simple,
+  # o en hexadecimal (0x…) si tiene cualquier otro carácter. -w no sirve: usa
+  # hexadecimal sin avisar, y no se distingue de un token que ya lo es.
+  linea=$(__termia_security find-generic-password -s "termia:$nombre" -g 2>&1 >/dev/null)
+  codigo=$?
+  if (( codigo != 0 )); then
+    __termia_error_llavero "$nombre" "$codigo"
+    return 1
+  fi
+  case $linea in
+    ('password: 0x'*)
+      hex=${linea#password: 0x}
+      hex=${hex%%[[:space:]]*}
+      if [[ -z $hex || $hex == *[^0-9A-Fa-f]* ]] || (( ${#hex} % 2 )); then
+        print -ru2 -- "No entendí el valor de «$nombre» que entregó security."
+        return 1
+      fi
+      esc=
+      for (( i = 1; i < ${#hex}; i += 2 )); do
+        par=${hex[i,i+1]}
+        if [[ $par == 00 ]]; then
+          print -ru2 -- "El valor de «$nombre» tiene un byte nulo y no cabe en una variable de entorno."
+          return 1
+        fi
+        esc+="\\x$par"
+      done
+      builtin printf -v valor '%b' "$esc"
+      ;;
+    ('password: "'*'"')
+      valor=${linea#password: \"}
+      valor=${valor%\"}
+      ;;
+    (*)
+      valor=
+      ;;
+  esac
+  if [[ -z $valor ]]; then
+    print -ru2 -- "«$nombre» está vacío en el Llavero."
+    return 1
+  fi
+
+  if [[ -z ${__termia_secretos_nombre[$cuenta]-} && -n ${(P)cuenta-} ]]; then
+    print -r -- "$cuenta ya tenía un valor; lo reemplacé. Al descargar quedará sin valor."
+  fi
+  export -- "$cuenta=$valor"
+  __termia_secretos_nombre[$cuenta]=$nombre
+  __termia_secretos_valor[$cuenta]=$valor
+  print -r -- "Cargué $cuenta ($nombre) en esta consola."
+}
+
+# Quita una variable de la consola y deja de seguirla.
+__termia_secreto_quitar() {
+  emulate -L zsh
+  setopt no_xtrace
+  local variable=$1 nombre=${__termia_secretos_nombre[$1]-}
+  builtin unset -- "$variable"
+  builtin unset "__termia_secretos_nombre[$variable]" "__termia_secretos_valor[$variable]"
+  print -r -- "Descargué $variable ($nombre)."
+}
+
+__termia_secreto_descargar() {
+  emulate -L zsh
+  setopt no_xtrace
+  local nombre variable encontrada ret=0
+  if (( $# == 0 )); then
+    if (( ${#__termia_secretos_nombre} == 0 )); then
+      print -r -- 'No hay secretos cargados en esta consola.'
+      return 0
+    fi
+    for variable in ${(ok)__termia_secretos_nombre}; do
+      __termia_secreto_quitar "$variable"
+    done
+    return 0
+  fi
+  for nombre; do
+    if ! __termia_nombre_valido "$nombre"; then
+      __termia_nombre_invalido "$nombre"
+      ret=1
+      continue
+    fi
+    encontrada=
+    for variable in ${(k)__termia_secretos_nombre}; do
+      [[ ${__termia_secretos_nombre[$variable]} == "$nombre" ]] && encontrada=$variable
+    done
+    if [[ -z $encontrada ]]; then
+      print -ru2 -- "«$nombre» no está cargado en esta consola."
+      ret=1
+    else
+      __termia_secreto_quitar "$encontrada"
+    fi
+  done
+  return $ret
+}
+
+# Lista los secretos de TermIA del Llavero. dump-keychain lista atributos sin
+# descifrar valores, así que no pide permiso.
+__termia_secreto_lista() {
+  emulate -L zsh
+  setopt no_xtrace
+  local salida linea cuenta servicio nombre codigo
+  local -a filas
+  salida=$(__termia_security dump-keychain 2>/dev/null)
+  codigo=$?
+  if (( codigo != 0 )); then
+    print -ru2 -- "No pude leer el Llavero (security salió con $codigo)."
+    return 1
+  fi
+  # Cada ítem empieza con una línea «keychain:»; su cuenta y su servicio
+  # pueden venir en cualquier orden.
+  __termia_lista_fila() {
+    [[ $servicio == termia:* ]] || return 0
+    nombre=${servicio#termia:}
+    __termia_nombre_valido "$nombre" || return 0
+    if [[ -n $cuenta && ${__termia_secretos_nombre[$cuenta]-} == "$nombre" ]]; then
+      filas+=("$nombre → $cuenta (cargado)")
+    else
+      filas+=("$nombre → $cuenta")
+    fi
+  }
+  cuenta= servicio=
+  for linea in ${(f)salida}; do
+    if [[ $linea == keychain:* ]]; then
+      __termia_lista_fila
+      cuenta= servicio=
+    elif [[ $linea == *'"acct"<blob>="'*'"' ]]; then
+      cuenta=${linea#*\"acct\"<blob>=\"}
+      cuenta=${cuenta%\"}
+    elif [[ $linea == *'"svce"<blob>="'*'"' ]]; then
+      servicio=${linea#*\"svce\"<blob>=\"}
+      servicio=${servicio%\"}
+    fi
+  done
+  __termia_lista_fila
+  unfunction __termia_lista_fila
+  if (( ${#filas} == 0 )); then
+    print -r -- 'No hay secretos de TermIA en el Llavero. Guarda uno con: termia-secreto guardar <nombre> <VARIABLE>'
+    return 0
+  fi
+  print -rl -- ${(o)filas}
+}
+
+__termia_secreto_borrar() {
+  emulate -L zsh
+  setopt no_xtrace
+  local nombre=$1 respuesta variable codigo
+  if ! __termia_nombre_valido "$nombre"; then
+    __termia_nombre_invalido "$nombre"
+    return 1
+  fi
+  __termia_cuenta_de "$nombre"
+  codigo=$?
+  if (( codigo == 44 )); then
+    print -ru2 -- "No encontré el secreto «$nombre» en el Llavero."
+    return 1
+  elif (( codigo != 0 )); then
+    __termia_error_llavero "$nombre" "$codigo"
+    return 1
+  fi
+  print -rn -- "¿Borrar «$nombre» del Llavero? [s/N] "
+  respuesta=
+  builtin read -k 1 respuesta
+  print
+  if [[ $respuesta != [sS] ]]; then
+    print -r -- 'No borré nada.'
+    return 1
+  fi
+  if ! __termia_security delete-generic-password -s "termia:$nombre" >/dev/null 2>&1; then
+    print -ru2 -- "No pude borrar «$nombre» del Llavero."
+    return 1
+  fi
+  print -r -- "Borré «$nombre» del Llavero."
+  for variable in ${(k)__termia_secretos_nombre}; do
+    [[ ${__termia_secretos_nombre[$variable]} == "$nombre" ]] && __termia_secreto_quitar "$variable"
+  done
+  return 0
+}
+
+__termia_secreto_guardar() {
+  emulate -L zsh
+  setopt no_xtrace
+  local nombre=${1-} variable=${2-} codigo
+  if (( $# > 2 )); then
+    print -ru2 -- 'El valor no va en la línea de comandos: security te lo pedirá.'
+    return 1
+  fi
+  if (( $# < 2 )); then
+    print -ru2 -- 'Uso: termia-secreto guardar <nombre> <VARIABLE>'
+    return 1
+  fi
+  if ! __termia_nombre_valido "$nombre"; then
+    __termia_nombre_invalido "$nombre"
+    return 1
+  fi
+  if ! __termia_variable_valida "$variable"; then
+    __termia_variable_invalida "$variable"
+    return 1
+  fi
+  __termia_cuenta_de "$nombre"
+  codigo=$?
+  if (( codigo == 0 )); then
+    if [[ $REPLY != "$variable" ]]; then
+      print -ru2 -- "«$nombre» ya existe para $REPLY. Bórralo primero con: termia-secreto borrar $nombre"
+      return 1
+    fi
+    print -r -- "«$nombre» ya existe para $variable; lo voy a reemplazar."
+  elif (( codigo != 44 )); then
+    __termia_error_llavero "$nombre" "$codigo"
+    return 1
+  fi
+  # Con -w al final, security pide el valor sin eco; así no admite un llavero
+  # como argumento, y guardar siempre usa el de sesión.
+  if [[ -n ${__termia_llavero-} ]]; then
+    print -ru2 -- 'guardar no admite un llavero alternativo.'
+    return 1
+  fi
+  if ! /usr/bin/security add-generic-password -a "$variable" -s "termia:$nombre" -l "TermIA: $nombre" -U -w; then
+    print -ru2 -- 'No guardé nada.'
+    return 1
+  fi
+  print -r -- "Guardé «$nombre» para $variable. Cárgalo en una consola con: termia-secreto cargar $nombre"
+}
+
+termia-secreto() {
+  emulate -L zsh
+  setopt no_xtrace
+  local sub=${1-ayuda} n ret=0
+  (( $# )) && shift
+  case $sub in
+    (ayuda|-h|--help)
+      __termia_secreto_ayuda
+      return 0 ;;
+  esac
+  if [[ ${(t)__termia_llavero-} == *export* ]]; then
+    print -ru2 -- 'TermIA: __termia_llavero viene exportada y no se usa. Quítala con: unset __termia_llavero'
+    return 1
+  fi
+  case $sub in
+    (guardar)
+      __termia_secreto_guardar "$@" ;;
+    (cargar)
+      if (( $# == 0 )); then
+        print -ru2 -- 'Uso: termia-secreto cargar <nombre>…'
+        return 1
+      fi
+      for n; do
+        __termia_secreto_cargar_uno "$n" || ret=1
+      done
+      return $ret ;;
+    (descargar)
+      __termia_secreto_descargar "$@" ;;
+    (lista)
+      __termia_secreto_lista ;;
+    (borrar)
+      if (( $# != 1 )); then
+        print -ru2 -- 'Uso: termia-secreto borrar <nombre>'
+        return 1
+      fi
+      __termia_secreto_borrar "$1" ;;
+    (*)
+      print -ru2 -- "termia-secreto: no conozco «$sub»."
+      __termia_secreto_ayuda >&2
+      return 2 ;;
+  esac
+}

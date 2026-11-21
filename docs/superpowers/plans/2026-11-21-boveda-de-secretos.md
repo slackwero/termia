@@ -21,7 +21,7 @@
   - `PATH HOME SHELL USER LOGNAME TMPDIR PWD OLDPWD IFS TERM LANG ZDOTDIR HISTFILE FPATH PS1 PS2 PS3 PS4 PROMPT* LC_*`
   - `DYLD_* LD_* BASH_ENV ENV NODE_OPTIONS NODE_PATH PYTHONPATH PYTHONSTARTUP PERL5LIB PERL5OPT RUBYOPT RUBYLIB GIT_SSH_COMMAND GIT_EXEC_PATH GIT_CONFIG_*`
   - `TERMIA_* ELECTRON_* CLAUDE*`
-- Toda función de zsh nueva empieza con `emulate -L zsh`.
+- Toda función de zsh nueva empieza con `emulate -L zsh` y `setopt no_xtrace`: `emulate -L zsh` no apaga `xtrace`.
 - `zshaddhistory` devuelve **1**, nunca 2, para las líneas con secretos.
 - Marca: `OSC 633;S;<VARIABLE>=<nombre>,…;<nonce>`. Con la lista vacía es `633;S;;<nonce>`. La interfaz descarta listas de más de 32 entradas o con alguna entrada inválida.
 - Textos fijos, tal cual. `<V>` es la variable, `<n>` el nombre y `<p>` el programa.
