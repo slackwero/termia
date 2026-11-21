@@ -390,3 +390,34 @@ termia-secreto() {
       return 2 ;;
   esac
 }
+
+# ── Historial sin secretos ──────────────────────────────────────────────────
+#
+# Una línea con pinta de secreto no se escribe en el archivo de historial. El
+# hook devuelve 1, no 2: con 2 la línea queda en la lista interna y zsh la
+# escribe igual cuando guarda el historial completo (fc -W, o al salir sin
+# inc_append_history ni share_history). La línea se ejecuta igual.
+
+# ¿La línea parece tener un secreto? Un prefijo de token conocido, o una
+# asignación a una variable con nombre de secreto y un valor literal (no vacío
+# y sin empezar con $, ni siquiera tras una comilla).
+__termia_parece_secreto() {
+  emulate -L zsh
+  setopt no_xtrace no_case_match
+  local prefijos='(glpat|gldt|glrt|glptt|glft|glcbt|gloas|glsoat)-[A-Za-z0-9_-]|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|sk-ant-[A-Za-z0-9]|xox[abpr]-[A-Za-z0-9]|AKIA[A-Z0-9]{16}'
+  local asignacion="(^|[^A-Za-z0-9_])[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|APIKEY|API_KEY)[A-Za-z0-9_]*=([^\$\"'[:space:]]|[\"'][^\$\"'])"
+  [[ $1 =~ $prefijos || $1 =~ $asignacion ]]
+}
+
+__termia_historial() {
+  emulate -L zsh
+  setopt no_xtrace
+  if __termia_parece_secreto "$1"; then
+    print -ru2 -- 'TermIA: esta línea no se guardó en el historial porque parece tener un secreto. Para la próxima: termia-secreto guardar.'
+    return 1
+  fi
+  return 0
+}
+
+typeset -ga zshaddhistory_functions
+zshaddhistory_functions+=(__termia_historial)

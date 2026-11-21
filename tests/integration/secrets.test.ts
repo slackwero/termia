@@ -1,7 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { hasItem, makeTempKeychain, type TempKeychain, type TempKeychainItem } from '../support/keychain'
-import { makeFixtureHome, runShell, type ShellAnswer } from './helpers'
+import { HOOKS_FILE, makeFixtureHome, runShell, type ShellAnswer } from './helpers'
 
 // Valores inventados: ninguno imita el formato de un token real.
 const VALOR = 'valor-de-prueba-7f3a'
@@ -178,4 +181,50 @@ describe('termia-secreto', () => {
       expect(hasItem(kc.path, 'nuevo')).toBe(false)
     })
   })
+})
+
+describe('historial sin secretos', () => {
+  const pareceSecreto = (linea: string): string =>
+    execFileSync('zsh', ['-f', '-c', `source '${HOOKS_FILE}'; __termia_parece_secreto "$1" && print -n si || print -n no`, 'x', linea], {
+      encoding: 'utf8'
+    })
+
+  it.each([
+    'export GITLAB_TOKEN=abc123',
+    'curl -H "PRIVATE-TOKEN: glpat-xx" https://ejemplo',
+    'GH=ghp_xx ./x',
+    "export api_key='zzz'",
+    'MY_PASSWORD="hola" ./run',
+    'x sk-ant-xx',
+    'aws AKIAABCDEFGHIJKLMNOP',
+    'export S=xoxb-1',
+    'echo uno\nexport DB_PASSWORD=x'
+  ])('parece secreto: %s', (linea) => {
+    expect(pareceSecreto(linea)).toBe('si')
+  })
+
+  it.each([
+    'export GITLAB_TOKEN=$(security find-generic-password -s x -g)',
+    'export GITLAB_TOKEN="$OTRO"',
+    'export GITLAB_TOKEN=',
+    'echo hola',
+    'termia-secreto cargar gitlab',
+    'git log --grep token',
+    'unset GITLAB_TOKEN'
+  ])('no parece secreto: %s', (linea) => {
+    expect(pareceSecreto(linea)).toBe('no')
+  })
+
+  it.each(['', 'setopt inc_append_history', 'setopt share_history'])(
+    'la línea con el secreto no llega al archivo de historial (%s)',
+    async (opcion) => {
+      const home = makeFixtureHome({ '.zshrc': `HISTFILE=$HOME/hist\nSAVEHIST=100\nHISTSIZE=100\n${opcion}\n` })
+      const out = await runShell(home, ['export GITLAB_TOKEN=abc123', 'echo normal', 'termia-secreto ayuda', 'fc -W', 'exit'])
+      const hist = readFileSync(join(home, 'hist'), 'utf8')
+      expect(hist).not.toContain('abc123')
+      expect(hist).toContain('echo normal')
+      expect(hist).toContain('termia-secreto ayuda')
+      expect(out).toContain('TermIA: esta línea no se guardó en el historial porque parece tener un secreto.')
+    }
+  )
 })
