@@ -5,6 +5,7 @@
 #   OSC 133;D;<n>;<nonce>      terminó el comando, con su código de salida
 #   OSC 633;E;<línea>;<nonce>  la línea de comando (escape al estilo de VS Code)
 #   OSC 7;file://<host><ruta>  la carpeta actual
+#   OSC 633;S;<VAR>=<nombre>,…;<nonce>  los secretos cargados (ver termia-secretos.zsh)
 #
 # Todo funciona aunque el usuario tenga `setopt nounset`.
 
@@ -58,6 +59,7 @@ __termia_precmd() {
     __termia_osc "133;D;$ret;$__termia_nonce"
     __termia_ran=
   fi
+  __termia_secretos_precmd
   __termia_urlencode "$PWD"
   __termia_osc "7;file://${HOST}${REPLY}"
   __termia_osc "133;A;$__termia_nonce"

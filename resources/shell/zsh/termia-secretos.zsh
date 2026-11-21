@@ -421,3 +421,25 @@ __termia_historial() {
 
 typeset -ga zshaddhistory_functions
 zshaddhistory_functions+=(__termia_historial)
+
+# ── En cada prompt ──────────────────────────────────────────────────────────
+#
+# __termia_precmd la llama después de 133;D. Repone lo que se le haya ocultado
+# al último comando, deja de seguir lo que el usuario borró o cambió a mano y le
+# avisa a TermIA qué hay cargado: OSC 633;S;<VAR>=<nombre>,…;<nonce>. La marca
+# lleva solo nombres, nunca valores.
+__termia_secretos_precmd() {
+  emulate -L zsh
+  setopt no_xtrace
+  local variable
+  local -a lista
+  for variable in ${(k)__termia_secretos_nombre}; do
+    if [[ ${(tP)variable} != *export* || ${(P)variable} != "${__termia_secretos_valor[$variable]}" ]]; then
+      builtin unset "__termia_secretos_nombre[$variable]" "__termia_secretos_valor[$variable]"
+    fi
+  done
+  for variable in ${(ok)__termia_secretos_nombre}; do
+    lista+=("$variable=${__termia_secretos_nombre[$variable]}")
+  done
+  __termia_osc "633;S;${(j:,:)lista};$__termia_nonce"
+}

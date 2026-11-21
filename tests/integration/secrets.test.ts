@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { hasItem, makeTempKeychain, type TempKeychain, type TempKeychainItem } from '../support/keychain'
-import { HOOKS_FILE, makeFixtureHome, runShell, type ShellAnswer } from './helpers'
+import { HOOKS_FILE, NONCE, makeFixtureHome, osc633Payloads, runShell, type ShellAnswer } from './helpers'
 
 // Valores inventados: ninguno imita el formato de un token real.
 const VALOR = 'valor-de-prueba-7f3a'
@@ -227,4 +227,55 @@ describe('historial sin secretos', () => {
       expect(out).toContain('TermIA: esta línea no se guardó en el historial porque parece tener un secreto.')
     }
   )
+})
+
+describe('marca 633;S', () => {
+  const marcas = (out: string): string[] => osc633Payloads(out).filter((p) => p.startsWith('S;'))
+  const OTRO: TempKeychainItem = { name: 'otro', variable: 'A_TOKEN', value: 'otro-valor-1' }
+
+  it('en cada prompt avisa qué hay cargado, ordenado por variable', async () => {
+    await withKeychain([DEMO, OTRO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo otro', 'true'])
+      const m = marcas(out)
+      expect(m[0]).toBe(`S;;${NONCE}`)
+      expect(m.at(-1)).toBe(`S;A_TOKEN=otro,DEMO_TOKEN=demo;${NONCE}`)
+      expect(out).not.toContain('otro-valor-1')
+    })
+  })
+
+  it('deja de seguir una variable que el usuario borró', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'unset DEMO_TOKEN', 'termia-secreto lista'])
+      expect(marcas(out)).toContain(`S;DEMO_TOKEN=demo;${NONCE}`)
+      expect(marcas(out).at(-1)).toBe(`S;;${NONCE}`)
+      expect(out).toContain('demo → DEMO_TOKEN')
+      expect(out).not.toContain('(cargado)')
+    })
+  })
+
+  it('deja de seguir una variable que el usuario cambió', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'export DEMO_TOKEN=otra-cosa', 'true'])
+      expect(marcas(out).at(-1)).toBe(`S;;${NONCE}`)
+    })
+  })
+
+  it('la misma variable cargada desde otro nombre queda con el nombre nuevo', async () => {
+    await withKeychain([DEMO, { name: 'demo2', variable: 'DEMO_TOKEN', value: 'otro-valor-2' }], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'termia-secreto cargar demo2', 'termia-secreto lista'])
+      expect(marcas(out).at(-1)).toBe(`S;DEMO_TOKEN=demo2;${NONCE}`)
+      expect(out).toContain('demo2 → DEMO_TOKEN (cargado)')
+      expect(out).not.toContain('ya tenía un valor')
+    })
+  })
+
+  it('con setopt nounset, nada falla', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'unset DEMO_TOKEN', 'true'], {
+        zshrc: "setopt nounset\nPS1='estricto> '\n"
+      })
+      expect(marcas(out).at(-1)).toBe(`S;;${NONCE}`)
+      expect(out).not.toContain('parameter not set')
+    })
+  })
 })
