@@ -37,6 +37,7 @@ function make(
     docker?: Partial<RunResult>
     localAddresses?: string[] | (() => string[])
     gate?: (args: string[]) => Promise<void> | undefined
+    listStderr?: string // el comando «listar» sale con error y este mensaje
   } = {}
 ) {
   let lsofNow: string | null = null
@@ -46,6 +47,7 @@ function make(
     if (file === '/bin/kill') return ok()
     if (file === '/x/docker') return { ...ok(''), ...opts.docker }
     await opts.gate?.(args)
+    if (args[0] === 'listar' && opts.listStderr) return { ...ok(''), code: 1, stderr: opts.listStderr }
     if (args[0] === 'listar') return ok(opts.rules ?? RULES)
     return ok('hecho')
   })
@@ -330,6 +332,14 @@ describe('PortsService', () => {
     const { service, run } = make()
     await expect(service.routerOpen(443)).rejects.toBeInstanceOf(InvalidInputError)
     expect(run.mock.calls.some((c) => c[1][0] === 'listar')).toBe(true)
+    expect(run.mock.calls.some((c) => c[1][0] === 'abrir')).toBe(false)
+  })
+
+  it('si falla la lectura previa a Abrir, el error dice que el puerto no se abrió', async () => {
+    const { service, run } = make({ listStderr: 'router sin respuesta' })
+    const r = await service.routerOpen(3000)
+    expect(r.ok).toBe(false)
+    expect(r.error).toBe('No se abrió el puerto 3000: router sin respuesta')
     expect(run.mock.calls.some((c) => c[1][0] === 'abrir')).toBe(false)
   })
 })

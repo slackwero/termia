@@ -171,7 +171,7 @@ export class PortsService {
       // Sin una lectura correcta no se sabe si una regla protegida cubre el puerto.
       if (!this.lastRead?.ok) {
         const read = await this.runList(forward.list)
-        if (!read.ok) return read
+        if (!read.ok) return { ...read, error: `No se abrió el puerto ${port}: ${read.error ?? 'no se pudo leer el router'}` }
       }
       if (this.coveringRules(port).some((r) => r.protected)) {
         throw new InvalidInputError('ese puerto está cubierto por una regla protegida del router')
