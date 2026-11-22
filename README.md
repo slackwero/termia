@@ -19,7 +19,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - ⌘ clic abre siempre una consola nueva.
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
 - **Límites de uso de Claude** en la barra superior, con la antigüedad del dato (ver más abajo cómo activarlos).
-- **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y merge requests (secciones siguientes).
+- **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y GitLab (secciones siguientes).
 - **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
 - **App instalable:** un `.app` que se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.
 
@@ -96,7 +96,7 @@ TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su es
 
 ## Barra de actividad
 
-Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta (⌘B también). Las vistas son seis: **Consolas abiertas**, **Rutas**, **Merge requests**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
+Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta (⌘B también). Las vistas son seis: **Consolas abiertas**, **Rutas**, **GitLab**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
 
 La vista **Consolas abiertas** lista las consolas agrupadas por proyecto, con su color, su nombre, el estado de Claude Code, la rama y el comando en curso. Un clic activa la consola.
 
@@ -161,22 +161,29 @@ TermIA nunca ofrece terminar el backend de Docker: escucha por todos los contene
 
 El comando `listar` debe imprimir una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual. A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
 
-## Merge requests y pipelines
+## GitLab
 
-La vista es del repo de la consola activa, que se reconoce por su remota `origin`. Muestra el MR o PR abierto de la rama actual (borrador, aprobado), el último pipeline de la rama con sus jobs fallidos y los errores del YAML, y los MR o PR abiertos del repo (hasta 30). Un clic abre el MR, el pipeline o el job en el navegador, solo si la URL es HTTPS y del mismo host de la remota. Se actualiza al abrir la vista, al cambiar de repo y cada 60 s mientras la ventana tiene el foco. El botón **Actualizar** salta el caché de 15 s y deja a la vista como está mientras consulta. Si el host de la remota parece de GitLab pero no está en `gitlab.hosts` y `config.json` tiene un error en `gitlab`, el mensaje lo menciona. TermIA no guarda nada de lo que lee.
+La vista es global: no depende del repo de la consola. Muestra **tus merge requests abiertos** en gitlab.com, los más recientes primero, con su proyecto, hace cuánto se actualizaron y las marcas **Borrador** y **Con conflictos**. Un clic abre el MR en el navegador. Se actualiza al abrir la vista y cada 60 s mientras la ventana tiene el foco; **Actualizar** salta el caché de 15 s.
 
-- **GitHub:** usa `gh`, con su propio inicio de sesión. TermIA no toca ningún token.
-- **GitLab:** usa la API REST v4 con un token guardado en el Llavero. Para guardarlo (basta el permiso `read_api`):
+**Conectar con OAuth.** TermIA usa una aplicación OAuth registrada en tu cuenta de gitlab.com. Créala una vez en **Preferencias › Applications** (`https://gitlab.com/-/user_settings/applications`):
 
-  ```sh
-  termia-secreto guardar gitlab GITLAB_TOKEN
-  ```
+- **Redirect URI:** `http://127.0.0.1:7181/callback`
+- **Confidential:** desmarcado (TermIA es una app de escritorio y usa PKCE, sin secreto)
+- **Scopes:** al menos `read_api`
 
-  El token solo se manda a `gitlab.com` o a los hosts que listes en `gitlab.hosts` de `config.json`. Las consultas no siguen redirecciones, porque una redirección a otro sitio se llevaría el token. Un servidor que no está en la lista no lo recibe, aunque su nombre tenga «gitlab»: la vista explica cómo agregarlo. El proceso principal lo lee del Llavero justo antes de cada consulta y lo descarta al terminar; nunca llega a la interfaz, a un archivo ni a un registro.
+Copia el **Application ID** a `gitlab.aplicacion` de `config.json` (el secreto no se usa). Después, **Conectar** abre GitLab en tu navegador, donde ya tienes la sesión iniciada; al aprobar, GitLab vuelve a `127.0.0.1:7181`, TermIA guarda la conexión y pasa al frente.
+
+- TermIA pide solo `read_api`.
+- El token de acceso dura 2 horas y vive solo en memoria. TermIA lo renueva sola con el refresh token, que guarda en el Llavero (`termia:gitlab-oauth`) por la entrada estándar de `security`, nunca como argumento. Si GitLab deja de aceptarlo, la vista ofrece **Conectar** otra vez.
+- El servidor de retorno escucha solo en `127.0.0.1`, acepta solo la vuelta de esta conexión y se cierra al terminar o a los 5 minutos.
+- Los tokens solo se mandan a gitlab.com y las consultas no siguen redirecciones. Nunca llegan a la interfaz, a un archivo ni a un registro.
+- **Desconectar** revoca la conexión en GitLab y borra del Llavero los tokens de GitLab de TermIA.
+
+**Respaldo con un token personal.** Sin conexión OAuth, si guardaste un token con `termia-secreto guardar gitlab GITLAB_TOKEN` (basta `read_api`), la vista lo usa.
 
 ## config.json
 
-Lo que depende de tus herramientas personales (servicios propios, reenvío de puertos, hosts de GitLab) se configura en `config.json`, dentro de `~/Library/Application Support/TermIA/`. Está fuera del repo. Si no existe o tiene errores, las vistas que lo usan explican cómo configurarlas y el resto de la app sigue igual. Se vuelve a leer cada vez que abres una vista que lo usa, así que no hace falta reiniciar.
+Lo que depende de tus herramientas personales (servicios propios, reenvío de puertos, la aplicación OAuth de GitLab) se configura en `config.json`, dentro de `~/Library/Application Support/TermIA/`. Está fuera del repo. Si no existe o tiene errores, las vistas que lo usan explican cómo configurarlas y el resto de la app sigue igual. Se vuelve a leer cada vez que abres una vista que lo usa, así que no hace falta reiniciar.
 
 ```json
 {
@@ -196,7 +203,7 @@ Lo que depende de tus herramientas personales (servicios propios, reenvío de pu
       "cerrar": ["node", "/ruta/al/script.mjs", "close", "{puerto}"]
     }
   },
-  "gitlab": { "secreto": "gitlab", "hosts": ["gitlab.miempresa.example"] }
+  "gitlab": { "secreto": "gitlab", "aplicacion": "<Application ID de tu aplicación OAuth>" }
 }
 ```
 
@@ -204,8 +211,8 @@ Lo que depende de tus herramientas personales (servicios propios, reenvío de pu
 - `estado` sale con 0 si el servicio está encendido. Los tiempos límite son 5 s para `estado`, 15 s para `detalle`, 60 s para `encender` y `apagar`, 30 s para `listar` del reenvío de puertos y 90 s para `abrir` y `cerrar`.
 - `{puerto}` es el único reemplazo permitido, solo como argumento completo, y siempre vale un número de 1 a 65535.
 - Se admiten hasta 10 servicios y no se aceptan caracteres de control. Un argumento puede ser un texto vacío (p. ej. `-T ''`), pero no el ejecutable.
-- `gitlab.secreto` es el nombre del ítem del Llavero (por omisión, `gitlab`) y `gitlab.hosts`, la lista de servidores GitLab propios que pueden recibir el token.
-- Las pruebas nunca llaman a `claude`, `gh`, GitLab ni al router reales: usan falsos.
+- `gitlab.aplicacion` es el Application ID de tu aplicación OAuth de gitlab.com y `gitlab.secreto`, el nombre del ítem del Llavero del token personal de respaldo (por omisión, `gitlab`).
+- Las pruebas nunca llaman a `claude`, GitLab, Docker ni al router reales: usan falsos.
 
 ## Desarrollo
 

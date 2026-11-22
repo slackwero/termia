@@ -29,7 +29,7 @@ export interface ExplainState {
   text: string
 }
 
-export type SidebarView = 'consoles' | 'routes' | 'mrs' | 'sessions' | 'ports' | 'system'
+export type SidebarView = 'consoles' | 'routes' | 'gitlab' | 'sessions' | 'ports' | 'system'
 
 export interface AppState {
   consoles: ConsoleState[]

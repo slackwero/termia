@@ -1282,102 +1282,82 @@ button {
   word-break: break-word;
 }
 
-/* Vista Merge requests */
-.mr-title {
-  padding: 10px 16px 4px;
-}
-
-.mr-row {
-  text-align: left;
-}
-
-.mr-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.mr-chip {
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: var(--muted);
-  color: #111;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.mr-dot--success,
-.mr-chip--success {
-  background: var(--ok);
-}
-
-.mr-dot--failed,
-.mr-chip--failed {
-  background: var(--fail);
-}
-
-.mr-dot--running,
-.mr-chip--running,
-.mr-dot--pending,
-.mr-chip--pending {
-  background: var(--claude);
-}
-
-.mr-pipeline {
-  padding: 4px 16px 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.mr-pipeline__head,
-.mr-job,
-.mr-command {
+/* Vista GitLab */
+.gitlab__connect {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
-.mr-pipeline__ref,
-.mr-pipeline__when,
-.mr-job__stage {
-  color: var(--muted);
+.gitlab__action {
+  margin: 4px 16px 0;
 }
 
-.mr-link {
-  padding: 0;
+.gitlab__list {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+}
+
+.gitlab__mr {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 0;
   border: 0;
-  background: transparent;
-  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  background: none;
   font: inherit;
+  font-size: 12px;
+  color: var(--text);
   text-align: left;
   cursor: pointer;
 }
 
-.mr-link:hover:not(:disabled) {
+.gitlab__mr:disabled {
+  cursor: default;
+}
+
+.gitlab__mr:hover:not(:disabled) .gitlab__mr-title {
   text-decoration: underline;
 }
 
-.mr-yaml {
-  margin: 6px 0 0;
-  padding: 6px 8px;
-  max-height: 160px;
-  overflow: auto;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  font-size: 11px;
-  white-space: pre-wrap;
+.gitlab__mr-title {
+  overflow-wrap: anywhere;
 }
 
-.mr-command {
-  padding: 0 16px 8px;
-}
-
-.mr-command code {
+.gitlab__mr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  word-break: break-all;
-  font-family: var(--mono, monospace);
+}
+
+.gitlab__muted {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 11px;
+  color: var(--muted);
+}
+
+.gitlab__badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.gitlab__badge--warn {
+  color: var(--claude);
+}
+
+.gitlab__footer {
+  padding: 12px 16px;
 }
