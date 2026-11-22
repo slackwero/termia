@@ -7,7 +7,7 @@ import { SessionsView } from './sessions/SessionsView'
 import { SystemView } from './system/SystemView'
 
 // Elige la vista de la barra lateral.
-export function Sidebar(): React.JSX.Element {
+export function Sidebar({ width }: { width: number }): React.JSX.Element {
   const view = useAppState((s) => s.sidebarView)
   let content: React.JSX.Element
   switch (view) {
@@ -35,7 +35,7 @@ export function Sidebar(): React.JSX.Element {
       break
   }
   return (
-    <aside className="sidebar" data-testid="sidebar" aria-label="Barra lateral">
+    <aside className="sidebar" data-testid="sidebar" aria-label="Barra lateral" style={{ flexBasis: width }}>
       {content}
     </aside>
   )

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { clickMenu, closeApp, launchApp } from './helpers'
+import { clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 const buttons = '[data-testid="activity-bar"] button'
 const rows = '[data-testid="view-consoles"] [data-testid="console-row"]'
@@ -31,4 +31,91 @@ test('la vista Consolas abiertas lista las consolas y activa la que se toca', as
   await expect(win.locator('[data-testid="view-routes"]')).toBeVisible()
   await expect(win.locator('[data-testid="view-consoles"]')).toHaveCount(0)
   await closeApp(app)
+})
+
+test('cada consola lleva su ícono, de Claude o de terminal, y el nombre en letra más grande', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await expect(win.locator('[data-testid="tab"]')).toContainText('zsh')
+    await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+    const icon = win.locator(`${rows} [data-testid="console-icon"]`)
+    await expect(icon).toHaveAttribute('data-kind', 'shell')
+
+    // Claude Code se simula con su estado por OSC 7501, como en claude.spec.
+    const title = Buffer.from('Demo de íconos', 'utf8').toString('base64')
+    await typeInConsole(win, `printf '\\e]7501;state=working:app=claude-code:title=${title}\\a'; sleep 30\n`)
+    await expect(icon).toHaveAttribute('data-kind', 'claude')
+    await expect(win.locator(`${rows} [data-testid="console-claude"]`)).toHaveAttribute('data-state', 'working')
+
+    const size = await win.locator(`${rows} .console-row__name`).evaluate((el) => getComputedStyle(el).fontSize)
+    expect(size).toBe('15px')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('el botón de la barra superior oculta y muestra la barra lateral', async () => {
+  const { app, win } = await launchApp()
+  try {
+    const toggle = win.getByTestId('toggle-sidebar')
+    await expect(win.getByTestId('sidebar')).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(toggle).toHaveAccessibleName('Ocultar la barra lateral')
+
+    await toggle.click()
+    await expect(win.getByTestId('sidebar')).toHaveCount(0)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(toggle).toHaveAccessibleName('Mostrar la barra lateral')
+
+    await toggle.click()
+    await expect(win.getByTestId('sidebar')).toBeVisible()
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('el borde de la barra lateral se arrastra para cambiar su ancho, que se recuerda', async () => {
+  const { app, win } = await launchApp()
+  try {
+    const sidebar = win.getByTestId('sidebar')
+    const handle = win.getByTestId('sidebar-resizer')
+    const width = (): Promise<number> => sidebar.evaluate((el) => Math.round(el.getBoundingClientRect().width))
+    await expect(handle).toBeVisible()
+    expect(await width()).toBe(280)
+
+    const drag = async (dx: number): Promise<void> => {
+      const box = (await handle.boundingBox())!
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await win.mouse.move(x, y)
+      await win.mouse.down()
+      await win.mouse.move(x + dx / 2, y)
+      await win.mouse.move(x + dx, y)
+      await win.mouse.up()
+    }
+
+    await drag(120)
+    await expect.poll(width).toBe(400)
+    await expect(handle).toHaveAttribute('aria-valuenow', '400')
+
+    // Hacia la izquierda no baja del mínimo.
+    await drag(-600)
+    await expect.poll(width).toBe(220)
+
+    await drag(100)
+    await expect.poll(width).toBe(320)
+    // Se recuerda al recargar la ventana.
+    await win.reload()
+    await expect(win.getByTestId('sidebar')).toBeVisible()
+    await expect.poll(width).toBe(320)
+
+    // Con el teclado también se ajusta, y doble clic vuelve al ancho inicial.
+    await handle.focus()
+    await win.keyboard.press('ArrowRight')
+    await expect.poll(width).toBe(336)
+    await handle.dblclick()
+    await expect.poll(width).toBe(280)
+  } finally {
+    await closeApp(app)
+  }
 })

@@ -101,9 +101,9 @@ TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su es
 
 ## Barra de actividad
 
-Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta (⌘B también). Las vistas son seis: **Consolas abiertas**, **Rutas**, **GitLab**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
+Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta. También la ocultan y la muestran el botón de arriba a la izquierda y ⌘B. Su ancho se cambia arrastrando su borde derecho (o con las flechas, con el borde enfocado), TermIA lo recuerda, y un doble clic en el borde vuelve al ancho inicial. Las vistas son seis: **Consolas abiertas**, **Rutas**, **GitLab**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
 
-La vista **Consolas abiertas** lista las consolas agrupadas por proyecto, con su color, su nombre, el estado de Claude Code, la rama y el comando en curso. Un clic activa la consola.
+La vista **Consolas abiertas** lista las consolas agrupadas por proyecto, con su color, un ícono (el de Claude Code si está corriendo en ella, o `>_`), su nombre, el estado de Claude Code en la esquina del ícono, la rama y el comando en curso. Un clic activa la consola.
 
 ## Barra de estado y git
 

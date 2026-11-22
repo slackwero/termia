@@ -5,6 +5,7 @@ import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExplainPanel } from './components/ExplainPanel'
 import { Sidebar } from './components/Sidebar'
+import { SidebarResizer, useSidebarWidth } from './components/SidebarResizer'
 import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { TopBar } from './components/TopBar'
@@ -94,6 +95,7 @@ export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth()
 
   useEffect(() => {
     startPtyRouting((id, exitCode) => appStore.handleExit(id, exitCode))
@@ -132,7 +134,8 @@ export function App(): React.JSX.Element {
       <TopBar />
       <div className="workspace">
         <ActivityBar />
-        {sidebarVisible && <Sidebar />}
+        {sidebarVisible && <Sidebar width={sidebarWidth} />}
+        {sidebarVisible && <SidebarResizer width={sidebarWidth} onChange={setSidebarWidth} />}
         <main className="main">
           <TabStrip />
           <SpawnError />

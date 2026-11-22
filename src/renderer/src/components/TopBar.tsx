@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NO_LIMITS, formatAge, isFiveHourStale, type LimitsSnapshot } from '../../../shared/limits'
+import { appStore, useAppState } from '../state/store'
 
 const WARNING_AT = 80
 const AGE_REFRESH_MS = 30_000
@@ -47,6 +48,27 @@ function ClaudeMascot(): React.JSX.Element {
   )
 }
 
+// Muestra u oculta la barra lateral, igual que ⌘B.
+function SidebarToggle(): React.JSX.Element {
+  const visible = useAppState((s) => s.sidebarVisible)
+  const label = visible ? 'Ocultar la barra lateral' : 'Mostrar la barra lateral'
+  return (
+    <button
+      className={visible ? 'topbar__icon topbar__icon--on' : 'topbar__icon'}
+      data-testid="toggle-sidebar"
+      aria-label={label}
+      aria-pressed={visible}
+      title={`${label} (⌘B)`}
+      onClick={() => appStore.toggleSidebar()}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <path d="M9.5 4v16" />
+      </svg>
+    </button>
+  )
+}
+
 export function TopBar(): React.JSX.Element {
   const [limits, setLimits] = useState<LimitsSnapshot>(NO_LIMITS)
   const [now, setNow] = useState(() => Date.now())
@@ -72,6 +94,7 @@ export function TopBar(): React.JSX.Element {
 
   return (
     <header className="topbar">
+      <SidebarToggle />
       <span className="brand">
         Term<span className="brand__ia">IA</span>
       </span>
