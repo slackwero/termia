@@ -4,7 +4,6 @@ import {
   groupPorts,
   listenStatus,
   openWarning,
-  protectedCovers,
   summary
 } from '../../src/renderer/src/components/ports/portsModel'
 import type { ListeningPort, RouterRule } from '../../src/shared/ports'
@@ -88,19 +87,5 @@ describe('firstUrl', () => {
   it('saca la primera URL de la salida del comando', () => {
     expect(firstUrl('Regla creada\nURL pública: http://192.0.2.200:5173\nok')).toBe('http://192.0.2.200:5173')
     expect(firstUrl('puerto abierto')).toBeNull()
-  })
-})
-
-describe('protectedCovers', () => {
-  it('avisa si una regla protegida cubre el puerto, por número o por rango', () => {
-    const rules = [
-      rule({ name: 'web', external: '443', externalPort: 443, protected: true }),
-      rule({ name: 'rango', external: '8000:8100', externalPort: null, protected: true }),
-      rule({ name: 'dev', external: '5173', externalPort: 5173, protected: false })
-    ]
-    expect(protectedCovers(443, rules)).toBe(true)
-    expect(protectedCovers(8050, rules)).toBe(true)
-    expect(protectedCovers(5173, rules)).toBe(false)
-    expect(protectedCovers(9000, rules)).toBe(false)
   })
 })

@@ -43,13 +43,3 @@ export function firstUrl(output: string): string | null {
   const m = /https?:\/\/\S+/.exec(output)
   return m ? m[0] : null
 }
-
-// Aviso previo en la interfaz; el proceso principal lo vuelve a comprobar.
-export function protectedCovers(port: number, rules: RouterRule[]): boolean {
-  return rules.some((r) => {
-    if (!r.protected) return false
-    if (r.externalPort !== null) return r.externalPort === port
-    const m = /^(\d{1,5}):(\d{1,5})$/.exec(r.external)
-    return m ? Number(m[1]) <= port && port <= Number(m[2]) : true
-  })
-}

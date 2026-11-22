@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { ListeningPort, RouterResult, RouterRule } from '../../../../shared/ports'
+import { protectedCovers } from '../../../../shared/routerCoverage'
 import { relativeTime } from '../../../../shared/time'
-import { firstUrl, listenStatus, protectedCovers } from './portsModel'
+import { firstUrl, listenStatus } from './portsModel'
 
 const STATUS_TEXT = {
   escucha: '✓ escucha',

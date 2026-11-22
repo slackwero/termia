@@ -1,4 +1,5 @@
 import type { DockerContainer, ListeningPort, RouterResult, RouterRule } from '../../shared/ports'
+import { coveringRules } from '../../shared/routerCoverage'
 import { cleanText } from '../../shared/sanitize'
 import type { ConsoleId } from '../../shared/types'
 import { configErrorFor, fillPort, type ConfigResult } from '../config/localConfig'
@@ -201,15 +202,9 @@ export class PortsService {
     return covering.length === 1 && covering[0]!.externalPort === port
   }
 
-  // Reglas del último listado que cubren el puerto (el mismo puerto o un rango).
-  // Una protegida que no se entiende se da por cubierta.
+  // Reglas del último listado que cubren el puerto (ver shared/routerCoverage).
   private coveringRules(port: number): RouterRule[] {
-    return this.lastRules.filter((r) => {
-      if (r.externalPort !== null) return r.externalPort === port
-      const m = /^(\d{1,5}):(\d{1,5})$/.exec(r.external)
-      if (!m) return r.protected
-      return Number(m[1]) <= port && port <= Number(m[2])
-    })
+    return coveringRules(port, this.lastRules)
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
