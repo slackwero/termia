@@ -41,6 +41,7 @@ test('una marca falsa impresa por un comando no cambia la pestaña', async () =>
 test('⌘T abre la consola nueva en la carpeta de la activa', async () => {
   const { app, win, home } = await launchApp()
   makeRepo(home, 'demo')
+  await expect(win.locator(activeTab)).toContainText('zsh')
   await typeInConsole(win, 'cd ~/proyectos/demo\n')
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await clickMenu(app, 'new-console')
@@ -58,6 +59,8 @@ test('cada pestaña lleva el color de su proyecto', async () => {
   const { app, win, home } = await launchApp()
   const demo = makeRepo(home, 'demo')
   const otro = makeRepo(home, 'otro')
+  // Antes de escribir, la consola tiene que estar lista: si no, el cd se pierde.
+  await expect(win.locator(activeTab)).toContainText('zsh')
   await typeInConsole(win, 'cd ~/proyectos/demo\n')
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await clickMenu(app, 'new-console')

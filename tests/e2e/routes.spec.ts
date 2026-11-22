@@ -17,6 +17,8 @@ function makeRepo(home: string, name: string): string {
 }
 
 async function addDemoFavorite(win: Page): Promise<void> {
+  // Antes de escribir, la consola tiene que estar lista: si no, el cd se pierde.
+  await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('zsh')
   await typeInConsole(win, 'cd ~/proyectos/demo\n')
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await win.getByRole('button', { name: 'Agregar ruta favorita' }).click()
