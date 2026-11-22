@@ -224,7 +224,7 @@ El menú se vuelve a armar cuando cambia algo de lo que muestra. El ícono vive 
 **La vista "Merge requests"** es para el repo de la consola activa. Sabe de dónde es el repo por su remota `origin`:
 
 - **GitHub:** usa `gh`, con su propio inicio de sesión. TermIA no toca ningún token.
-- **GitLab** (un host con "gitlab" en el nombre, o uno listado en `gitlab.hosts`): usa la API REST v4 sobre HTTPS. El token sale del Llavero, del ítem `termia:<gitlab.secreto>` (por omisión, `termia:gitlab`), con `/usr/bin/security find-generic-password -s termia:gitlab -w`. El mismo ítem se crea con `termia-secreto guardar gitlab GITLAB_TOKEN`. Basta con el permiso `read_api`.
+- **GitLab** (`gitlab.com` o un host listado en `gitlab.hosts`): usa la API REST v4 sobre HTTPS, sin seguir redirecciones, porque una redirección a otro sitio se llevaría el token. Un host que tiene "gitlab" en el nombre pero no está listado no recibe el token: la vista explica cómo agregarlo. Así, un repo cuya remota apunte a un servidor ajeno no puede llevarse el token. (Cambio de la revisión de la tarea 14, el 2026-11-22.) El token sale del Llavero, del ítem `termia:<gitlab.secreto>` (por omisión, `termia:gitlab`), con `/usr/bin/security find-generic-password -s termia:gitlab -w`. El mismo ítem se crea con `termia-secreto guardar gitlab GITLAB_TOKEN`. Basta con el permiso `read_api`.
 
 **Qué muestra:**
 
