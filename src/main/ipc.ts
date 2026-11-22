@@ -5,6 +5,7 @@ import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
+import type { PortsService } from './ports/PortsService'
 import type { SystemService } from './system/SystemService'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
@@ -16,6 +17,7 @@ import {
   asAbsolutePath,
   asOptionalAbsolutePath,
   asPid,
+  asPort,
   asServiceAction,
   asGitStatusOptions,
   asConsoleId,
@@ -126,6 +128,15 @@ export function registerSystemIpc(system: SystemService, isTrusted: SenderCheck)
     if (i >= 100) throw new InvalidInputError('servicio inválido')
     return system.service(i, asServiceAction(action))
   })
+}
+
+export function registerPortsIpc(ports: PortsService, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'ports:list', () => ports.list())
+  handleChannel(isTrusted, 'ports:kill', (pid) => ports.kill(asPid(pid)))
+  handleChannel(isTrusted, 'ports:routerConfigured', () => ports.routerConfigured())
+  handleChannel(isTrusted, 'ports:routerList', () => ports.routerList())
+  handleChannel(isTrusted, 'ports:routerOpen', (port) => ports.routerOpen(asPort(port)))
+  handleChannel(isTrusted, 'ports:routerClose', (port) => ports.routerClose(asPort(port)))
 }
 
 export function registerPtyIpc(

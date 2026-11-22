@@ -171,6 +171,11 @@ export function asPid(x: unknown): number {
   return x
 }
 
+export function asPort(x: unknown): number {
+  if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 65535) throw new InvalidInputError('puerto inválido')
+  return x
+}
+
 const SERVICE_ACTIONS: readonly string[] = ['start', 'stop', 'detail']
 
 export function asServiceAction(x: unknown): ServiceAction {

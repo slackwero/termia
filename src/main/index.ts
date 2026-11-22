@@ -4,13 +4,14 @@ import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
 import { ClaudeExplainer } from './claude/ClaudeExplainer'
 import { CaffeinateManager, spawnCaffeinate } from './system/CaffeinateManager'
 import { ServicesManager } from './system/ServicesManager'
+import { PortsService } from './ports/PortsService'
 import { SystemService } from './system/SystemService'
 import { loadLocalConfig } from './config/localConfig'
 import { ClaudeSessions } from './claude/sessions'
@@ -161,6 +162,14 @@ void app.whenReady().then(() => {
     system.dispose()
   })
   registerSystemIpc(system, isTrusted)
+  const ports = new PortsService({
+    run: runCommand,
+    tools: toolEnv,
+    loadConfig: () => loadLocalConfig(app.getPath('userData')),
+    shellPids: () => ptyManager.shellPids()
+  })
+  app.on('will-quit', () => ports.dispose())
+  registerPortsIpc(ports, isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)

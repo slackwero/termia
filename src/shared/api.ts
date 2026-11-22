@@ -1,6 +1,7 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
+import type { ListeningPort, RouterResult } from './ports'
 import type { ClaudeSession } from './sessions'
 import type { ServiceAction, SystemSnapshot } from './system'
 import type {
@@ -87,6 +88,14 @@ export interface TermiaApi {
     terminate(pid: number): Promise<SystemSnapshot>
     service(index: number, action: ServiceAction): Promise<SystemSnapshot>
     onChange(cb: (s: SystemSnapshot) => void): Unsubscribe
+  }
+  ports: {
+    list(): Promise<ListeningPort[]>
+    kill(pid: number): Promise<void>
+    routerConfigured(): Promise<boolean>
+    routerList(): Promise<RouterResult>
+    routerOpen(port: number): Promise<RouterResult>
+    routerClose(port: number): Promise<RouterResult>
   }
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi

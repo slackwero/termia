@@ -3,6 +3,8 @@ import { PtyManager, type PtyLike } from '../../src/main/pty/PtyManager'
 
 class FakePty implements PtyLike {
   process = 'zsh'
+  static nextPid = 4000
+  pid = ++FakePty.nextPid
   written: Array<string | Buffer> = []
   resized: Array<[number, number]> = []
   killedWith: string[] = []
@@ -68,6 +70,14 @@ afterEach(() => vi.useRealTimers())
 describe('PtyManager', () => {
   it('informa el nombre de la shell', () => {
     expect(manager.spawn({ cols: 80, rows: 24 }).shellName).toBe('zsh')
+  })
+
+  it('shellPids devuelve el pid de cada consola viva', () => {
+    const a = manager.spawn({ cols: 80, rows: 24 })
+    const b = manager.spawn({ cols: 80, rows: 24 })
+    expect(manager.shellPids()).toEqual(new Map([[a.id, ptys[0]!.pid], [b.id, ptys[1]!.pid]]))
+    ptys[0]!.exit(0)
+    expect(manager.shellPids()).toEqual(new Map([[b.id, ptys[1]!.pid]]))
   })
 
   it('agrupa la salida en un mensaje cada 5 ms', () => {

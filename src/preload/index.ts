@@ -39,6 +39,14 @@ const api: TermiaApi = {
   sessions: {
     list: (root) => ipcRenderer.invoke('sessions:list', root)
   },
+  ports: {
+    list: () => ipcRenderer.invoke('ports:list'),
+    kill: (pid) => ipcRenderer.invoke('ports:kill', pid),
+    routerConfigured: () => ipcRenderer.invoke('ports:routerConfigured'),
+    routerList: () => ipcRenderer.invoke('ports:routerList'),
+    routerOpen: (port) => ipcRenderer.invoke('ports:routerOpen', port),
+    routerClose: (port) => ipcRenderer.invoke('ports:routerClose', port)
+  },
   system: {
     snapshot: () => ipcRenderer.invoke('system:snapshot'),
     setAwake: (on) => ipcRenderer.invoke('system:setAwake', on),

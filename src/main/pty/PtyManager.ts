@@ -6,6 +6,7 @@ import type { ShellLaunch } from './shellEnv'
 // Lo que PtyManager usa de un PTY de node-pty. Permite probarlo con uno falso.
 export interface PtyLike {
   readonly process: string
+  readonly pid: number
   onData(cb: (data: string) => void): { dispose(): void }
   onExit(cb: (e: { exitCode: number }) => void): { dispose(): void }
   write(data: string | Buffer): void
@@ -126,6 +127,13 @@ export class PtyManager {
       if (name && name !== entry.shellName) busy += 1
     }
     return busy
+  }
+
+  // Pid de la shell de cada consola viva.
+  shellPids(): Map<ConsoleId, number> {
+    const out = new Map<ConsoleId, number>()
+    for (const [id, entry] of this.consoles) out.set(id, entry.proc.pid)
+    return out
   }
 
   foregroundProcess(id: ConsoleId): string | null {
