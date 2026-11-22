@@ -76,6 +76,7 @@ termia-secreto borrar gitlab                 # lo borra del Llavero, con confirm
 ```
 
 - **Una consola a la vez.** El secreto vale en la consola donde lo cargaste y en los programas que lances desde ella. Las otras consolas no lo tienen, y al cerrar la consola desaparece.
+- **Hasta 32 secretos por consola.** Con más, la llave de la pestaña dejaría de actualizarse, así que `cargar` se niega y te dice qué descargar.
 - **La llave de la pestaña.** Mientras haya secretos cargados, la pestaña muestra una llave con sus nombres (nunca el valor). Desde ella se descargan.
 - **El valor no pasa por TermIA.** Va de `/usr/bin/security` a la shell. Cada secreto es una contraseña genérica del llavero de sesión, con el servicio `termia:<nombre>` y la variable como cuenta. Si creas el ítem a mano en Acceso a Llaveros, la primera lectura puede pedirte permiso.
 - **Historial sin secretos.** En las consolas de TermIA, una línea con pinta de token (`glpat-…`, `ghp_…`, `sk-ant-…`, `sk-proj-…`, `AKIA…`/`ASIA…`, `npm_…`, `hf_…`, `AIza…`, `Bearer <token>`, `PRIVATE-TOKEN: <token>`, o una asignación como `export ALGO_TOKEN=valor` o `ALGO_TOKEN+=valor`) se ejecuta igual, pero no se guarda en `~/.zsh_history`. Nombres como `MAX_TOKENS` o `tokenizer` no cuentan: la palabra `TOKEN`, `SECRET`, `PASSWORD` o `API_KEY` debe estar completa en el nombre. **Límite:** el filtro actúa sobre el historial de zsh. Herramientas como atuin o zsh-histdb guardan el historial por su cuenta y este filtro no las cubre.

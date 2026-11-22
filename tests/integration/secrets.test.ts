@@ -195,6 +195,19 @@ describe('termia-secreto', () => {
     })
   })
 
+  it('no carga más de 32 secretos, pero sí reemplaza uno ya cargado', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const llenar = 'for i in {1..32}; do __termia_secretos_nombre[V_$i]=n$i; done'
+      const out = await run(kc, [
+        `${llenar}; termia-secreto cargar demo; print -r -- "C=$? D=\${DEMO_TOKEN:+si}"`,
+        `${llenar}; unset "__termia_secretos_nombre[V_32]"; __termia_secretos_nombre[DEMO_TOKEN]=demo; termia-secreto cargar demo; print -r -- "R=$?"`
+      ])
+      expect(out).toContain('Ya hay 32 secretos cargados en esta consola, el máximo. Descarga alguno con: termia-secreto descargar')
+      expect(out).toContain('C=1 D=')
+      expect(out).toContain('R=0')
+    })
+  })
+
   it('lista muestra nombre → VARIABLE y marca los cargados', async () => {
     await withKeychain([DEMO, { name: 'otro', variable: 'OTRO_TOKEN', value: 'otro-valor' }], async (kc) => {
       const out = await run(kc, ['termia-secreto cargar demo', 'termia-secreto lista'])

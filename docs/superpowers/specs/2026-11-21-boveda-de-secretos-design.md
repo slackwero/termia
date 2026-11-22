@@ -131,7 +131,7 @@ En cada `precmd`, justo antes de `133;A`, la integración emite:
 OSC 633;S;<VARIABLE>=<nombre>,<VARIABLE>=<nombre>…;<nonce>
 ```
 
-Con la lista vacía es `OSC 633;S;;<nonce>`. Solo lleva nombres, nunca valores. Como las demás marcas, la interfaz la ignora si no trae el nonce de la consola. También ignora la lista completa si alguna entrada no cumple las reglas de nombres, o si tiene más de 32 entradas.
+Con la lista vacía es `OSC 633;S;;<nonce>`. Solo lleva nombres, nunca valores. Como las demás marcas, la interfaz la ignora si no trae el nonce de la consola. También ignora la lista completa si alguna entrada no cumple las reglas de nombres, o si tiene más de 32 entradas; por eso `cargar` se niega a pasar de 32 secretos en una consola.
 
 ### Interfaz
 

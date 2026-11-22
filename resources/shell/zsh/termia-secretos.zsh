@@ -185,6 +185,13 @@ __termia_secreto_cargar_uno() {
     return 1
   fi
 
+  # La interfaz ignora la marca 633;S con más de 32 entradas: sin este tope, la
+  # llave de la pestaña dejaría de actualizarse sin avisar.
+  if [[ -z ${__termia_secretos_nombre[$cuenta]-} ]] && (( ${#__termia_secretos_nombre} >= 32 )); then
+    print -ru2 -- 'Ya hay 32 secretos cargados en esta consola, el máximo. Descarga alguno con: termia-secreto descargar <nombre>'
+    return 1
+  fi
+
   # -g deja el valor en la salida de error: entre comillas si es texto simple,
   # o en hexadecimal (0x…) si tiene cualquier otro carácter. -w no sirve: usa
   # hexadecimal sin avisar, y no se distingue de un token que ya lo es.
