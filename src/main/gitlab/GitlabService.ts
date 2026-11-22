@@ -12,6 +12,7 @@ const EXPIRY_MARGIN_MS = 60_000
 const CALLBACK_TIMEOUT_MS = 5 * 60_000
 const DEFAULT_BASE = 'https://gitlab.com'
 const DEFAULT_PORT = 7181
+const CANCELED = 'Se canceló la conexión'
 const SECURITY_BIN = '/usr/bin/security'
 
 interface Deps {
@@ -44,7 +45,7 @@ export class GitlabService {
   private user: string | null = null
   private cache: { until: number; value: GitlabOverview } | null = null
   private inflight: Promise<GitlabOverview> | null = null
-  private connecting: { abort: AbortController; done: Promise<unknown> } | null = null
+  private connecting: { abort: AbortController; done: Promise<GitlabConnectResult> } | null = null
   // Cargar, terminar de conectar y desconectar van en fila: así Desconectar nunca
   // llega en medio de una renovación que después guardaría un token nuevo.
   private queue: Promise<unknown> = Promise.resolve()
@@ -165,15 +166,18 @@ export class GitlabService {
     await deleteSecret(this.d.run, this.security, OAUTH_ITEM)
   }
 
-  // Abre GitLab en el navegador y espera la vuelta. Un segundo Conectar cancela
-  // al primero y espera a que suelte el puerto.
+  // Abre GitLab en el navegador y espera la vuelta. Un Conectar nuevo cancela al
+  // anterior y espera a que suelte el puerto; varios a la vez hacen fila, y solo
+  // el último llega a escuchar (los intermedios se cancelan sin abrir nada).
   async connect(): Promise<GitlabConnectResult> {
-    if (this.connecting) {
-      this.connecting.abort.abort()
-      await this.connecting.done
-    }
+    const previous = this.connecting
+    previous?.abort.abort()
     const abort = new AbortController()
-    const done = this.runConnect(abort.signal)
+    const done = (async (): Promise<GitlabConnectResult> => {
+      if (previous) await previous.done.catch(() => undefined)
+      if (abort.signal.aborted) return { ok: false, message: CANCELED }
+      return this.runConnect(abort.signal)
+    })()
     this.connecting = { abort, done }
     try {
       return await done

@@ -161,6 +161,25 @@ describe('GitlabService', () => {
     expect(await second).toMatchObject({ ok: true })
   })
 
+  it('tres connect casi simultáneos: solo el último sigue vivo y no queda ningún servidor huérfano', async () => {
+    const { service, opened, port, browserReturns } = await make()
+    const first = service.connect()
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    const second = service.connect()
+    const third = service.connect()
+    expect(await first).toEqual({ ok: false, message: 'Se canceló la conexión' })
+    expect(await second).toEqual({ ok: false, message: 'Se canceló la conexión' })
+    await vi.waitFor(() => expect(opened).toHaveLength(2))
+    await browserReturns()
+    expect(await third).toMatchObject({ ok: true })
+    // El puerto quedó libre: nadie sigue escuchando.
+    await new Promise<void>((done, fail) => {
+      const s = createServer()
+      s.once('error', fail)
+      s.listen(port, '127.0.0.1', () => s.close(() => done()))
+    })
+  })
+
   it('con un refresh guardado renueva, guarda el nuevo y no renueva mientras el acceso sigue vigente', async () => {
     const { service, security, gitlab } = await make({ items: { [REFRESH_KEY]: 'renovar-prueba-viejo-0123456789' } })
     expect(await service.overview()).toMatchObject({ status: 'ok', via: 'oauth' })
