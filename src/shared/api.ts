@@ -72,7 +72,7 @@ export interface TermiaAppApi {
 
 export interface TermiaApi {
   pty: TermiaPtyApi
-  git: { status(cwd: string): Promise<GitInfo | null> }
+  git: { status(cwd: string, opts?: { fresh?: boolean }): Promise<GitInfo | null> }
   explain: {
     start(r: ExplainRequest): Promise<string>
     cancel(requestId: string): void

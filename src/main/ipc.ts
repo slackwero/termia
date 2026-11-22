@@ -12,6 +12,7 @@ import {
   asClipboardText,
   InvalidInputError,
   asAbsolutePath,
+  asGitStatusOptions,
   asConsoleId,
   asDimension,
   asExplainRequest,
@@ -96,7 +97,7 @@ export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: Sender
 }
 
 export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'git:status', (cwd) => reader.read(asAbsolutePath(cwd)))
+  handleChannel(isTrusted, 'git:status', (cwd, opts) => reader.read(asAbsolutePath(cwd), asGitStatusOptions(opts)))
 }
 
 export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: SenderCheck): void {

@@ -62,7 +62,10 @@ export class GitStatusReader {
     this.readText = d.readText ?? defaultReadText
   }
 
-  async read(cwd: string): Promise<GitInfo | null> {
+  // `fresh` salta los cachés de 1 s y de 5 s: se usa cuando algo acaba de cambiar
+  // (un prompt nuevo). El parcial de 60 s se respeta siempre: un repo donde
+  // `status` vence no debe relanzarse.
+  async read(cwd: string, opts: { fresh?: boolean } = {}): Promise<GitInfo | null> {
     const env = await this.d.env()
     const top = await this.d.run('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--absolute-git-dir'], {
       timeoutMs: ROOT_TIMEOUT_MS,
@@ -72,10 +75,23 @@ export class GitStatusReader {
     const [root, gitDir] = top.stdout.split('\n').map((s) => s.trim())
     if (!root || !gitDir) return null
 
-    const cached = this.cache.get(root)
-    if (cached && this.now() < cached.until) return cached.info
+    const usable = (): Entry | undefined => {
+      const cached = this.cache.get(root)
+      if (!cached || this.now() >= cached.until) return undefined
+      return !opts.fresh || cached.info?.partial ? cached : undefined
+    }
+    const hit = usable()
+    if (hit) return hit.info
     const pending = this.inflight.get(root)
-    if (pending) return pending
+    if (pending) {
+      if (!opts.fresh) return pending
+      // Esa consulta pudo empezar antes del cambio: se espera y se corre una más.
+      await pending.catch(() => null)
+      const after = usable()
+      if (after) return after.info
+      const another = this.inflight.get(root)
+      if (another) return another
+    }
     const p = this.load(root, gitDir, env).finally(() => this.inflight.delete(root))
     this.inflight.set(root, p)
     return p

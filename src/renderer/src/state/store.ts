@@ -76,7 +76,9 @@ let explainSeq = 0
 let explainListening = false
 // Eventos que llegaron antes de que start devolviera su requestId.
 const earlyExplainEvents = new Map<string, ExplainEvent>()
-const gitInFlight = new Set<ConsoleId>()
+// Consultas de git en curso por consola. Un pedido que llega mientras tanto no se
+// pierde: queda pendiente y corre una vez al terminar la actual.
+const gitInFlight = new Map<ConsoleId, { rerun: boolean; fresh: boolean }>()
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
 let lastAttentionCount = 0
@@ -200,20 +202,28 @@ export const appStore = {
         })
         .catch(() => {})
     }
-    if (e.type === 'promptStart' || (e.type === 'project' && e.project.inRepo)) void appStore.refreshGit(id)
+    if (e.type === 'promptStart' || (e.type === 'project' && e.project.inRepo)) void appStore.refreshGit(id, { fresh: true })
     if (e.type === 'commandStart') setTimeout(() => void lookupProcess(id), PROCESS_LOOKUP_DELAY_MS)
     if (e.type === 'project') void window.termia.routes.touchRecent(e.project.root).catch(() => {})
   },
 
   // Consulta el estado de git de la consola. Nunca hay dos consultas a la vez
-  // para la misma consola: si ya hay una en curso, no lanza otra.
-  async refreshGit(id: ConsoleId): Promise<void> {
+  // para la misma consola: un pedido durante una consulta en curso queda
+  // pendiente y corre una sola vez después, fresco si alguno lo pidió así.
+  async refreshGit(id: ConsoleId, opts: { fresh?: boolean } = {}): Promise<void> {
     const c = findConsole(id)
-    if (!c?.cwd || !c.project?.inRepo || gitInFlight.has(id)) return
+    if (!c?.cwd || !c.project?.inRepo) return
+    const running = gitInFlight.get(id)
+    if (running) {
+      running.rerun = true
+      running.fresh = running.fresh || !!opts.fresh
+      return
+    }
     const cwd = c.cwd
-    gitInFlight.add(id)
+    const slot = { rerun: false, fresh: false }
+    gitInFlight.set(id, slot)
     try {
-      const git = await window.termia.git.status(cwd)
+      const git = await (opts.fresh ? window.termia.git.status(cwd, { fresh: true }) : window.termia.git.status(cwd))
       // Solo si la consola sigue en esa carpeta.
       if (findConsole(id)?.cwd === cwd) appStore.dispatch(id, { type: 'git', git })
     } catch {
@@ -221,6 +231,7 @@ export const appStore = {
     } finally {
       gitInFlight.delete(id)
     }
+    if (slot.rerun) await appStore.refreshGit(id, { fresh: slot.fresh })
   },
 
   // Abre una ruta: `cd` en la consola activa si está libre, o una consola nueva.
@@ -394,20 +405,20 @@ export const appStore = {
   setWindowFocused(focused: boolean): void {
     if (focused === state.windowFocused) return
     setState({ windowFocused: focused })
-    if (focused && state.activeId) void appStore.refreshGit(state.activeId)
+    if (focused && state.activeId) void appStore.refreshGit(state.activeId, { fresh: true })
   },
 
   activate(id: ConsoleId): void {
     if (!state.consoles.some((c) => c.id === id)) return
     setState({ activeId: id })
-    void appStore.refreshGit(id)
+    void appStore.refreshGit(id, { fresh: true })
   },
 
   activateIndex(index: number): void {
     const target = state.consoles[index]
     if (!target) return
     setState({ activeId: target.id })
-    void appStore.refreshGit(target.id)
+    void appStore.refreshGit(target.id, { fresh: true })
   },
 
   activateRelative(step: number): void {
@@ -417,7 +428,7 @@ export const appStore = {
     const target = state.consoles[(index + step + count) % count]
     if (!target) return
     setState({ activeId: target.id })
-    void appStore.refreshGit(target.id)
+    void appStore.refreshGit(target.id, { fresh: true })
   },
 
   toggleSidebar(): void {

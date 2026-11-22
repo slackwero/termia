@@ -171,7 +171,7 @@ describe('avisos de Claude Code', () => {
       await store.addConsole()
       store.dispatch('id-1', { type: 'cwd', cwd: '/r' })
       await vi.waitFor(() => expect(store.getState().consoles[0]?.git).toEqual(info))
-      expect(termia.git.status).toHaveBeenCalledWith('/r')
+      expect(termia.git.status).toHaveBeenCalledWith('/r', { fresh: true })
     })
 
     it('fuera de un repo no consulta git', async () => {
@@ -182,21 +182,22 @@ describe('avisos de Claude Code', () => {
       expect(termia.git.status).not.toHaveBeenCalled()
     })
 
-    it('si ya hay una consulta en curso para la consola, no lanza otra', async () => {
+    it('un refresco durante una consulta en curso corre exactamente una consulta más, fresca', async () => {
       const store = await loadStore()
       termia.projects.resolve.mockResolvedValueOnce({ root: '/r', name: 'r', inRepo: true })
       let finish: (v: GitInfo) => void = () => {}
-      termia.git.status.mockReturnValue(new Promise<GitInfo | null>((r) => (finish = r)))
+      termia.git.status.mockReturnValueOnce(new Promise<GitInfo | null>((r) => (finish = r)))
+      termia.git.status.mockResolvedValue(info)
       await store.addConsole()
       store.dispatch('id-1', { type: 'cwd', cwd: '/r' })
       await vi.waitFor(() => expect(termia.git.status).toHaveBeenCalledTimes(1))
+      void store.refreshGit('id-1', { fresh: true })
       void store.refreshGit('id-1')
-      store.dispatch('id-1', { type: 'promptStart' })
-      expect(termia.git.status).toHaveBeenCalledTimes(1)
       finish(info)
-      await vi.waitFor(() => expect(store.getState().consoles[0]?.git).toEqual(info))
-      await store.refreshGit('id-1')
+      await vi.waitFor(() => expect(termia.git.status).toHaveBeenCalledTimes(2))
+      await new Promise((r) => setTimeout(r, 20))
       expect(termia.git.status).toHaveBeenCalledTimes(2)
+      expect(termia.git.status).toHaveBeenLastCalledWith('/r', { fresh: true })
     })
   })
 })

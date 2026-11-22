@@ -29,7 +29,7 @@ const api: TermiaApi = {
     onExit: (cb) => subscribe('pty:exit', cb)
   },
   git: {
-    status: (cwd) => ipcRenderer.invoke('git:status', cwd)
+    status: (cwd, opts) => ipcRenderer.invoke('git:status', cwd, opts)
   },
   explain: {
     start: (r) => ipcRenderer.invoke('explain:start', r),

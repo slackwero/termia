@@ -61,6 +61,14 @@ export function asAbsolutePath(x: unknown): string {
   return x
 }
 
+export function asGitStatusOptions(x: unknown): { fresh?: boolean } {
+  if (x === undefined) return {}
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('opciones inválidas')
+  const fresh = (x as Record<string, unknown>).fresh
+  if (fresh !== undefined && typeof fresh !== 'boolean') throw new InvalidInputError('opciones inválidas')
+  return fresh === undefined ? {} : { fresh }
+}
+
 export function asPtyInput(x: unknown): string {
   if (typeof x !== 'string' || x.length > MAX_PTY_INPUT) throw new InvalidInputError('entrada inválida')
   return x
