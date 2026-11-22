@@ -1,4 +1,5 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
+import type { ForgeOverview } from './forge'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { ListeningPort, RouterResult } from './ports'
@@ -76,6 +77,7 @@ export interface TermiaAppApi {
 export interface TermiaApi {
   pty: TermiaPtyApi
   git: { status(cwd: string, opts?: { fresh?: boolean }): Promise<GitInfo | null> }
+  forge: { overview(root: string, branch: string | null): Promise<ForgeOverview> }
   explain: {
     start(r: ExplainRequest): Promise<string>
     cancel(requestId: string): void

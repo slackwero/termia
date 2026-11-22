@@ -4,7 +4,7 @@ import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { registerAppIpc, registerExplainIpc, registerForgeIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
@@ -15,6 +15,7 @@ import { PortsService } from './ports/PortsService'
 import { SystemService } from './system/SystemService'
 import { loadLocalConfig } from './config/localConfig'
 import { ClaudeSessions } from './claude/sessions'
+import { ForgeService } from './forge/ForgeService'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
@@ -122,6 +123,15 @@ void app.whenReady().then(() => {
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted, (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }))
   registerGitIpc(new GitStatusReader({ run: runCommand, env: () => toolEnv.env() }), isTrusted)
+  registerForgeIpc(
+    new ForgeService({
+      run: runCommand,
+      tools: toolEnv,
+      loadConfig: () => loadLocalConfig(app.getPath('userData')),
+      overrides: testOverrides(process.env, testHooks)
+    }),
+    isTrusted
+  )
   // Carpeta de trabajo vacía para `claude -p`: así no se cargan ajustes ni hooks de otro proyecto.
   const explainDir = join(app.getPath('userData'), 'explicar')
   mkdirSync(explainDir, { recursive: true })

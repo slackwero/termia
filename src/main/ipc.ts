@@ -5,6 +5,7 @@ import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
+import type { ForgeService } from './forge/ForgeService'
 import type { PortsService } from './ports/PortsService'
 import type { SystemService } from './system/SystemService'
 import type { ProjectResolver } from './projects/ProjectResolver'
@@ -12,6 +13,7 @@ import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
 import {
   asClaudeNotice,
+  asBranchName,
   asClipboardText,
   InvalidInputError,
   asAbsolutePath,
@@ -105,6 +107,10 @@ export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: Sender
 
 export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'git:status', (cwd, opts) => reader.read(asAbsolutePath(cwd), asGitStatusOptions(opts)))
+}
+
+export function registerForgeIpc(forge: ForgeService, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'forge:overview', (root, branch) => forge.overview(asAbsolutePath(root), asBranchName(branch)))
 }
 
 export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: SenderCheck): void {

@@ -39,6 +39,9 @@ const api: TermiaApi = {
   sessions: {
     list: (root) => ipcRenderer.invoke('sessions:list', root)
   },
+  forge: {
+    overview: (root, branch) => ipcRenderer.invoke('forge:overview', root, branch)
+  },
   ports: {
     list: () => ipcRenderer.invoke('ports:list'),
     kill: (pid) => ipcRenderer.invoke('ports:kill', pid),
