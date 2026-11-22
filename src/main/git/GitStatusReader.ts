@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { GitInfo, GitOperation } from '../../shared/git'
+import { cleanText } from '../../shared/sanitize'
 import type { runCommand } from '../exec/run'
 import { parsePorcelainV2 } from './parseStatus'
 
@@ -10,6 +11,11 @@ const ROOT_TIMEOUT_MS = 1500
 const FRESH_MS = 1000
 // Una raíz donde `status` venció no se vuelve a consultar durante este tiempo.
 const PARTIAL_MS = 60_000
+// Tras un fallo que no es de tiempo, la raíz responde null este tiempo.
+const FAILURE_MS = 5000
+
+// Los nombres de rama vienen del repo: se limpian antes de llegar a la interfaz.
+const cleanRef = (x: string | null): string | null => (x === null ? null : cleanText(x, 200) || null)
 
 interface Deps {
   run: typeof runCommand
@@ -21,7 +27,7 @@ interface Deps {
 
 interface Entry {
   until: number
-  info: GitInfo
+  info: GitInfo | null
 }
 
 async function defaultExists(p: string): Promise<boolean> {
@@ -101,8 +107,8 @@ export class GitStatusReader {
       })
       const name = head.code === 0 ? head.stdout.trim() : ''
       const info: GitInfo = {
-        root,
-        branch: name && name !== 'HEAD' ? name : null,
+        root: cleanText(root, 4096),
+        branch: name && name !== 'HEAD' ? cleanRef(name) : null,
         commit: null,
         upstream: null,
         ahead: 0,
@@ -118,9 +124,21 @@ export class GitStatusReader {
       this.cache.set(root, { until: this.now() + PARTIAL_MS, info })
       return info
     }
-    if (status.code !== 0) return null
+    if (status.code !== 0) {
+      this.cache.set(root, { until: this.now() + FAILURE_MS, info: null })
+      return null
+    }
 
-    const info: GitInfo = { root, ...parsePorcelainV2(status.stdout), operation, step, partial: false }
+    const parsed = parsePorcelainV2(status.stdout)
+    const info: GitInfo = {
+      root: cleanText(root, 4096),
+      ...parsed,
+      branch: cleanRef(parsed.branch),
+      upstream: cleanRef(parsed.upstream),
+      operation,
+      step,
+      partial: false
+    }
     this.cache.set(root, { until: this.now() + FRESH_MS, info })
     return info
   }

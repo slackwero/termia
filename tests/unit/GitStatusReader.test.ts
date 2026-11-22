@@ -83,4 +83,21 @@ describe('GitStatusReader', () => {
   it('sin archivos no hay operación', async () => {
     expect(await setup().reader.read('/r')).toMatchObject({ operation: null, step: null })
   })
+  it('limpia la rama y el upstream de caracteres bidi y de ancho cero', async () => {
+    const dirty = 'ma\u202ein\u200b'
+    const { reader } = setup({ status: ok(`# branch.oid 1234567890\n# branch.head ${dirty}\n# branch.upstream origin/${dirty}\n`) })
+    const info = await reader.read('/r')
+    expect(info?.branch).toBe('main')
+    expect(info?.upstream).toBe('origin/main')
+  })
+  it('tras un fallo de status no lo relanza durante 5 s', async () => {
+    const s = setup({ status: fail })
+    expect(await s.reader.read('/r')).toBeNull()
+    s.advance(4000)
+    expect(await s.reader.read('/r')).toBeNull()
+    expect(s.statusCalls()).toBe(1)
+    s.advance(1100)
+    await s.reader.read('/r')
+    expect(s.statusCalls()).toBe(2)
+  })
 })
