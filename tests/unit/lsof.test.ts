@@ -24,7 +24,7 @@ describe('exposureOf', () => {
     expect(exposureOf(['0.0.0.0'])).toBe('all')
     expect(exposureOf(['[::]'])).toBe('all')
     expect(exposureOf(['127.0.0.1', '[::1]'])).toBe('local')
-    expect(exposureOf(['192.168.0.5'])).toBe('address')
+    expect(exposureOf(['192.0.2.5'])).toBe('address')
   })
 })
 
