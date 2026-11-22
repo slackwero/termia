@@ -414,6 +414,22 @@ describe('marca 633;S', () => {
   })
 })
 
+describe('marca 633;E (la línea de comando)', () => {
+  const lineas = (out: string): string[] => osc633Payloads(out).filter((p) => p.startsWith('E;'))
+
+  it('una línea que parece secreto viaja redactada; las demás, tal cual', async () => {
+    const home = makeFixtureHome()
+    const out = await runShell(home, ['export MI_TOKEN=hunter2-literal', 'echo hola', 'curl -H "Authorization: Bearer abcdefgh12345678" x; true', 'exit'])
+    const e = lineas(out)
+    // La consola devuelve en eco lo que se teclea; solo importa lo que viaja en las marcas.
+    expect(e.join('\n')).not.toContain('hunter2-literal')
+    expect(e.join('\n')).not.toContain('abcdefgh12345678')
+    expect(e).toContain(`E;[línea oculta];${NONCE}`)
+    expect(e).toContain(`E;echo hola;${NONCE}`)
+    expect(e.filter((x) => x.includes('oculta')).length).toBe(2)
+  })
+})
+
 describe('Claude Code corre sin secretos', () => {
   const lanza = (texto: string, antes = ''): string =>
     execFileSync(

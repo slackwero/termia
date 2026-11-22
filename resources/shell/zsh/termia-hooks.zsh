@@ -4,6 +4,7 @@
 #   OSC 133;C;<nonce>          empieza un comando
 #   OSC 133;D;<n>;<nonce>      terminó el comando, con su código de salida
 #   OSC 633;E;<línea>;<nonce>  la línea de comando (escape al estilo de VS Code)
+#                              (o «[línea oculta]» si parece tener un secreto)
 #   OSC 7;file://<host><ruta>  la carpeta actual
 #   OSC 633;S;<VAR>=<nombre>,…;<nonce>  los secretos cargados (ver termia-secretos.zsh)
 #
@@ -67,7 +68,13 @@ __termia_precmd() {
 
 __termia_preexec() {
   emulate -L zsh
-  __termia_escape "$1"
+  # La línea viaja a la interfaz (título de la pestaña, «Explicar»): si parece
+  # tener un secreto, va redactada, con el mismo criterio del historial.
+  if __termia_parece_secreto "$1"; then
+    REPLY='[línea oculta]'
+  else
+    __termia_escape "$1"
+  fi
   __termia_osc "633;E;${REPLY};$__termia_nonce"
   __termia_osc "133;C;$__termia_nonce"
   __termia_secretos_preexec "${3-$1}"
