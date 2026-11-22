@@ -82,6 +82,13 @@ describe('classifyPort', () => {
     ).toEqual({ group: 'tuyo', label: 'db', action: 'detener', container })
   })
 
+  it('el backend de Docker nunca se termina, ni siquiera con una consola de TermIA como ancestro', () => {
+    const container = { name: 'db', image: 'mysql:8.0' }
+    const input = { ...base, process: 'com.docker.backend', consoleId: 'c1', dockerBackend: true, proc: proc('com.docker.backend', 'ttys001') }
+    expect(classifyPort({ ...input, container })).toEqual({ group: 'tuyo', label: 'db', action: 'detener', container })
+    expect(classifyPort(input)).toEqual({ group: 'app', label: 'Docker', action: null, container: null })
+  })
+
   it('un puerto de Docker sin contenedor conocido no tiene acción', () => {
     expect(classifyPort({ ...base, process: 'com.docker.backend', dockerBackend: true })).toEqual({
       group: 'app',

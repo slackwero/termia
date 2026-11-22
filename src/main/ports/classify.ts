@@ -77,16 +77,16 @@ export interface Classified {
   container: DockerContainer | null
 }
 
-// En orden: el primer caso que aplica gana. El backend de Docker nunca se
-// termina: escucha por todos los contenedores.
+// En orden: el primer caso que aplica gana. El backend de Docker va primero y
+// nunca se termina, ni aunque cuelgue de una consola: escucha por todos los contenedores.
 export function classifyPort(i: ClassifyInput): Classified {
   const comm = i.proc?.comm ?? ''
-  if (i.consoleId) return { group: 'tuyo', label: i.process, action: 'terminar', container: null }
   if (i.dockerBackend) {
     return i.container
       ? { group: 'tuyo', label: i.container.name, action: 'detener', container: i.container }
       : { group: 'app', label: 'Docker', action: null, container: null }
   }
+  if (i.consoleId) return { group: 'tuyo', label: i.process, action: 'terminar', container: null }
   // Sin datos de ps no se sabe si es de macOS: se muestra, pero no se ofrece terminarlo.
   if (!i.proc) return { group: 'app', label: i.process, action: null, container: null }
   if (isClaudeCode(comm)) return { group: 'app', label: 'Claude Code', action: 'terminar', container: null }
