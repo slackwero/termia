@@ -418,8 +418,16 @@ termia-secreto() {
 __termia_parece_secreto() {
   emulate -L zsh
   setopt no_xtrace no_case_match
-  local prefijos='(glpat|gldt|glrt|glptt|glft|glcbt|gloas|glsoat)-[A-Za-z0-9_-]|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|sk-ant-[A-Za-z0-9]|xox[abpr]-[A-Za-z0-9]|AKIA[A-Z0-9]{16}'
-  local asignacion="(^|[^A-Za-z0-9_])[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|APIKEY|API_KEY)[A-Za-z0-9_]*=([^\$\"'[:space:]]|[\"'][^\$\"'])"
+  local prefijos='(glpat|gldt|glrt|glptt|glft|glcbt|gloas|glsoat)-[A-Za-z0-9_-]|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|sk-ant-[A-Za-z0-9]|sk-proj-[A-Za-z0-9]|xox[abpr]-[A-Za-z0-9]|AKIA[A-Z0-9]{16}'
+  # Estos prefijos son más cortos y chocan con nombres comunes (HF_HOME,
+  # npm_config_…), así que piden un borde antes y la longitud de un token real.
+  local prefijos_acotados='(^|[^A-Za-z0-9_])(ASIA[A-Z0-9]{16}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|AIza[A-Za-z0-9_-]{30,})'
+  # Cabeceras con el valor literal: «Bearer <token>» y «PRIVATE-TOKEN: <token>».
+  local cabecera='(^|[^A-Za-z0-9_])(Bearer[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|PRIVATE-TOKEN:[[:space:]]*[A-Za-z0-9._~+/=-])'
+  # Una variable cuyo nombre trae TOKEN, SECRET… como palabra completa (entre
+  # «_» o «-»): GITLAB_TOKEN y AWS_SECRET_ACCESS_KEY sí; MAX_TOKENS y
+  # tokenizer no. También con += y con el valor pegado a --opción=.
+  local asignacion="(^|[^A-Za-z0-9_])([A-Za-z0-9]+[_-])*(TOKEN|SECRET|PASSWORD|PASSWD|APIKEY|API[_-]KEY)([_-][A-Za-z0-9]+)*\\+?=([^\$\"'[:space:]]|[\"'][^\$\"'])"
   local -a palabras
   # `termia-secreto guardar` se niega a recibir el valor como argumento, pero
   # la línea ya entró al historial: es el error más probable con el comando.
@@ -427,7 +435,7 @@ __termia_parece_secreto() {
   if [[ ${palabras[1]-} == termia-secreto && ${palabras[2]-} == guardar ]] && (( ${#palabras} > 4 )); then
     return 0
   fi
-  [[ $1 =~ $prefijos || $1 =~ $asignacion ]]
+  [[ $1 =~ $prefijos || $1 =~ $prefijos_acotados || $1 =~ $cabecera || $1 =~ $asignacion ]]
 }
 
 __termia_historial() {

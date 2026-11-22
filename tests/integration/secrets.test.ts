@@ -251,7 +251,17 @@ describe('historial sin secretos', () => {
     'aws AKIAABCDEFGHIJKLMNOP',
     'export S=xoxb-1',
     'echo uno\nexport DB_PASSWORD=x',
-    'termia-secreto guardar api API_KEY s3cr3t-sin-prefijo'
+    'termia-secreto guardar api API_KEY s3cr3t-sin-prefijo',
+    'AWS_ACCESS_KEY_ID=ASIAABCDEFGHIJKLMNOP aws s3 ls',
+    'curl -H "Authorization: Bearer eyJhbGciOi.abc" https://ejemplo',
+    "curl -H 'PRIVATE-TOKEN: abcdefghij1234' https://ejemplo",
+    'npm config set //registry.npmjs.org/:_authToken npm_abcdefghijklmnopqrstuvwxyz0123456789',
+    'curl "https://ejemplo?key=AIzaSyA1234567890abcdefghijklmnopqrstuv"',
+    'export OPENAI_KEY=x; echo sk-proj-abc123',
+    'huggingface-cli login --token hf_abcdefghijklmnopqrstuvwxyz012345',
+    'GITLAB_TOKEN+=abc',
+    'curl --token=abc https://ejemplo',
+    'AWS_SECRET_ACCESS_KEY=abc123 aws s3 ls'
   ])('parece secreto: %s', (linea) => {
     expect(pareceSecreto(linea)).toBe('si')
   })
@@ -265,7 +275,14 @@ describe('historial sin secretos', () => {
     'termia-secreto guardar gitlab GITLAB_TOKEN',
     'termia-secreto guardar gitlab GITLAB_TOKEN\n',
     'git log --grep token',
-    'unset GITLAB_TOKEN'
+    'unset GITLAB_TOKEN',
+    'python entrenar.py --max-tokens=4096',
+    'MAX_TOKENS=100 ./run',
+    'python x.py tokenizer=bert',
+    'export HF_HOME=/datos/hf',
+    'npm_config_registry=https://r.ejemplo npm i',
+    'curl -H "Authorization: Bearer $TOKEN" https://ejemplo',
+    'curl -H "PRIVATE-TOKEN: $GITLAB_TOKEN" https://ejemplo'
   ])('no parece secreto: %s', (linea) => {
     expect(pareceSecreto(linea)).toBe('no')
   })
