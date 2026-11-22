@@ -34,7 +34,7 @@ export function buildExplainPrompt(r: ExplainRequest): string {
     '',
     `Comando: ${commandLine}`,
     `Código de salida: ${r.exitCode}`,
-    `Carpeta: ${r.cwd ?? 'desconocida'}`,
+    `Carpeta: ${r.cwd === null ? 'desconocida' : redactSecrets(cleanText(r.cwd, 4000))}`,
     '',
     'Salida (solo el final):',
     output.length > 0 ? output : '(sin salida disponible)'
@@ -117,7 +117,7 @@ export class ClaudeExplainer {
           text: cleanText(res.stdout, MAX_REPLY_CHARS)
         })
       } else {
-        const detail = cleanText(res.stderr.split('\n').slice(0, 5).join('\n'), 600).trim()
+        const detail = redactSecrets(cleanText(res.stderr.split('\n').slice(0, 5).join('\n'), 600)).trim()
         const message = detail || res.error || `Claude terminó con el código ${res.code ?? 'desconocido'}`
         emitIfCurrent({ requestId: id, kind: 'error', message })
       }

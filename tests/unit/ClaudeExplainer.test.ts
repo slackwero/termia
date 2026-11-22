@@ -50,7 +50,7 @@ describe('buildExplainPrompt', () => {
   it('incluye comando, código, carpeta y salida, y pide español en menos de 12 líneas', () => {
     const p = buildExplainPrompt(req)
     expect(p).toContain('npm test')
-    expect(p).toContain('1')
+    expect(p).toContain('Código de salida: 1\n')
     expect(p).toContain('/tmp/p')
     expect(p).toContain('boom')
     expect(p).toContain('en español, en texto plano, en menos de 12 líneas')
@@ -73,6 +73,16 @@ describe('buildExplainPrompt', () => {
     const salida = p.split('Salida (solo el final):\n')[1] ?? ''
     expect(Array.from(salida).length).toBeLessThanOrEqual(12000)
     expect(salida.endsWith('FINAL')).toBe(true)
+  })
+})
+
+describe('ClaudeExplainer (redacción)', () => {
+  it('oculta secretos en la carpeta y en el stderr', async () => {
+    expect(buildExplainPrompt({ ...req, cwd: '/tmp/token=abc123' })).not.toContain('abc123')
+    const { ex, events } = setup({ run: async () => ok({ code: 1, stderr: 'fallo token=abc123\n' }) })
+    await ex.start(req)
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(JSON.stringify(events[0])).not.toContain('abc123')
   })
 })
 
