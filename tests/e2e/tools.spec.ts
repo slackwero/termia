@@ -81,3 +81,41 @@ test('en una carpeta demasiado amplia avisa; dentro de un proyecto, no', async (
     await closeApp(app)
   }
 })
+
+test('con la ventana angosta, arrastrar más allá del espacio disponible deja el borde en el máximo y lo guardado es lo que se ve', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows()[0]
+      w?.setSize(1000, 700)
+    })
+    await expect.poll(() => win.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(1000)
+    const inner = await win.evaluate(() => window.innerWidth)
+    // Barra de actividad 48, consola 360 y barra lateral 280: al panel le quedan inner - 688.
+    const expected = inner - 48 - 360 - 280
+
+    await win.getByTestId('toggle-tools').click()
+    const panel = win.getByTestId('tools-panel')
+    const handle = win.getByTestId('tools-resizer')
+    const width = (): Promise<number> => panel.evaluate((el) => Math.round(el.getBoundingClientRect().width))
+
+    const box = (await handle.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await win.mouse.move(x, y)
+    await win.mouse.down()
+    await win.mouse.move(x + 100, y)
+    await win.mouse.move(x + 300, y)
+    await win.mouse.up()
+
+    await expect.poll(width).toBe(expected)
+    await expect(handle).toHaveAttribute('aria-valuenow', String(expected))
+    // Lo guardado es lo visible: tras recargar, el ancho no cambia.
+    expect(await win.evaluate(() => window.localStorage.getItem('termia.toolsWidth'))).toBe(String(expected))
+    await win.reload()
+    await expect(panel).toBeVisible()
+    expect(await width()).toBe(expected)
+  } finally {
+    await closeApp(app)
+  }
+})

@@ -10,7 +10,7 @@ import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { ToolsPanel } from './components/tools/ToolsPanel'
 import { TopBar } from './components/TopBar'
-import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MAX, TOOLS_MIN } from './state/sidebarWidth'
+import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
 import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
@@ -159,7 +159,7 @@ export function App(): React.JSX.Element {
             testId="sidebar-resizer"
             label="Ancho de la barra lateral"
             min={SIDEBAR_MIN}
-            max={SIDEBAR_MAX}
+            max={widths.sidebarMax}
             initial={SIDEBAR_DEFAULT}
             width={widths.sidebar}
             onChange={widths.setSidebar}
@@ -171,7 +171,7 @@ export function App(): React.JSX.Element {
             testId="tools-resizer"
             label="Ancho del panel de herramientas"
             min={TOOLS_MIN}
-            max={TOOLS_MAX}
+            max={widths.panelMax}
             initial={TOOLS_DEFAULT}
             width={widths.panel}
             onChange={widths.setPanel}

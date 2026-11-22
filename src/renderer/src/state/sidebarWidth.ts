@@ -86,3 +86,22 @@ export function clampPaneWidths(
   if (excess > 0 && s !== null) s -= Math.min(excess, s - SIDEBAR_MIN)
   return { sidebar: s, panel: p }
 }
+
+// El mayor ancho que puede tener un panel sin que clampPaneWidths lo recorte, o
+// sea, el que se puede pedir al arrastrar. La barra lateral puede crecer hasta
+// que el panel (si se ve) llegue a su mínimo; el panel, hasta lo que deja la
+// barra lateral con el ancho que tiene elegido (`sidebarWanted`, null si está
+// oculta). Nunca baja del mínimo de cada uno.
+export function maxPaneWidth(
+  pane: 'sidebar' | 'panel',
+  other: number | null,
+  windowWidth: number
+): number {
+  const avail = windowWidth - ACTIVITY_BAR - MAIN_MIN
+  if (pane === 'sidebar') {
+    const reserved = other === null ? 0 : TOOLS_MIN
+    return Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, avail - reserved))
+  }
+  const reserved = other === null ? 0 : Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, other))
+  return Math.max(TOOLS_MIN, Math.min(TOOLS_MAX, avail - reserved))
+}

@@ -8,6 +8,7 @@ import {
   TOOLS_MIN,
   clampPaneWidths,
   clampSidebarWidth,
+  maxPaneWidth,
   readSidebarWidth,
   readToolsWidth,
   saveSidebarWidth,
@@ -125,5 +126,29 @@ describe('ancho guardado del panel de herramientas', () => {
     expect(storage.data['termia.toolsWidth']).toBe('400')
     expect(readToolsWidth(storage)).toBe(400)
     expect(() => saveToolsWidth(broken, 300)).not.toThrow()
+  })
+})
+
+describe('maxPaneWidth', () => {
+  it('sin el otro a la vista, solo manda la ventana y el máximo propio', () => {
+    expect(maxPaneWidth('sidebar', null, 1600)).toBe(SIDEBAR_MAX)
+    expect(maxPaneWidth('panel', null, 1000)).toBe(592)
+  })
+
+  it('la barra lateral deja al panel su mínimo y el panel respeta la barra elegida', () => {
+    expect(maxPaneWidth('sidebar', 320, 1000)).toBe(352)
+    expect(maxPaneWidth('panel', 280, 1000)).toBe(312)
+  })
+
+  it('con la ventana muy chica nunca baja del mínimo', () => {
+    expect(maxPaneWidth('sidebar', 320, 600)).toBe(SIDEBAR_MIN)
+    expect(maxPaneWidth('panel', 280, 600)).toBe(TOOLS_MIN)
+  })
+
+  it('el máximo pedido siempre se muestra completo', () => {
+    const s = maxPaneWidth('sidebar', 320, 1000)
+    expect(clampPaneWidths(s, 320, 1000).sidebar).toBe(s)
+    const p = maxPaneWidth('panel', 280, 1000)
+    expect(clampPaneWidths(280, p, 1000).panel).toBe(p)
   })
 })

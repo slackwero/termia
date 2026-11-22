@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   SIDEBAR_DEFAULT,
-  SIDEBAR_MAX,
   SIDEBAR_MIN,
   TOOLS_DEFAULT,
-  TOOLS_MAX,
   TOOLS_MIN,
   clampPaneWidths,
+  maxPaneWidth,
   readSidebarWidth,
   readToolsWidth,
   saveSidebarWidth,
@@ -28,6 +27,9 @@ function storage(): WidthStorage | null {
 export interface PaneWidths {
   sidebar: number
   panel: number
+  // El mayor ancho que se puede pedir a cada uno con esta ventana y el otro a la vista.
+  sidebarMax: number
+  panelMax: number
   setSidebar: (width: number, save: boolean) => void
   setPanel: (width: number, save: boolean) => void
 }
@@ -50,22 +52,33 @@ export function usePaneWidths(sidebarVisible: boolean, panelVisible: boolean): P
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const setSidebar = useCallback((width: number, save: boolean): void => {
-    const next = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width)))
-    setWantedSidebar(next)
-    const s = save ? storage() : null
-    if (s) saveSidebarWidth(s, next)
-  }, [])
-  const setPanel = useCallback((width: number, save: boolean): void => {
-    const next = Math.round(Math.min(TOOLS_MAX, Math.max(TOOLS_MIN, width)))
-    setWantedPanel(next)
-    const s = save ? storage() : null
-    if (s) saveToolsWidth(s, next)
-  }, [])
+  const sidebarMax = maxPaneWidth('sidebar', panelVisible ? wantedPanel : null, windowWidth)
+  const panelMax = maxPaneWidth('panel', sidebarVisible ? wantedSidebar : null, windowWidth)
+  // Lo que se guarda es lo que se ve: se limita al máximo de ahora.
+  const setSidebar = useCallback(
+    (width: number, save: boolean): void => {
+      const next = Math.round(Math.min(sidebarMax, Math.max(SIDEBAR_MIN, width)))
+      setWantedSidebar(next)
+      const s = save ? storage() : null
+      if (s) saveSidebarWidth(s, next)
+    },
+    [sidebarMax]
+  )
+  const setPanel = useCallback(
+    (width: number, save: boolean): void => {
+      const next = Math.round(Math.min(panelMax, Math.max(TOOLS_MIN, width)))
+      setWantedPanel(next)
+      const s = save ? storage() : null
+      if (s) saveToolsWidth(s, next)
+    },
+    [panelMax]
+  )
   const fit = clampPaneWidths(sidebarVisible ? wantedSidebar : null, panelVisible ? wantedPanel : null, windowWidth)
   return {
     sidebar: fit.sidebar ?? wantedSidebar,
     panel: fit.panel ?? wantedPanel,
+    sidebarMax,
+    panelMax,
     setSidebar,
     setPanel
   }
