@@ -183,6 +183,18 @@ describe('termia-secreto', () => {
     })
   })
 
+  it('los avisos de error no aparecen en la traza de xtrace', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [
+        'setopt xtrace',
+        '__termia_nombre_invalido x; __termia_variable_invalida X; __termia_error_llavero x 1',
+        'unsetopt xtrace'
+      ])
+      expect(out).toContain('no es un nombre válido')
+      expect(out).not.toMatch(/\+__termia_(nombre_invalido|variable_invalida|error_llavero):\d+> print/)
+    })
+  })
+
   it('lista muestra nombre → VARIABLE y marca los cargados', async () => {
     await withKeychain([DEMO, { name: 'otro', variable: 'OTRO_TOKEN', value: 'otro-valor' }], async (kc) => {
       const out = await run(kc, ['termia-secreto cargar demo', 'termia-secreto lista'])

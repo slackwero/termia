@@ -91,10 +91,14 @@ __termia_secreto_ayuda() {
 }
 
 __termia_nombre_invalido() {
+  emulate -L zsh
+  setopt no_xtrace
   print -ru2 -- "«$1» no es un nombre válido: usa minúsculas, dígitos, «.», «-» y «_», y empieza con una letra o un dígito."
 }
 
 __termia_variable_invalida() {
+  emulate -L zsh
+  setopt no_xtrace
   print -ru2 -- "$1 no es una variable que TermIA pueda cargar."
 }
 
@@ -148,6 +152,8 @@ __termia_cuentas_de() {
 }
 
 __termia_error_llavero() {
+  emulate -L zsh
+  setopt no_xtrace
   print -ru2 -- "No pude leer «$1» del Llavero (security salió con $2). ¿Está bloqueado o negaste el permiso?"
 }
 
