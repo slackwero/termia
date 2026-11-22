@@ -222,7 +222,11 @@ export class GitlabService {
       return { ok: false, message: messageOf(e) }
     }
     callback.finish(true)
-    this.d.focusApp()
+    try {
+      this.d.focusApp()
+    } catch {
+      // traer la ventana al frente es un adorno: la conexión ya quedó hecha
+    }
     // Una carga que empezó antes de guardar traería el estado viejo: se pide otra.
     this.inflight = null
     return { ok: true, overview: await this.overview({ fresh: true }) }

@@ -77,6 +77,17 @@ describe('waitForCallback', () => {
     await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
   })
 
+  it('finish es idempotente: una segunda llamada no lanza ni cambia lo respondido', async () => {
+    const port = await freePort()
+    const waiting = waitForCallback(opts(port))
+    await new Promise((r) => setTimeout(r, 50))
+    const good = fetch(`http://127.0.0.1:${port}/callback?code=c0d1g0&state=bueno`)
+    const r = await waiting
+    r.finish(true)
+    expect(() => r.finish(false)).not.toThrow()
+    expect(await (await good).text()).toContain('quedó conectada')
+  })
+
   it('una petición malformada se responde con 400 y no tumba nada', async () => {
     const port = await freePort()
     const waiting = waitForCallback(opts(port))

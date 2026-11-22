@@ -83,7 +83,7 @@ function fakeSecurity(initial: Record<string, string> = {}) {
   return { run, items }
 }
 
-async function make(o: { appId?: string | null; items?: Record<string, string>; gitlab?: Parameters<typeof fakeGitlab>[0] } = {}) {
+async function make(o: { focusApp?: () => void; appId?: string | null; items?: Record<string, string>; gitlab?: Parameters<typeof fakeGitlab>[0] } = {}) {
   const port = await freePort()
   const gitlab = fakeGitlab(o.gitlab)
   const security = fakeSecurity(o.items)
@@ -99,7 +99,7 @@ async function make(o: { appId?: string | null; items?: Record<string, string>; 
     loadConfig: async () => config,
     overrides: { securityBin: SECURITY, gitlabBase: BASE, gitlabCallbackPort: port },
     openExternal: (url) => opened.push(url),
-    focusApp: vi.fn(),
+    focusApp: o.focusApp ?? vi.fn(),
     fetch: gitlab.fetchFn as never,
     now: () => now
   })
@@ -134,6 +134,19 @@ describe('GitlabService', () => {
     expect(url.searchParams.get('client_id')).toBe(APP)
     expect(security.items.get(REFRESH_KEY)).toBe('renovar-prueba-1-0123456789')
     for (const c of security.run.mock.calls) expect(c[1].join(' ')).not.toContain('renovar-prueba')
+  })
+
+  it('si focusApp falla, la conexión ya hecha se informa igual y el navegador recibe el éxito una sola vez', async () => {
+    const { service, security, browserReturns } = await make({
+      focusApp: () => {
+        throw new Error('sin ventana')
+      }
+    })
+    const connecting = service.connect()
+    const res = await browserReturns()
+    expect(await connecting).toMatchObject({ ok: true, overview: { status: 'ok', via: 'oauth' } })
+    expect(await res.text()).toContain('TermIA quedó conectada')
+    expect(security.items.get(REFRESH_KEY)).toBe('renovar-prueba-1-0123456789')
   })
 
   it('connect sin Application ID no abre nada', async () => {

@@ -87,9 +87,12 @@ export function waitForCallback(o: {
       if (!code) return send(res, 400, page(false))
       settled = true
       cleanup()
+      let finished = false
       resolve({
         code,
         finish: (ok) => {
+          if (finished) return
+          finished = true
           send(res, 200, page(ok))
           server.close()
         }
