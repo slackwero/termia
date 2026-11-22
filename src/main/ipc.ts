@@ -20,6 +20,7 @@ import {
   asOptionalAbsolutePath,
   asPid,
   asPort,
+  asContainerName,
   asServiceAction,
   asFreshOptions,
   asConsoleId,
@@ -142,6 +143,8 @@ export function registerPortsIpc(ports: PortsService, isTrusted: SenderCheck): v
   handleChannel(isTrusted, 'ports:list', () => ports.list())
   handleChannel(isTrusted, 'ports:kill', (pid) => ports.kill(asPid(pid)))
   handleChannel(isTrusted, 'ports:routerConfigured', () => ports.routerConfigured())
+  handleChannel(isTrusted, 'ports:stopContainer', (name) => ports.stopContainer(asContainerName(name)))
+  handleChannel(isTrusted, 'ports:routerLast', () => ports.routerLast())
   handleChannel(isTrusted, 'ports:routerList', () => ports.routerList())
   handleChannel(isTrusted, 'ports:routerOpen', (port) => ports.routerOpen(asPort(port)))
   handleChannel(isTrusted, 'ports:routerClose', (port) => ports.routerClose(asPort(port)))

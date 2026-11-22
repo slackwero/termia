@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, Menu, Notification, type BrowserWindow, type WebContents } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
+import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
@@ -70,6 +70,14 @@ function watchRendererCrash(win: BrowserWindow): void {
 let busyCount = 0
 // La interfaz pidió cerrar porque se quedó sin consolas.
 let closingWithoutConsoles = false
+
+// IPv4 de esta Mac (sin loopback): las reglas del router que apuntan aquí.
+function localIPv4(): string[] {
+  return Object.values(networkInterfaces())
+    .flatMap((list) => list ?? [])
+    .filter((a) => a.family === 'IPv4' && !a.internal)
+    .map((a) => a.address)
+}
 
 function userShell(): string {
   try {
@@ -181,7 +189,10 @@ void app.whenReady().then(() => {
     run: runCommand,
     tools: toolEnv,
     loadConfig: () => loadLocalConfig(app.getPath('userData')),
-    shellPids: () => ptyManager.shellPids()
+    shellPids: () => ptyManager.shellPids(),
+    dockerBin: testOverrides(process.env, testHooks).dockerBin,
+    localAddresses: () => testOverrides(process.env, testHooks).localAddresses ?? localIPv4(),
+    now: () => Date.now()
   })
   app.on('will-quit', () => ports.dispose())
   registerPortsIpc(ports, isTrusted)

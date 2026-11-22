@@ -6,7 +6,7 @@ import type { ConfigResult } from '../../src/main/config/localConfig'
 
 const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '', timedOut: false, canceled: false, error: null })
 const LSOF_OUT = 'p300\ncnode\nn*:3000\np900\ncpython\nn127.0.0.1:8000\n'
-const PS_OUT = '  300   200 node\n  200   100 zsh\n  100     1 login\n  900     1 python\n'
+const PS_OUT = '  300   200 ttys001 node\n  200   100 ttys001 zsh\n  100     1 ?? login\n  900     1 ?? python\n'
 const RULES = [
   'ON TCP 8080 -> 192.0.2.5:8080 dev-8080',
   'ON TCP 443 -> 192.0.2.9:443 web [protegida]',
@@ -26,11 +26,23 @@ function config(forward = true): ConfigResult {
   }
 }
 
-function make(opts: { forward?: boolean; resolveError?: string; rules?: string; lsof?: Partial<RunResult>; gate?: (args: string[]) => Promise<void> | undefined } = {}) {
+function make(
+  opts: {
+    forward?: boolean
+    resolveError?: string
+    rules?: string
+    lsof?: Partial<RunResult>
+    ps?: string
+    docker?: Partial<RunResult>
+    localAddresses?: string[]
+    gate?: (args: string[]) => Promise<void> | undefined
+  } = {}
+) {
   const run = vi.fn(async (file: string, args: string[], _o?: unknown): Promise<RunResult> => {
     if (file === '/usr/sbin/lsof') return { ...ok(LSOF_OUT), ...opts.lsof }
-    if (file === '/bin/ps') return ok(PS_OUT)
+    if (file === '/bin/ps') return ok(opts.ps ?? PS_OUT)
     if (file === '/bin/kill') return ok()
+    if (file === '/x/docker') return { ...ok(''), ...opts.docker }
     await opts.gate?.(args)
     if (args[0] === 'listar') return ok(opts.rules ?? RULES)
     return ok('hecho')
@@ -45,7 +57,10 @@ function make(opts: { forward?: boolean; resolveError?: string; rules?: string; 
     run: run as never,
     tools,
     loadConfig: async () => config(opts.forward ?? true),
-    shellPids: () => new Map([['c1', 100]])
+    shellPids: () => new Map([['c1', 100]]),
+    dockerBin: '/x/docker',
+    localAddresses: () => opts.localAddresses ?? [],
+    now: () => 1234
   })
   return { service, run }
 }
@@ -99,7 +114,9 @@ describe('PortsService', () => {
       run: run as never,
       tools: { env: async () => ({}), which: async () => null, resolve: async () => ({ error: 'x' }) },
       loadConfig: async () => ({ ...config(false), error: 'servicio 1: x; reenvío de puertos: «abrir» debe llevar {puerto}' }),
-      shellPids: () => new Map()
+      shellPids: () => new Map(),
+      localAddresses: () => [],
+      now: () => 0
     })
     expect(await service.routerConfigured()).toEqual({ configured: false, error: 'reenvío de puertos: «abrir» debe llevar {puerto}' })
   })
@@ -189,5 +206,88 @@ describe('PortsService', () => {
   it('list decodifica nombres con \\x20', async () => {
     const { service } = make({ lsof: { stdout: 'p300\ncGoogle\\x20Chrome\nn*:3000\n' } })
     expect((await service.list())[0]!.process).toBe('Google Chrome')
+  })
+
+  it('list sin backend de Docker no llama a docker', async () => {
+    const { service, run } = make()
+    await service.list()
+    expect(run.mock.calls.some((c) => c[0] === '/x/docker')).toBe(false)
+  })
+
+  describe('Docker', () => {
+    const LSOF_DOCKER = 'p500\nccom.docker.backend\nn*:3307\n'
+    const PS_DOCKER = '  500     1 ??       /Applications/Docker.app/Contents/MacOS/com.docker.backend\n'
+
+    it('un puerto de Docker con contenedor se detiene y su backend nunca se termina', async () => {
+      const { service, run } = make({
+        lsof: { stdout: LSOF_DOCKER },
+        ps: PS_DOCKER,
+        docker: { stdout: 'db\tmysql:8.0\t0.0.0.0:3307->3306/tcp\n' }
+      })
+      const [port] = await service.list()
+      expect(port).toMatchObject({ group: 'tuyo', label: 'db', action: 'detener', container: { name: 'db', image: 'mysql:8.0' } })
+      const docker = run.mock.calls.find((c) => c[0] === '/x/docker')!
+      expect(docker[1]).toEqual(['ps', '--format', '{{.Names}}\t{{.Image}}\t{{.Ports}}'])
+      await expect(service.kill(500)).rejects.toBeInstanceOf(InvalidInputError)
+      expect(run.mock.calls.some((c) => c[0] === '/bin/kill')).toBe(false)
+      await service.stopContainer('db')
+      expect(run).toHaveBeenLastCalledWith('/x/docker', ['stop', 'db'], expect.objectContaining({ timeoutMs: 30000 }))
+      await expect(service.stopContainer('otro')).rejects.toBeInstanceOf(InvalidInputError)
+    })
+
+    it('si docker ps falla, el puerto queda en Apps como Docker y sin acción', async () => {
+      const { service } = make({ lsof: { stdout: LSOF_DOCKER }, ps: PS_DOCKER, docker: { code: 1, stderr: 'no daemon' } })
+      const [port] = await service.list()
+      expect(port).toMatchObject({ group: 'app', label: 'Docker', action: null, container: null })
+      await expect(service.kill(500)).rejects.toBeInstanceOf(InvalidInputError)
+      await expect(service.stopContainer('db')).rejects.toBeInstanceOf(InvalidInputError)
+    })
+  })
+
+  it('kill rechaza procesos de macOS y permite los lanzados desde una terminal', async () => {
+    const { service, run } = make({
+      lsof: { stdout: 'p700\ncrapportd\nn*:56130\np800\ncnode\nn*:4000\n' },
+      ps: '  700     1 ??       /usr/libexec/rapportd\n  800     1 ttys002  /opt/homebrew/bin/node\n'
+    })
+    const ports = await service.list()
+    expect(ports.map((p) => [p.port, p.group, p.action])).toEqual([[4000, 'tuyo', 'terminar'], [56130, 'sistema', null]])
+    await expect(service.kill(700)).rejects.toBeInstanceOf(InvalidInputError)
+    await service.kill(800)
+    expect(run).toHaveBeenLastCalledWith('/bin/kill', ['-TERM', '800'], expect.anything())
+  })
+
+  it('routerList marca las reglas hacia esta Mac, su puerto interno y la hora; routerLast la guarda', async () => {
+    const { service } = make({
+      localAddresses: ['192.0.2.5'],
+      rules: [
+        'ON TCP 8080 -> 192.0.2.5:8080 dev-8080',
+        'ON TCP 443 -> 192.0.2.9:443 web [protegida]',
+        'ON TCP 8000:8010 -> 192.0.2.5:8000:8010 rango',
+        'OFF TCP 9 -> algo raro'
+      ].join('\n')
+    })
+    expect(service.routerLast()).toBeNull()
+    const r = await service.routerList()
+    expect(r.readAt).toBe(1234)
+    expect(r.rules!.map((x) => [x.name, x.toThisMac, x.internalPort])).toEqual([
+      ['dev-8080', true, 8080],
+      ['web', false, 443],
+      ['rango', true, null],
+      ['raro', false, null]
+    ])
+    expect(service.routerLast()).toEqual(r)
+  })
+
+  it('routerLast también guarda una lectura fallida', async () => {
+    const { service } = make({ resolveError: 'No encontré «x» en el PATH' })
+    await service.routerList()
+    expect(service.routerLast()).toMatchObject({ ok: false, error: 'No encontré «x» en el PATH' })
+  })
+
+  it('routerOpen sin una lectura previa lee las reglas primero y respeta las protegidas', async () => {
+    const { service, run } = make()
+    await expect(service.routerOpen(443)).rejects.toBeInstanceOf(InvalidInputError)
+    expect(run.mock.calls.some((c) => c[1][0] === 'listar')).toBe(true)
+    expect(run.mock.calls.some((c) => c[1][0] === 'abrir')).toBe(false)
   })
 })

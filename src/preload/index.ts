@@ -45,6 +45,8 @@ const api: TermiaApi = {
   ports: {
     list: () => ipcRenderer.invoke('ports:list'),
     kill: (pid) => ipcRenderer.invoke('ports:kill', pid),
+    stopContainer: (name) => ipcRenderer.invoke('ports:stopContainer', name),
+    routerLast: () => ipcRenderer.invoke('ports:routerLast'),
     routerConfigured: () => ipcRenderer.invoke('ports:routerConfigured'),
     routerList: () => ipcRenderer.invoke('ports:routerList'),
     routerOpen: (port) => ipcRenderer.invoke('ports:routerOpen', port),

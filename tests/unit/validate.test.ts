@@ -138,3 +138,12 @@ describe('asBranchName', () => {
     for (const bad of ['', '-x', 'a\nb', 'a'.repeat(256), 5, undefined]) expect(() => asBranchName(bad)).toThrow()
   })
 })
+
+describe('asContainerName', () => {
+  it('acepta nombres de contenedor de Docker y rechaza el resto', async () => {
+    const { asContainerName } = await import('../../src/main/validate')
+    expect(asContainerName('app-web-1')).toBe('app-web-1')
+    expect(asContainerName('db_1.x')).toBe('db_1.x')
+    for (const bad of ['', '-x', '.x', 'a b', 'a;b', 'a\nb', 'a'.repeat(129), 5, null]) expect(() => asContainerName(bad)).toThrow()
+  })
+})

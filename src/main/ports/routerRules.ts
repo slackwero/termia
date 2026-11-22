@@ -1,5 +1,8 @@
 import type { RouterRule } from '../../shared/ports'
 
+// Lo que dice la línea; PortsService agrega si apunta a esta Mac.
+export type ParsedRule = Omit<RouterRule, 'toThisMac' | 'internalPort'>
+
 const RULE = /^(ON|OFF)\s+(\S+)\s+(\S+)\s+->\s+(\S+)\s+(.+?)(\s+\[protegida\])?\s*$/
 
 function singlePort(external: string): number | null {
@@ -11,8 +14,8 @@ function singlePort(external: string): number | null {
 // Contrato genérico del comando «listar»: una regla por línea,
 // `ON|OFF <proto> <externo> -> <ip>:<interno> <nombre> [protegida]`.
 // `(sin reglas)` y cualquier otra línea van a `other`.
-export function parseRouterList(stdout: string): { rules: RouterRule[]; other: string[] } {
-  const rules: RouterRule[] = []
+export function parseRouterList(stdout: string): { rules: ParsedRule[]; other: string[] } {
+  const rules: ParsedRule[] = []
   const other: string[] = []
   for (const raw of stdout.split('\n')) {
     const line = raw.trim()

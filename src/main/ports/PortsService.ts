@@ -1,20 +1,22 @@
-import type { ListeningPort, RouterResult, RouterRule } from '../../shared/ports'
+import type { DockerContainer, ListeningPort, RouterResult, RouterRule } from '../../shared/ports'
 import { cleanText } from '../../shared/sanitize'
 import type { ConsoleId } from '../../shared/types'
 import { configErrorFor, fillPort, type ConfigResult } from '../config/localConfig'
 import type { runCommand } from '../exec/run'
 import type { ToolEnv } from '../exec/toolEnv'
-import { parsePsParents } from '../system/pmset'
 import { InvalidInputError } from '../validate'
+import { classifyPort, isDockerBackend, parseDockerPs, parsePsProcs, type ProcInfo } from './classify'
 import { consoleForPid, exposureOf, parseLsofListen } from './lsof'
 import { parseRouterList } from './routerRules'
 
 const LSOF = '/usr/sbin/lsof'
 const LSOF_ARGS = ['-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pcn']
 const PS = '/bin/ps'
-const PS_ARGS = ['-axo', 'pid=,ppid=,comm=']
+const PS_ARGS = ['-axo', 'pid=,ppid=,tty=,comm=']
 const KILL = '/bin/kill'
+const DOCKER_PS_ARGS = ['ps', '--format', '{{.Names}}\t{{.Image}}\t{{.Ports}}']
 const SHORT_TIMEOUT_MS = 5000
+const DOCKER_STOP_TIMEOUT_MS = 30_000
 const ROUTER_LIST_TIMEOUT_MS = 30_000
 const ROUTER_ACTION_TIMEOUT_MS = 90_000
 const NOT_CONFIGURED = 'El reenvío de puertos no está configurado'
@@ -24,13 +26,18 @@ export interface PortsServiceDeps {
   tools: ToolEnv
   loadConfig: () => Promise<ConfigResult>
   shellPids: () => Map<ConsoleId, number>
+  dockerBin?: string // solo pruebas: un docker falso
+  localAddresses: () => string[] // IPv4 de esta Mac, para saber qué reglas apuntan aquí
+  now: () => number
 }
 
 // Puertos que escuchan en esta Mac y reenvío de puertos del router, que es un
 // comando del usuario (config.json): solo se le pasan números ya validados.
 export class PortsService {
-  private lastPids = new Set<number>()
+  private lastKillable = new Set<number>()
+  private lastContainers = new Set<string>()
   private lastRules: RouterRule[] = []
+  private lastRead: RouterResult | null = null
   private queue: Promise<void> = Promise.resolve()
   private readonly abort = new AbortController()
 
@@ -50,25 +57,72 @@ export class PortsService {
     if (lsof.code !== 0 && !lsof.stdout.trim() && lsof.stderr.trim()) {
       throw new Error(cleanText(lsof.stderr.trim().split('\n')[0], 200))
     }
-    const parents = ps.error || ps.timedOut ? new Map() : parsePsParents(ps.stdout)
+    const procs: Map<number, ProcInfo> = ps.error || ps.timedOut ? new Map() : parsePsProcs(ps.stdout)
     const shells = this.d.shellPids()
-    const ports = parseLsofListen(lsof.stdout).map(
-      (p): ListeningPort => ({
+    const listening = parseLsofListen(lsof.stdout)
+    const isDocker = (pid: number, process: string): boolean => isDockerBackend(process, procs.get(pid)?.comm ?? '')
+    const containers = listening.some((p) => isDocker(p.pid, p.process)) ? await this.containers(env) : new Map()
+    const ports = listening.map((p): ListeningPort => {
+      const consoleId = consoleForPid(p.pid, procs, shells)
+      const c = classifyPort({
+        process: p.process,
+        consoleId,
+        proc: procs.get(p.pid),
+        container: containers.get(p.port),
+        dockerBackend: isDocker(p.pid, p.process)
+      })
+      return {
         port: p.port,
         pid: p.pid,
         process: cleanText(p.process, 80),
         addresses: p.addresses.map((a) => cleanText(a, 80)),
         exposure: exposureOf(p.addresses),
-        consoleId: consoleForPid(p.pid, parents, shells)
-      })
-    )
-    this.lastPids = new Set(ports.map((p) => p.pid))
+        consoleId,
+        group: c.group,
+        label: cleanText(c.label, 80),
+        container: c.container ? { name: c.container.name, image: cleanText(c.container.image, 80) } : null,
+        action: c.action
+      }
+    })
+    this.lastKillable = new Set(ports.filter((p) => p.action === 'terminar').map((p) => p.pid))
+    this.lastContainers = new Set(ports.flatMap((p) => (p.action === 'detener' && p.container ? [p.container.name] : [])))
     return ports
   }
 
-  // Solo termina procesos que salieron en el último listado.
+  // Contenedores de Docker por puerto del host. Si docker no está o falla, ninguno:
+  // esos puertos quedan sin acción.
+  private async containers(env: Record<string, string>): Promise<Map<number, DockerContainer>> {
+    const bin = await this.dockerBin()
+    if (!bin) return new Map()
+    const r = await this.d.run(bin, DOCKER_PS_ARGS, { env, timeoutMs: SHORT_TIMEOUT_MS, signal: this.abort.signal })
+    if (r.error || r.timedOut || r.canceled || r.code !== 0) return new Map()
+    return parseDockerPs(r.stdout)
+  }
+
+  private async dockerBin(): Promise<string | null> {
+    return this.d.dockerBin ?? (await this.d.tools.which('docker'))
+  }
+
+  // Solo detiene contenedores que salieron en el último listado.
+  async stopContainer(name: string): Promise<void> {
+    if (!this.lastContainers.has(name)) throw new InvalidInputError('ese contenedor no está en la lista de puertos')
+    const bin = await this.dockerBin()
+    if (!bin) throw new Error('No encontré «docker» en el PATH')
+    const r = await this.d.run(bin, ['stop', name], {
+      env: await this.d.tools.env(),
+      timeoutMs: DOCKER_STOP_TIMEOUT_MS,
+      signal: this.abort.signal
+    })
+    if (r.timedOut) throw new Error('docker tardó demasiado en detener el contenedor')
+    if (r.error || r.canceled || r.code !== 0) {
+      throw new Error(cleanText(r.stderr.trim().split('\n')[0] || r.error || 'No se pudo detener el contenedor', 200))
+    }
+  }
+
+  // Solo termina procesos del último listado que admiten Terminar: nunca el
+  // backend de Docker ni procesos de macOS.
   async kill(pid: number): Promise<void> {
-    if (!this.lastPids.has(pid)) throw new InvalidInputError('ese proceso no está en la lista de puertos')
+    if (!this.lastKillable.has(pid)) throw new InvalidInputError('ese proceso no se puede terminar desde aquí')
     const r = await this.d.run(KILL, ['-TERM', String(pid)], {
       env: await this.d.tools.env(),
       timeoutMs: SHORT_TIMEOUT_MS,
@@ -97,10 +151,20 @@ export class PortsService {
     })
   }
 
+  // La última lectura del router, correcta o no, sin volver a leerlo.
+  routerLast(): RouterResult | null {
+    return this.lastRead
+  }
+
   routerOpen(port: number): Promise<RouterResult> {
     return this.enqueue(async () => {
       const forward = await this.forward()
       const cmd = fillPort(forward.open, port)
+      // Sin una lectura correcta no se sabe si una regla protegida cubre el puerto.
+      if (!this.lastRead?.ok) {
+        const read = await this.runList(forward.list)
+        if (!read.ok) return read
+      }
       if (this.coveringRules(port).some((r) => r.protected)) {
         throw new InvalidInputError('ese puerto está cubierto por una regla protegida del router')
       }
@@ -191,16 +255,34 @@ export class PortsService {
     // Si el listado falla no se conservan reglas viejas: no se cierra nada con datos caducos.
     this.lastRules = []
     const r = await this.execute(spec, ROUTER_LIST_TIMEOUT_MS)
-    if (!r.ok) return { ok: false, rules: null, other: [], output: r.output, error: r.error }
+    if (!r.ok) {
+      this.lastRead = { ok: false, rules: null, other: [], output: r.output, error: r.error, readAt: this.d.now() }
+      return this.lastRead
+    }
     const parsed = parseRouterList(r.stdout)
-    const rules = parsed.rules.map((x) => ({
-      ...x,
-      proto: cleanText(x.proto, 20),
-      external: cleanText(x.external, 40),
-      target: cleanText(x.target, 80),
-      name: cleanText(x.name, 80)
-    }))
+    const mine = new Set(this.d.localAddresses())
+    const rules = parsed.rules.map((x): RouterRule => {
+      const target = targetOf(x.target)
+      return {
+        ...x,
+        proto: cleanText(x.proto, 20),
+        external: cleanText(x.external, 40),
+        target: cleanText(x.target, 80),
+        name: cleanText(x.name, 80),
+        toThisMac: target !== null && mine.has(target.ip),
+        internalPort: target?.port ?? null
+      }
+    })
     this.lastRules = rules
-    return { ok: true, rules, other: parsed.other.map((l) => cleanText(l, 200)), output: r.output, error: null }
+    this.lastRead = { ok: true, rules, other: parsed.other.map((l) => cleanText(l, 200)), output: r.output, error: null, readAt: this.d.now() }
+    return this.lastRead
   }
+}
+
+// Destino de una regla: `ip:puerto` o `ip:ini:fin` (rango, sin puerto único).
+function targetOf(target: string): { ip: string; port: number | null } | null {
+  const m = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})(?::(\d{1,5}))?$/.exec(target)
+  if (!m) return null
+  const port = Number(m[2])
+  return { ip: m[1]!, port: m[3] === undefined && port >= 1 && port <= 65535 ? port : null }
 }

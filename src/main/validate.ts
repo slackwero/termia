@@ -177,6 +177,12 @@ export function asPort(x: unknown): number {
   return x
 }
 
+// Nombres de contenedor de Docker: así no llega nada raro a `docker stop`.
+export function asContainerName(x: unknown): string {
+  if (typeof x !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(x)) throw new InvalidInputError('contenedor inválido')
+  return x
+}
+
 const SERVICE_ACTIONS: readonly string[] = ['start', 'stop', 'detail']
 
 export function asServiceAction(x: unknown): ServiceAction {

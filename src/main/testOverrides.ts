@@ -3,6 +3,8 @@ export interface TestOverrides {
   ghBin?: string
   securityBin?: string
   gitlabApiBase?: string
+  dockerBin?: string
+  localAddresses?: string[]
 }
 
 // Los programas falsos de las pruebas se indican con variables TERMIA_*. Solo
@@ -15,5 +17,9 @@ export function testOverrides(env: NodeJS.ProcessEnv, allowed: boolean): TestOve
   if (env.TERMIA_GH_BIN) out.ghBin = env.TERMIA_GH_BIN
   if (env.TERMIA_SECURITY_BIN) out.securityBin = env.TERMIA_SECURITY_BIN
   if (env.TERMIA_GITLAB_API) out.gitlabApiBase = env.TERMIA_GITLAB_API
+  if (env.TERMIA_DOCKER_BIN) out.dockerBin = env.TERMIA_DOCKER_BIN
+  if (env.TERMIA_LOCAL_ADDRESSES) {
+    out.localAddresses = env.TERMIA_LOCAL_ADDRESSES.split(',').map((a) => a.trim()).filter(Boolean)
+  }
   return out
 }

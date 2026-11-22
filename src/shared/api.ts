@@ -94,6 +94,8 @@ export interface TermiaApi {
   ports: {
     list(): Promise<ListeningPort[]>
     kill(pid: number): Promise<void>
+    stopContainer(name: string): Promise<void>
+    routerLast(): Promise<RouterResult | null>
     routerConfigured(): Promise<{ configured: boolean; error: string | null }>
     routerList(): Promise<RouterResult>
     routerOpen(port: number): Promise<RouterResult>
