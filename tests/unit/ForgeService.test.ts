@@ -47,7 +47,7 @@ describe('ForgeService', () => {
     expect(run).toHaveBeenCalledWith('/falso/gh', expect.any(Array), expect.anything())
   })
   it('en GitLab sin token pide guardarlo, adaptado al nombre del secreto', async () => {
-    const remote = res({ stdout: 'git@gitlab.example.com:a/b.git' })
+    const remote = res({ stdout: 'git@gitlab.com:a/b.git' })
     expect(await make({ remote, token: res({ code: 44 }) }).service.overview('/r', 'm')).toEqual({
       status: 'needs-auth',
       kind: 'gitlab',
@@ -57,14 +57,36 @@ describe('ForgeService', () => {
     expect(o).toMatchObject({ message: 'Guarda un token de solo lectura con: termia-secreto guardar otro GITLAB_TOKEN' })
   })
   it('GitLab usa https://host/api/v4, o la base de prueba, y el security de prueba', async () => {
-    const remote = res({ stdout: 'https://gitlab.example.com/a/b.git' })
+    const remote = res({ stdout: 'https://gitlab.com/a/b.git' })
     const a = make({ remote })
     await a.service.overview('/r', null)
-    expect(String((a.fetchFn as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toMatch(/^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/a%2Fb\/merge_requests/)
+    expect(String((a.fetchFn as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toMatch(/^https:\/\/gitlab\.com\/api\/v4\/projects\/a%2Fb\/merge_requests/)
     const b = make({ remote, overrides: { gitlabApiBase: 'http://127.0.0.1:9/api/v4', securityBin: '/falso/security' } })
     await b.service.overview('/r', null)
     expect(String((b.fetchFn as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toMatch(/^http:\/\/127\.0\.0\.1:9\/api\/v4\//)
     expect(b.run).toHaveBeenCalledWith('/falso/security', expect.any(Array), expect.anything())
+  })
+  it('un host con «gitlab» que no está en la lista no recibe el token', async () => {
+    const remote = res({ stdout: 'git@gitlab.example.org:a/b.git' })
+    const { service, run, fetchFn } = make({ remote })
+    expect(await service.overview('/r', 'm')).toEqual({
+      status: 'unsupported',
+      message: 'Para usar tu token con gitlab.example.org, agrégalo a gitlab.hosts en config.json'
+    })
+    expect(run.mock.calls.filter((c) => c[1][0] === 'find-generic-password')).toHaveLength(0)
+    expect(fetchFn).not.toHaveBeenCalled()
+  })
+  it('gitlab.com y un host listado siguen el flujo normal', async () => {
+    const a = make({ remote: res({ stdout: 'git@gitlab.com:a/b.git' }) })
+    expect((await a.service.overview('/r', 'm')).status).toBe('ok')
+    const b = make({ remote: res({ stdout: 'git@gitlab.example.org:a/b.git' }), gitlab: { hosts: ['gitlab.example.org'] } })
+    expect((await b.service.overview('/r', 'm')).status).toBe('ok')
+  })
+  it('needs-auth no se guarda en caché', async () => {
+    const { service, run } = make({ remote: res({ stdout: 'git@gitlab.com:a/b.git' }), token: res({ code: 44 }) })
+    await service.overview('/r', 'm')
+    await service.overview('/r', 'm')
+    expect(run.mock.calls.filter((c) => c[1][0] === 'find-generic-password')).toHaveLength(2)
   })
   it('un host de config.json cuenta como GitLab', async () => {
     const remote = res({ stdout: 'git@code.interno.net:a/b.git' })

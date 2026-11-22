@@ -16,13 +16,16 @@ describe('parseRemoteUrl', () => {
     expect(parseRemoteUrl('https://github.com/-x/y')).toBeNull()
     expect(parseRemoteUrl('https://github.com/a/../b')).toBeNull()
     expect(parseRemoteUrl('https://github.com/solo')).toBeNull()
+    expect(parseRemoteUrl('https://github.com/a/%E0%A4%A')).toBeNull()
   })
 })
 
 describe('forgeKindFor', () => {
   it('distingue GitHub, GitLab y el resto', () => {
     expect(forgeKindFor('github.com', [])).toBe('github')
-    expect(forgeKindFor('gitlab.empresa.com', [])).toBe('gitlab')
+    expect(forgeKindFor('gitlab.com', [])).toBe('gitlab')
+    expect(forgeKindFor('gitlab.example.org', [])).toBeNull()
+    expect(forgeKindFor('gitlab.example.org', ['GitLab.example.org'])).toBe('gitlab')
     expect(forgeKindFor('code.interno.com', ['code.interno.com'])).toBe('gitlab')
     expect(forgeKindFor('bitbucket.org', ['code.interno.com'])).toBeNull()
   })

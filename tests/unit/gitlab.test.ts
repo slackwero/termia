@@ -22,6 +22,7 @@ describe('gitlabOverview', () => {
     expect(url).toBe('https://gl.example.com/api/v4/projects/a%2Fb/merge_requests?state=opened&per_page=30&order_by=updated_at')
     expect((init?.headers as Record<string, string>)['PRIVATE-TOKEN']).toBe(TOKEN)
     for (const c of fetchFn.mock.calls) expect(c[1]?.signal).toBeInstanceOf(AbortSignal)
+    for (const c of fetchFn.mock.calls) expect(c[1]?.redirect).toBe('error')
     if (o.status !== 'ok') throw new Error('se esperaba ok')
     expect(o.open).toHaveLength(1)
     expect(o.current).toMatchObject({ number: 3, title: 'Cambio grande', draft: true, author: 'ana' })
@@ -57,6 +58,25 @@ describe('gitlabOverview', () => {
       expect(o.status === 'error' || o.status === 'needs-auth').toBe(true)
       expect(JSON.stringify(o)).not.toContain(TOKEN)
     }
+  })
+  it('una redirección no se sigue y no filtra el token', async () => {
+    const { d } = make(() => new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } }))
+    const a = await gitlabOverview(d, 'gl.example.com', 'a/b', 'x')
+    expect(a.status).toBe('error')
+    expect(JSON.stringify(a)).not.toContain(TOKEN)
+    const { d: d2 } = make(() => {
+      throw new TypeError(`redirect mode is set to error ${TOKEN}`)
+    })
+    const b = await gitlabOverview(d2, 'gl.example.com', 'a/b', 'x')
+    expect(b.status).toBe('error')
+    expect(JSON.stringify(b)).not.toContain(TOKEN)
+  })
+  it('si falla el pipeline de la rama conserva la lista de MR', async () => {
+    const { d } = make((u) => (u.includes('/merge_requests') ? json(MRS) : json({}, 500)))
+    const o = await gitlabOverview(d, 'gl.example.com', 'a/b', 'mi-rama')
+    if (o.status !== 'ok') throw new Error('se esperaba ok')
+    expect(o.open).toHaveLength(1)
+    expect(o.pipeline).toBeNull()
   })
 })
 

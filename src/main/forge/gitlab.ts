@@ -76,12 +76,15 @@ async function get(d: Deps, path: string): Promise<unknown> {
   try {
     res = await d.fetch(`${d.apiBase}${path}`, {
       headers: { 'PRIVATE-TOKEN': d.token, Accept: 'application/json' },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      // Nunca se sigue una redirección: el token no debe salir del host.
+      redirect: 'error'
     })
   } catch (e) {
     const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
     throw new ApiError(timeout ? 'GitLab tardó demasiado en responder' : 'No se pudo conectar con GitLab')
   }
+  if (res.status >= 300 && res.status < 400) throw new ApiError('GitLab respondió con una redirección, que no se sigue')
   if (res.status === 401) throw new AuthError()
   if (res.status === 403) throw new ApiError('El token no tiene permiso para leer este proyecto')
   if (res.status === 404) throw new ApiError('GitLab no encontró el proyecto (¿el token tiene acceso?)')
@@ -128,7 +131,15 @@ export async function gitlabOverview(d: Deps, host: string, path: string, branch
   try {
     const mrs = await get(d, `${base}/merge_requests?state=opened&per_page=30&order_by=updated_at`)
     const open = asList(mrs).map((m) => toRequest(m, host)).filter((x): x is ForgeRequest => x !== null)
-    const pipeline = branch ? await branchPipeline(d, base, host, branch) : null
+    let pipeline: ForgePipeline | null = null
+    if (branch) {
+      try {
+        pipeline = await branchPipeline(d, base, host, branch)
+      } catch (e) {
+        // La lista de MR ya llegó: un fallo del pipeline no la descarta.
+        if (e instanceof AuthError) throw e
+      }
+    }
     const current = branch ? (open.find((m) => m.branch === branch) ?? null) : null
     if (current && pipeline) current.pipeline = pipeline.state
     return { status: 'ok', kind: 'gitlab', repo: path, host, branch: branch ? cleanText(branch, 200) : null, current, pipeline, open }

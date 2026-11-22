@@ -16,6 +16,7 @@ const PRS = [
     statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }]
   },
   { number: 8, title: 'Otro', headRefName: 'x', author: null, isDraft: true, url: 'http://evil.example/pull/8', updatedAt: null, reviewDecision: '', statusCheckRollup: [] },
+  { number: 10, title: 'Credenciales', headRefName: 'z', author: null, isDraft: false, url: 'https://u:p@github.com/a/b/pull/10', updatedAt: null, reviewDecision: '', statusCheckRollup: [] },
   { number: 9, title: 'Otro host', headRefName: 'y', author: null, isDraft: false, url: 'https://evil.example/pull/9', updatedAt: null, reviewDecision: '', statusCheckRollup: [] }
 ]
 const RUN = [{ databaseId: 55, status: 'completed', conclusion: 'failure', url: 'https://github.com/a/b/actions/runs/55', headBranch: 'mi-rama', updatedAt: '2026-11-20T10:05:00Z' }]

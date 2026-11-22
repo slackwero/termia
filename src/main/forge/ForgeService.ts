@@ -40,7 +40,8 @@ export class ForgeService {
     if (pending) return pending
     const p = this.load(root, branch)
       .then((value) => {
-        this.cache.set(key, { until: this.now() + CACHE_MS, value })
+        // Sin token o sin sesión no se guarda: al guardarlo, el próximo refresco lo ve.
+        if (value.status !== 'needs-auth') this.cache.set(key, { until: this.now() + CACHE_MS, value })
         return value
       })
       .finally(() => this.inflight.delete(key))
@@ -58,6 +59,9 @@ export class ForgeService {
       if (!remote) return { status: 'unsupported', message: 'No se entiende la dirección del remoto «origin»' }
       const { config } = await this.d.loadConfig()
       const kind = forgeKindFor(remote.host, config.gitlab.hosts)
+      if (!kind && remote.host.includes('gitlab')) {
+        return { status: 'unsupported', message: `Para usar tu token con ${remote.host}, agrégalo a gitlab.hosts en config.json` }
+      }
       if (!kind) return { status: 'unsupported', message: 'Solo se admiten remotos de GitHub y de GitLab' }
 
       if (kind === 'github') {

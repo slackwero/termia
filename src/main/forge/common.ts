@@ -6,7 +6,7 @@ export function safeUrl(x: unknown, host: string): string | null {
   if (typeof x !== 'string' || x.length > 2048) return null
   try {
     const u = new URL(x)
-    return u.protocol === 'https:' && u.hostname.toLowerCase() === host.toLowerCase() ? u.href : null
+    return u.protocol === 'https:' && !u.username && !u.password && u.hostname.toLowerCase() === host.toLowerCase() ? u.href : null
   } catch {
     return null
   }

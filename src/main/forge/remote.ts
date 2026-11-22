@@ -27,7 +27,11 @@ export function parseRemoteUrl(url: string): { host: string; path: string } | nu
     }
     if (u.protocol !== 'ssh:' && u.protocol !== 'https:') return null
     host = u.hostname
-    rawPath = decodeURIComponent(u.pathname)
+    try {
+      rawPath = decodeURIComponent(u.pathname)
+    } catch {
+      return null
+    }
   } else {
     const m = /^(?:[^@/:]+@)?([^:/]+):(.+)$/.exec(text)
     if (!m) return null
@@ -43,6 +47,7 @@ export function parseRemoteUrl(url: string): { host: string; path: string } | nu
 export function forgeKindFor(host: string, gitlabHosts: string[]): ForgeKind | null {
   const h = host.toLowerCase()
   if (h === 'github.com') return 'github'
-  if (h.includes('gitlab') || gitlabHosts.some((x) => x.toLowerCase() === h)) return 'gitlab'
+  // El token del Llavero solo viaja a gitlab.com o a un host que el usuario listó.
+  if (h === 'gitlab.com' || gitlabHosts.some((x) => x.toLowerCase() === h)) return 'gitlab'
   return null
 }
