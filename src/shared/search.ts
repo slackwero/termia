@@ -30,3 +30,6 @@ export type SearchResult =
   | { status: 'too-broad' }
 
 export const MAX_MATCHES = 2000
+
+// Tiempo máximo de una búsqueda: pasado esto se corta y se avisa.
+export const SEARCH_TIMEOUT_MS = 20_000

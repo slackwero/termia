@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { isTooBroad } from '../../shared/rootRules'
-import { MAX_MATCHES, type SearchRequest, type SearchResult } from '../../shared/search'
+import { MAX_MATCHES, SEARCH_TIMEOUT_MS, type SearchRequest, type SearchResult } from '../../shared/search'
 import type { RootRegistry } from '../files/RootRegistry'
 import { rgArgs } from './rgArgs'
 import { parseRgJson } from './rgJson'
@@ -16,7 +16,6 @@ export interface SearchServiceDeps {
   env?: () => Promise<Record<string, string>>
 }
 
-const DEFAULT_TIMEOUT_MS = 30_000
 const MAX_STDERR = 8192
 
 interface Running {
@@ -33,7 +32,7 @@ export class SearchService {
 
   constructor(private readonly deps: SearchServiceDeps) {
     this.spawn = deps.spawn ?? nodeSpawn
-    this.timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.timeoutMs = deps.timeoutMs ?? SEARCH_TIMEOUT_MS
   }
 
   async search(id: string, r: SearchRequest): Promise<SearchResult> {

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SearchService } from '../../src/main/search/SearchService'
 import type { RootRegistry } from '../../src/main/files/RootRegistry'
 
@@ -156,5 +156,25 @@ describe('SearchService', () => {
     servicio.cancel('1')
     expect(await p).toEqual({ status: 'canceled' })
     expect(spawn).not.toHaveBeenCalled()
+  })
+
+  describe('tiempo máximo por omisión', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('corta a los 20 s: a los 19 999 ms sigue y a los 20 000 ms da timeout', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { servicio, hijo, spawn } = crear()
+      const p = servicio.search('1', req)
+      // vi.waitFor adelanta los temporizadores falsos: se vacían las promesas sin avanzar el reloj.
+      await vi.advanceTimersByTimeAsync(0)
+      expect(spawn).toHaveBeenCalled()
+      let resultado: unknown = null
+      void p.then((r) => (resultado = r))
+      await vi.advanceTimersByTimeAsync(19_999)
+      expect(resultado).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(resultado).toEqual({ status: 'timeout' })
+      expect(hijo.kill).toHaveBeenCalled()
+    })
   })
 })
