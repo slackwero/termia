@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { existsSync, readFileSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { closeApp, launchApp, typeInConsole } from './helpers'
@@ -19,6 +19,22 @@ function freePort(): Promise<number> {
   })
 }
 
+// Espera a que algo acepte conexiones en el puerto: la vista refresca cada 5 s y,
+// si el servidor tarda en levantarse, la fila llegaría tarde.
+async function waitForListening(port: number): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        new Promise<boolean>((ok) => {
+          const socket = connect(port, '127.0.0.1')
+          socket.once('connect', () => (socket.destroy(), ok(true)))
+          socket.once('error', () => ok(false))
+        }),
+      { timeout: 15_000 }
+    )
+    .toBe(true)
+}
+
 test('Puertos: el router arriba, lo tuyo con su acción y abrir un puerto con confirmación', async () => {
   const port = await freePort()
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'termia-ports-')))
@@ -35,6 +51,7 @@ test('Puertos: el router arriba, lo tuyo con su acción y abrir un puerto con co
     }
   })
   await typeInConsole(win, `node -e "require('http').createServer((q,s)=>s.end('ok')).listen(${port},'127.0.0.1')"\n`)
+  await waitForListening(port)
   await win.getByRole('button', { name: 'Puertos' }).click()
   const view = win.locator('[data-testid="view-ports"]')
   await expect(view).toBeVisible()
