@@ -4,9 +4,9 @@ Una app de terminal para macOS, a medio camino entre Warp y VS Code, con integra
 
 El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y **mía**, porque está hecha a la medida de quien la usa.
 
-> **Estado: prototipo 1.** Funciona la base: consolas reales en pestañas que se identifican solas, la vista de rutas y los límites de Claude. El resto de las funciones está en "Lo que viene".
+> **Estado: prototipo.** Funcionan las consolas en pestañas, las seis vistas de la barra de actividad, la barra de estado con git, "Explicar" con Claude Code, los avisos de Claude Code, los secretos desde el Llavero y el ícono de la barra de menú. Falta firmarla con un Developer ID para repartirla.
 
-## Qué incluye el prototipo 1
+## Qué incluye
 
 - **Consolas reales en pestañas**, con tu shell y tu configuración de siempre.
 - **Pestañas que se identifican solas:**
@@ -19,18 +19,9 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - ⌘ clic abre siempre una consola nueva.
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
 - **Límites de uso de Claude** en la barra superior, con la antigüedad del dato (ver más abajo cómo activarlos).
+- **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y merge requests (secciones siguientes).
 - **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
 - **App instalable:** un `.app` que se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.
-
-## Lo que viene
-
-- Vista de consolas abiertas, merge requests con el estado de sus pipelines y sesiones de Claude Code para retomarlas.
-- Aviso en la pestaña cuando Claude Code termina o pide permiso, y un botón para explicar el último error con Claude Code, sin API key.
-- Rama y estado de git por consola.
-- Panel de puertos: qué está escuchando, en qué interfaz y abrirlo en el router.
-- Estado de `caffeinate`, con un botón que maneja solo el suyo y deja ver los que lanzan otros programas.
-- Ícono en la barra de menú de macOS.
-- Secretos desde el Llavero de macOS.
 
 ## Construir e instalar
 
@@ -102,6 +93,107 @@ TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su es
 - Dentro de tmux, Claude Code no informa su estado.
 - La primera notificación puede pedirte permiso a macOS. El número del Dock usa ese mismo permiso: si lo niegas, tampoco aparece.
 - Hay un máximo de una notificación cada 5 segundos por consola y 6 por minuto en total.
+
+## Barra de actividad
+
+Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta (⌘B también). Las vistas son seis: **Consolas abiertas**, **Rutas**, **Merge requests**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
+
+La vista **Consolas abiertas** lista las consolas agrupadas por proyecto, con su color, su nombre, el estado de Claude Code, la rama y el comando en curso. Un clic activa la consola.
+
+## Barra de estado y git
+
+Bajo la consola activa hay una barra de estado con:
+
+- la **rama** (o `HEAD` con el commit corto si estás en un commit suelto);
+- los **cambios** (un punto con el total; al pasar el mouse se ven los preparados, los sin preparar y los sin seguimiento);
+- **adelante y atrás** contra la remota (`↑N`, `↓N`);
+- la **operación en curso** (rebase con su paso, merge, cherry-pick, revert o bisect) y los **conflictos** sin resolver;
+- la carpeta actual y el resultado del **último comando**, con su código de salida y duración.
+
+TermIA consulta `git status` fuera de la interfaz, con un tiempo límite de 3 s y sin tomar bloqueos opcionales ni ejecutar el monitor de archivos de un repo ajeno. Si en un repo enorme vence el tiempo, muestra solo la rama y no vuelve a consultarlo durante 60 s. Se actualiza en cada prompt, al activar una pestaña y al volver a la ventana, y mientras la ventana tiene el foco, cada 5 s.
+
+## Explicar con Claude Code
+
+Cuando un comando sale con un código distinto de 0 (salvo 130, Ctrl-C), la barra de estado ofrece **Explicar**, también con ⇧⌘E. TermIA le manda a Claude Code el comando, el código de salida, la carpeta y las últimas líneas de la salida (hasta 200 líneas o 12 000 caracteres), y muestra la explicación en un panel con los botones Copiar y Cerrar. Usa tu inicio de sesión de Claude Code, sin API key.
+
+- **Los secretos se ocultan antes de enviar:** tokens conocidos (`glpat-`, `ghp_`, `sk-ant-`, `AKIA…`, JWT y otros), claves privadas, encabezados `Authorization` y valores de `token=`, `password=` o `secret=` se reemplazan por `[oculto]`. El texto también se limpia de secuencias ANSI y caracteres de control.
+- **Claude corre sin herramientas ni servidores MCP:** `claude -p --tools ""` con `--no-session-persistence`, en una carpeta vacía de TermIA, así que solo lee lo que se le manda y no deja una sesión en la lista.
+- Una explicación a la vez, con un tiempo límite de 120 s y un botón para cancelar. Al salir de la app se mata el proceso.
+- Si `claude` no está en el PATH de tu shell de login, el panel lo dice.
+
+## Sesiones de Claude Code
+
+La vista lista las sesiones del proyecto de la consola activa, de la más reciente a la más antigua, con su título, hace cuánto se usó, la rama y la carpeta. Un interruptor muestra las de todos los proyectos. Un clic abre una consola nueva en la carpeta de la sesión y, cuando aparece el primer prompt, escribe `claude --resume <id>`.
+
+Se leen de `~/.claude/projects/`, solo el final de cada `.jsonl` (y el principio si falta el título), así que no pesan las sesiones largas. Una línea cortada porque la sesión se está escribiendo se ignora. Se muestran hasta 50 por proyecto y 100 en total.
+
+## Sistema y barra de menú
+
+La vista **Sistema** tiene:
+
+- **Mantener la Mac despierta:** un interruptor que lanza su propio `caffeinate -dims -w <pid de TermIA>`. Si TermIA termina o se cae, el `caffeinate` se apaga solo.
+- **Quién más la mantiene despierta:** lee `pmset -g assertions` y muestra cada proceso, qué impide y desde cuándo. Para los `caffeinate` dice quién los lanzó. Solo los huérfanos (su padre es launchd) tienen el botón **Terminar**, con confirmación: así no se toca el de Claude Code ni el de otros programas.
+- **Servicios propios**, definidos en `config.json`: estado (se consulta cada 30 s), encender, apagar y un botón Detalle que muestra lo que imprime el comando. Cada acción tiene un tiempo límite y, si vence, se mata el grupo de procesos completo.
+
+El **ícono de la barra de menú** de macOS muestra el porcentaje de la ventana de 5 h de Claude. Su menú tiene los límites de Claude, el interruptor de la Mac despierta, cuántos otros programas la mantienen despierta, los servicios con su estado y las opciones Abrir TermIA y Salir. El ícono vive mientras vive la app: cerrar la ventana no la deja en segundo plano.
+
+## Puertos
+
+La vista lista los puertos TCP que escuchan (`lsof`, cada 5 s mientras está abierta), con el proceso y su PID, **dónde escuchan** (todas las interfaces, solo esta Mac o una dirección concreta) y **en qué consola** corren, si descienden de la shell de alguna pestaña. Por cada puerto puedes abrir `http://localhost:<puerto>`, copiar la URL o terminar el proceso (con confirmación; solo ves los procesos de tu usuario).
+
+**Reenvío en el router (opcional).** Si configuras `puertos.reenvio` en `config.json`, aparecen:
+
+- **Leer reglas**, solo a pedido, porque el script tarda varios segundos. Espera una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual.
+- **Abrir en el router**, que pide confirmación: "Esto expone el puerto N a internet". Si el puerto solo escucha en esta Mac, la confirmación avisa que el router no le va a llegar sin un relé.
+- **Cerrar**, en cada regla leída que no sea protegida. A las protegidas TermIA nunca les ofrece cerrar.
+
+A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre.
+
+## Merge requests y pipelines
+
+La vista es del repo de la consola activa, que se reconoce por su remota `origin`. Muestra el MR o PR abierto de la rama actual (borrador, aprobado), el último pipeline de la rama con sus jobs fallidos y los errores del YAML, y los MR o PR abiertos del repo (hasta 30). Un clic abre el MR, el pipeline o el job en el navegador, solo si la URL es HTTPS y del mismo host de la remota. Se actualiza al abrir la vista, al cambiar de repo, cada 60 s y con un botón. TermIA no guarda nada de lo que lee.
+
+- **GitHub:** usa `gh`, con su propio inicio de sesión. TermIA no toca ningún token.
+- **GitLab:** usa la API REST v4 con un token guardado en el Llavero. Para guardarlo (basta el permiso `read_api`):
+
+  ```sh
+  termia-secreto guardar gitlab GITLAB_TOKEN
+  ```
+
+  El token solo se manda a `gitlab.com` o a los hosts que listes en `gitlab.hosts` de `config.json`. Las consultas no siguen redirecciones, porque una redirección a otro sitio se llevaría el token. Un servidor que no está en la lista no lo recibe, aunque su nombre tenga «gitlab»: la vista explica cómo agregarlo. El proceso principal lo lee del Llavero justo antes de cada consulta y lo descarta al terminar; nunca llega a la interfaz, a un archivo ni a un registro.
+
+## config.json
+
+Lo que depende de tus herramientas personales (servicios propios, reenvío de puertos, hosts de GitLab) se configura en `config.json`, dentro de `~/Library/Application Support/TermIA/`. Está fuera del repo. Si no existe o tiene errores, las vistas que lo usan explican cómo configurarlas y el resto de la app sigue igual. Se vuelve a leer cada vez que abres una vista que lo usa, así que no hace falta reiniciar.
+
+```json
+{
+  "servicios": [
+    {
+      "nombre": "Monitor",
+      "estado": ["/usr/bin/curl", "-s", "-o", "/dev/null", "--connect-timeout", "2", "http://127.0.0.1:9000/"],
+      "encender": ["mi-monitor", "start"],
+      "apagar": ["mi-monitor", "stop"],
+      "detalle": ["mi-monitor", "status"]
+    }
+  ],
+  "puertos": {
+    "reenvio": {
+      "listar": ["node", "/ruta/al/script.mjs", "list"],
+      "abrir": ["node", "/ruta/al/script.mjs", "open", "{puerto}"],
+      "cerrar": ["node", "/ruta/al/script.mjs", "close", "{puerto}"]
+    }
+  },
+  "gitlab": { "secreto": "gitlab", "hosts": ["gitlab.miempresa.example"] }
+}
+```
+
+- Cada comando es una lista: primero el ejecutable y después los argumentos. Nunca pasan por una shell. Si el ejecutable no trae ruta, se busca en el PATH de tu shell de login, porque una app abierta desde el Dock no tiene el de la terminal. Si no existe, el mensaje dice «No encontré "x" en el PATH».
+- `estado` sale con 0 si el servicio está encendido. Los tiempos límite son 5 s para `estado`, 15 s para `detalle`, 60 s para `encender` y `apagar` y 90 s para el reenvío de puertos.
+- `{puerto}` es el único reemplazo permitido, solo como argumento completo, y siempre vale un número de 1 a 65535.
+- Se admiten hasta 10 servicios y no se aceptan caracteres de control.
+- `gitlab.secreto` es el nombre del ítem del Llavero (por omisión, `gitlab`) y `gitlab.hosts`, la lista de servidores GitLab propios que pueden recibir el token.
+- Las pruebas nunca llaman a `claude`, `gh`, GitLab ni al router reales: usan falsos.
 
 ## Desarrollo
 
