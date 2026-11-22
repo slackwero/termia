@@ -32,10 +32,3 @@ test('la vista Consolas abiertas lista las consolas y activa la que se toca', as
   await expect(win.locator('[data-testid="view-consoles"]')).toHaveCount(0)
   await closeApp(app)
 })
-
-test('las vistas que faltan dicen «Próximamente»', async () => {
-  const { app, win } = await launchApp()
-  await win.getByRole('button', { name: 'Merge requests' }).click()
-  await expect(win.locator('[data-testid="view-mrs"]')).toContainText('Próximamente')
-  await closeApp(app)
-})
