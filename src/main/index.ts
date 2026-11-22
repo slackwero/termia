@@ -2,10 +2,10 @@ import { app, dialog, ipcMain, Menu, Notification, shell, type BrowserWindow, ty
 import { mkdirSync, readFileSync, watch as fsWatch } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir, networkInterfaces, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { handleChannel, onChannel, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { killAllRunning, runCommand } from './exec/run'
 import { FileService, gitIgnoredNames, hashOf } from './files/FileService'
@@ -15,6 +15,8 @@ import { resolveInside } from './files/paths'
 import { RootRegistry, lsofCwds } from './files/RootRegistry'
 import { MAX_EDIT_BYTES } from '../shared/files'
 import { createToolEnv } from './exec/toolEnv'
+import { SearchService } from './search/SearchService'
+import { asRequestId, asSearchRequest } from './validate'
 import { ClaudeExplainer } from './claude/ClaudeExplainer'
 import { CaffeinateManager, spawnCaffeinate } from './system/CaffeinateManager'
 import { ServicesManager } from './system/ServicesManager'
@@ -132,6 +134,18 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event) => event.preventDefault())
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
 })
+
+// Ruta del ripgrep incluido. En la app empaquetada el binario está fuera del
+// asar (asarUnpack), y un programa externo no puede ejecutarse desde dentro.
+function bundledRgPath(): string | null {
+  try {
+    const { rgPath } = require('@vscode/ripgrep') as { rgPath: string }
+    return rgPath.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`)
+  } catch (err) {
+    console.error('[search] no se encontró ripgrep:', err)
+    return null
+  }
+}
 
 app.on('window-all-closed', () => app.quit())
 // will-quit llega cuando la salida ya es definitiva: después de que la ventana
@@ -255,6 +269,11 @@ void app.whenReady().then(() => {
     },
     isTrusted
   )
+  // Búsqueda global: ripgrep viene con la app y solo corre en raíces permitidas.
+  const search = new SearchService({ rgPath: bundledRgPath(), roots: fileRoots, home: homedir(), env: () => toolEnv.env() })
+  app.on('will-quit', () => search.cancelAll())
+  handleChannel(isTrusted, 'search:start', (id, req) => search.search(asRequestId(id), asSearchRequest(req)))
+  onChannel(isTrusted, 'search:cancel', (id) => search.cancel(asRequestId(id)))
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
   })

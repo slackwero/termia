@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import { parseRgJson } from '../../src/main/search/rgJson'
+
+function match(path: string, line: number, text: string, subs: Array<[string, number, number]>): string {
+  return JSON.stringify({
+    type: 'match',
+    data: {
+      path: { text: path },
+      lines: { text },
+      line_number: line,
+      absolute_offset: 0,
+      submatches: subs.map(([m, start, end]) => ({ match: { text: m }, start, end }))
+    }
+  })
+}
+
+describe('parseRgJson', () => {
+  it('agrupa por archivo, quita ./ y el salto de línea', () => {
+    const r = parseRgJson([match('./src/a.ts', 3, 'hola mundo\n', [['mundo', 5, 10]])], 2000)
+    expect(r).toEqual({
+      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]] }] }],
+      total: 1,
+      truncated: false
+    })
+  })
+
+  it('convierte los offsets en bytes de UTF-8 a índices de JS tras los acentos', () => {
+    // «ñandú café»: ñ y ú y é ocupan 2 bytes cada una.
+    const texto = 'ñandú café\n'
+    const bytesCafe = Buffer.byteLength('ñandú ')
+    const r = parseRgJson([match('./a.txt', 1, texto, [['café', bytesCafe, bytesCafe + Buffer.byteLength('café')]])], 2000)
+    const m = r.files[0]!.matches[0]!
+    expect(m.ranges).toEqual([[6, 10]])
+    expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('café')
+  })
+
+  it('cuenta las emojis (pares sustitutos) como dos unidades de JS', () => {
+    const texto = '😀 ok\n'
+    const ini = Buffer.byteLength('😀 ')
+    const r = parseRgJson([match('./a.txt', 1, texto, [['ok', ini, ini + 2]])], 2000)
+    expect(r.files[0]!.matches[0]!.ranges).toEqual([[3, 5]])
+  })
+
+  it('con 2001 coincidencias queda truncado y el total las cuenta', () => {
+    const lineas = Array.from({ length: 2001 }, (_, i) => match('./a.txt', i + 1, 'x\n', [['x', 0, 1]]))
+    const r = parseRgJson(lineas, 2000)
+    expect(r.truncated).toBe(true)
+    expect(r.total).toBeGreaterThanOrEqual(2001)
+    expect(r.files[0]!.matches).toHaveLength(2000)
+  })
+
+  it('recorta una línea de 5000 caracteres alrededor de la coincidencia', () => {
+    const texto = 'a'.repeat(2500) + 'AGUJA' + 'b'.repeat(2495)
+    const r = parseRgJson([match('./a.txt', 1, texto + '\n', [['AGUJA', 2500, 2505]])], 2000)
+    const m = r.files[0]!.matches[0]!
+    expect(m.text.length).toBeLessThanOrEqual(310)
+    expect(m.text.startsWith('…')).toBe(true)
+    expect(m.text.endsWith('…')).toBe(true)
+    expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('AGUJA')
+  })
+
+  it('recorta sin puntos suspensivos al inicio si la coincidencia está al principio', () => {
+    const texto = 'AGUJA' + 'b'.repeat(4995)
+    const r = parseRgJson([match('./a.txt', 1, texto, [['AGUJA', 0, 5]])], 2000)
+    const m = r.files[0]!.matches[0]!
+    expect(m.text.startsWith('…')).toBe(false)
+    expect(m.text.endsWith('…')).toBe(true)
+    expect(m.ranges).toEqual([[0, 5]])
+  })
+
+  it('descarta los rangos que quedan fuera del recorte', () => {
+    const texto = 'AGUJA' + 'b'.repeat(4000) + 'AGUJA'
+    const r = parseRgJson([match('./a.txt', 1, texto, [['AGUJA', 0, 5], ['AGUJA', 4005, 4010]])], 2000)
+    expect(r.files[0]!.matches[0]!.ranges).toEqual([[0, 5]])
+  })
+
+  it('ignora eventos que no son coincidencias y líneas cortadas o inválidas', () => {
+    const r = parseRgJson(
+      [
+        '{"type":"begin","data":{"path":{"text":"./a"}}}',
+        match('./a', 1, 'x\n', [['x', 0, 1]]),
+        '{"type":"end","data":{}}',
+        '{"type":"match","data":{"path":'
+      ],
+      2000
+    )
+    expect(r.total).toBe(1)
+  })
+
+  it('lee rutas y líneas que rg entrega en base64 por no ser UTF-8', () => {
+    const linea = JSON.stringify({
+      type: 'match',
+      data: {
+        path: { bytes: Buffer.from('./raro.txt').toString('base64') },
+        lines: { bytes: Buffer.from('hola\n').toString('base64') },
+        line_number: 2,
+        submatches: [{ match: { text: 'hola' }, start: 0, end: 4 }]
+      }
+    })
+    const r = parseRgJson([linea], 2000)
+    expect(r.files[0]!.rel).toBe('raro.txt')
+    expect(r.files[0]!.matches[0]!.text).toBe('hola')
+  })
+})

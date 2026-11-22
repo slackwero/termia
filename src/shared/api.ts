@@ -1,4 +1,5 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
+import type { SearchRequest, SearchResult } from './search'
 import type { DirListing, FileRead, FileWrite, FilesChange, WatchSet } from './files'
 import type { GitlabConnectResult, GitlabOverview } from './gitlab'
 import type { GitInfo } from './git'
@@ -93,6 +94,11 @@ export interface TermiaApi {
     // Muestra el archivo en el Finder.
     reveal(root: string, rel: string): void
     onChange(cb: (e: FilesChange) => void): Unsubscribe
+  }
+  search: {
+    // Busca en la raíz; el resultado dice por qué no se pudo, si no se pudo.
+    start(id: string, req: SearchRequest): Promise<SearchResult>
+    cancel(id: string): void
   }
   explain: {
     start(r: ExplainRequest): Promise<string>

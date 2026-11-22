@@ -1,0 +1,160 @@
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { describe, expect, it, vi } from 'vitest'
+import { SearchService } from '../../src/main/search/SearchService'
+import type { RootRegistry } from '../../src/main/files/RootRegistry'
+
+class FakeChild extends EventEmitter {
+  stdout = new PassThrough()
+  stderr = new PassThrough()
+  killed = false
+  kill = vi.fn(() => {
+    this.killed = true
+    return true
+  })
+  end(code: number | null): void {
+    this.stdout.end()
+    this.stderr.end()
+    setImmediate(() => this.emit('close', code, null))
+  }
+}
+
+const HOME = '/Users/u'
+const req = { root: '/Users/u/proyectos/app', query: 'hola', caseSensitive: false, regex: false }
+
+function crear(o: { allowed?: boolean; rgPath?: string | null; timeoutMs?: number } = {}) {
+  const hijo = new FakeChild()
+  const spawn = vi.fn(() => hijo)
+  const roots = { isAllowed: vi.fn(async () => o.allowed ?? true) } as unknown as RootRegistry
+  const servicio = new SearchService({
+    rgPath: o.rgPath === undefined ? '/rg' : o.rgPath,
+    roots,
+    home: HOME,
+    spawn: spawn as never,
+    timeoutMs: o.timeoutMs
+  })
+  return { servicio, hijo, spawn }
+}
+
+const esperarSpawn = async (spawn: ReturnType<typeof vi.fn>): Promise<void> => {
+  await vi.waitFor(() => expect(spawn).toHaveBeenCalled())
+}
+
+describe('SearchService', () => {
+  it('lanza rg en la raíz, sin shell, con los argumentos de rgArgs', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    const [file, args, opts] = spawn.mock.calls[0] as unknown as [string, string[], { cwd: string; shell?: boolean }]
+    expect(file).toBe('/rg')
+    expect(args).toContain('--json')
+    expect(opts.cwd).toBe(req.root)
+    expect(opts.shell).toBeFalsy()
+    hijo.end(1)
+    expect(await p).toEqual({ status: 'ok', files: [], total: 0, truncated: false })
+  })
+
+  it('lee las coincidencias que rg imprime por stdout', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    hijo.stdout.write(
+      JSON.stringify({
+        type: 'match',
+        data: { path: { text: './a.txt' }, lines: { text: 'hola\n' }, line_number: 1, submatches: [{ match: { text: 'hola' }, start: 0, end: 4 }] }
+      }) + '\n'
+    )
+    hijo.end(0)
+    const r = await p
+    expect(r).toMatchObject({ status: 'ok', total: 1, truncated: false })
+  })
+
+  it('un código 2 con «regex parse error» da invalid-regex', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', { ...req, regex: true, query: '(foo' })
+    await esperarSpawn(spawn)
+    hijo.stderr.write('rg: regex parse error:\n    (?:(foo)\n       ^\nerror: unclosed group\n')
+    hijo.end(2)
+    expect(await p).toEqual({ status: 'invalid-regex' })
+  })
+
+  it('pasado timeoutMs mata el proceso y da timeout', async () => {
+    const { servicio, hijo, spawn } = crear({ timeoutMs: 20 })
+    const r = await servicio.search('1', req)
+    expect(r).toEqual({ status: 'timeout' })
+    expect(spawn).toHaveBeenCalled()
+    expect(hijo.kill).toHaveBeenCalled()
+  })
+
+  it('cancel mata el proceso y da canceled', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('7', req)
+    await esperarSpawn(spawn)
+    servicio.cancel('7')
+    expect(await p).toEqual({ status: 'canceled' })
+    expect(hijo.kill).toHaveBeenCalled()
+  })
+
+  it('cancelAll cancela todas las búsquedas en curso', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('7', req)
+    await esperarSpawn(spawn)
+    servicio.cancelAll()
+    expect(await p).toEqual({ status: 'canceled' })
+    expect(hijo.kill).toHaveBeenCalled()
+  })
+
+  it('cancelar un id que no existe no hace nada', () => {
+    const { servicio } = crear()
+    expect(() => servicio.cancel('nada')).not.toThrow()
+  })
+
+  it('al pasar MAX_MATCHES mata el proceso y marca truncated', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    const una = JSON.stringify({
+      type: 'match',
+      data: { path: { text: './a.txt' }, lines: { text: 'x\n' }, line_number: 1, submatches: [{ match: { text: 'x' }, start: 0, end: 1 }] }
+    })
+    hijo.stdout.write((una + '\n').repeat(2001))
+    const r = await p
+    expect(r).toMatchObject({ status: 'ok', truncated: true })
+    expect(hijo.kill).toHaveBeenCalled()
+  })
+
+  it('con rgPath null da no-rg sin lanzar nada', async () => {
+    const { servicio, spawn } = crear({ rgPath: null })
+    expect(await servicio.search('1', req)).toEqual({ status: 'no-rg' })
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('si el binario no se puede ejecutar da no-rg', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    hijo.emit('error', Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }))
+    expect(await p).toEqual({ status: 'no-rg' })
+  })
+
+  it('una raíz no permitida da not-allowed sin lanzar nada', async () => {
+    const { servicio, spawn } = crear({ allowed: false })
+    expect(await servicio.search('1', req)).toEqual({ status: 'not-allowed' })
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('una raíz demasiado amplia da too-broad sin lanzar nada', async () => {
+    const { servicio, spawn } = crear()
+    expect(await servicio.search('1', { ...req, root: HOME })).toEqual({ status: 'too-broad' })
+    expect(await servicio.search('2', { ...req, root: '/' })).toEqual({ status: 'too-broad' })
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('cancelar mientras se comprueba la raíz evita lanzar rg', async () => {
+    const { servicio, spawn } = crear()
+    const p = servicio.search('1', req)
+    servicio.cancel('1')
+    expect(await p).toEqual({ status: 'canceled' })
+    expect(spawn).not.toHaveBeenCalled()
+  })
+})

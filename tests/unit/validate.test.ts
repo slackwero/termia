@@ -5,6 +5,7 @@ import {
   asOptionalHash,
   asRelPath,
   asRootPath,
+  asSearchRequest,
   asWatchSet,
   asFreshOptions,
   asClaudeNotice,
@@ -184,5 +185,24 @@ describe('asContainerName', () => {
     )
     expect(() => asWatchSet({ root: '/p', dirs: [], files: [{ root: 'p', rel: 'a', hash: null }] })).toThrow(InvalidInputError)
     expect(() => asWatchSet({ root: '/p', dirs: [], files: [{ root: '/p', rel: 'a', hash: 'x' }] })).toThrow(InvalidInputError)
+  })
+})
+
+describe('asSearchRequest', () => {
+  const ok = { root: '/tmp/x', query: '-rf', caseSensitive: false, regex: true }
+
+  it('acepta un pedido válido, también si el texto empieza con guion', () => {
+    expect(asSearchRequest(ok)).toEqual(ok)
+  })
+
+  it('rechaza raíces, textos y opciones inválidos', () => {
+    expect(() => asSearchRequest(null)).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, root: 'relativa' })).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, query: '' })).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, query: 'a'.repeat(1001) })).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, query: 'a\nb' })).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, query: 'a\0b' })).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, regex: 'si' })).toThrow(InvalidInputError)
+    expect(() => asSearchRequest({ ...ok, caseSensitive: undefined })).toThrow(InvalidInputError)
   })
 })

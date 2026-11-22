@@ -39,6 +39,10 @@ const api: TermiaApi = {
     reveal: (root, rel) => ipcRenderer.send('files:reveal', root, rel),
     onChange: (cb) => subscribe('files:changed', cb)
   },
+  search: {
+    start: (id, req) => ipcRenderer.invoke('search:start', id, req),
+    cancel: (id) => ipcRenderer.send('search:cancel', id)
+  },
   explain: {
     start: (r) => ipcRenderer.invoke('explain:start', r),
     cancel: (id) => ipcRenderer.send('explain:cancel', id),

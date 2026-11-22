@@ -3,6 +3,7 @@ import { isContainerName } from '../shared/ports'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { ExplainRequest } from '../shared/explain'
 import { MAX_EDIT_BYTES, MAX_WATCH_DIRS, MAX_WATCH_FILES, type WatchSet } from '../shared/files'
+import type { SearchRequest } from '../shared/search'
 import type { ServiceAction } from '../shared/system'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 
@@ -235,4 +236,19 @@ const SERVICE_ACTIONS: readonly string[] = ['start', 'stop', 'detail']
 export function asServiceAction(x: unknown): ServiceAction {
   if (typeof x !== 'string' || !SERVICE_ACTIONS.includes(x)) throw new InvalidInputError('acción inválida')
   return x as ServiceAction
+}
+
+const MAX_QUERY = 1000
+
+// Pedido de búsqueda global. El texto puede empezar con un guion: rg lo recibe
+// después de `-e`, así que no se interpreta como opción.
+export function asSearchRequest(x: unknown): SearchRequest {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('búsqueda inválida')
+  const r = x as Record<string, unknown>
+  const query = r.query
+  if (typeof query !== 'string' || query.length === 0 || query.length > MAX_QUERY || /[\u0000\r\n]/.test(query)) {
+    throw new InvalidInputError('texto de búsqueda inválido')
+  }
+  if (typeof r.caseSensitive !== 'boolean' || typeof r.regex !== 'boolean') throw new InvalidInputError('opciones de búsqueda inválidas')
+  return { root: asRootPath(r.root), query, caseSensitive: r.caseSensitive, regex: r.regex }
 }

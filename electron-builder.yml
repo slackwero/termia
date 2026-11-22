@@ -19,6 +19,10 @@ extraResources:
 # node-pty es nativo y lanza spawn-helper: tiene que quedar fuera del asar.
 asarUnpack:
   - node_modules/node-pty/**
+  # ripgrep se lanza como programa externo: su binario no puede estar dentro del asar.
+  # Desde la 1.18 vive en un paquete por plataforma (@vscode/ripgrep-darwin-arm64).
+  - node_modules/@vscode/ripgrep/**
+  - node_modules/@vscode/ripgrep-*/**
 # Una terminal suele tener permisos de privacidad de macOS (Acceso total al
 # disco, por ejemplo). Estos fuses impiden que otro proceso lance TermIA como un
 # Node cualquiera, le pase NODE_OPTIONS o se le conecte con --inspect para usar
