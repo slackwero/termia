@@ -10,6 +10,8 @@ import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { ToolsPanel } from './components/tools/ToolsPanel'
 import { TopBar } from './components/TopBar'
+import { FileIcon } from './components/tools/fileIcons'
+import { startExplorerSync } from './state/explorerSync'
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
 import { appStore, startProcessPolling, useAppState } from './state/store'
@@ -92,6 +94,19 @@ function CloseConfirmation(): React.JSX.Element | null {
   )
 }
 
+// Con un editor activo, el área principal muestra su archivo. Por ahora es solo
+// su ruta: el contenido lo dibuja el editor, que todavía no está.
+function EditorPlaceholder(): React.JSX.Element | null {
+  const editor = useAppState((s) => s.editors.find((e) => e.id === s.activeEditorId))
+  if (!editor) return null
+  return (
+    <div className="editor-placeholder" data-testid="editor-placeholder">
+      <FileIcon name={editor.rel} />
+      <span>{editor.rel}</span>
+    </div>
+  )
+}
+
 // Aviso cuando una consola no se pudo abrir, con la razón y para reintentar.
 function SpawnError(): React.JSX.Element | null {
   const spawnError = useAppState((s) => s.spawnError)
@@ -112,6 +127,7 @@ function SpawnError(): React.JSX.Element | null {
 export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
+  const activeEditorId = useAppState((s) => s.activeEditorId)
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
   const toolsVisible = useAppState((s) => s.toolsPanel.visible)
   const widths = usePaneWidths(sidebarVisible, toolsVisible)
@@ -120,6 +136,7 @@ export function App(): React.JSX.Element {
     startPtyRouting((id, exitCode) => appStore.handleExit(id, exitCode))
     startProcessPolling()
     startGitPolling()
+    startExplorerSync()
     const offMenu = window.termia.onMenu(handleMenu)
     // Un clic en una notificación de Claude Code activa su consola.
     const offActivate = window.termia.onActivateConsole((id) => appStore.activate(id))
@@ -182,8 +199,9 @@ export function App(): React.JSX.Element {
           <SpawnError />
           <div className="terminals">
             {consoles.map((c) => (
-              <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={c.id === activeId} />
+              <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={activeEditorId === null && c.id === activeId} />
             ))}
+            {activeEditorId !== null && <EditorPlaceholder />}
           </div>
           <ExplainPanel />
           <StatusBar />

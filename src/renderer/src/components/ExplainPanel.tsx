@@ -8,7 +8,9 @@ import { getTerminal } from '../terminal/registry'
 export function ExplainPanel(): React.JSX.Element | null {
   const explain = useAppState((s) => s.explain)
   const activeId = useAppState((s) => s.activeId)
-  const visible = explain !== null && explain.consoleId === activeId
+  const activeEditorId = useAppState((s) => s.activeEditorId)
+  // Solo sobre su consola, y solo si es la pestaña activa (no con un editor delante).
+  const visible = explain !== null && explain.consoleId === activeId && activeEditorId === null
 
   // Escape cierra el panel aunque el foco esté en la terminal: se atiende en la
   // fase de captura para que la terminal no reciba esa tecla.

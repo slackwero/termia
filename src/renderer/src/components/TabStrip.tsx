@@ -6,6 +6,7 @@ import { claudeIndicator } from '../state/claude'
 import { secretsLabel, type ConsoleState } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
+import { EditorTabLabel } from './EditorTabLabel'
 import { formatGitSummary } from './statusBarFormat'
 import { SecretsMenu } from './SecretsMenu'
 
@@ -50,6 +51,7 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
       ref={ref}
       className={active ? 'tab tab--active' : 'tab'}
       data-testid="tab"
+      data-kind="console"
       data-active={active ? 'true' : 'false'}
       style={{ borderTopColor: active ? color : 'transparent' }}
     >
@@ -127,16 +129,28 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
   )
 }
 
+// Consolas y editores juntos, en el orden de la tira. Con un editor activo,
+// ninguna consola se ve como activa.
 export function TabStrip(): React.JSX.Element {
+  const tabOrder = useAppState((s) => s.tabOrder)
   const consoles = useAppState((s) => s.consoles)
+  const editors = useAppState((s) => s.editors)
   const activeId = useAppState((s) => s.activeId)
+  const activeEditorId = useAppState((s) => s.activeEditorId)
   const overrides = useAppState((s) => s.colorOverrides)
 
   return (
-    <nav className="tabstrip" aria-label="Consolas">
-      {consoles.map((c) => (
-        <Tab key={c.id} c={c} active={c.id === activeId} overrides={overrides} />
-      ))}
+    <nav className="tabstrip" aria-label="Pestañas">
+      {tabOrder.map((t) => {
+        if (t.kind === 'console') {
+          const c = consoles.find((x) => x.id === t.id)
+          return c ? <Tab key={`console:${c.id}`} c={c} active={activeEditorId === null && c.id === activeId} overrides={overrides} /> : null
+        }
+        const e = editors.find((x) => x.id === t.id)
+        return e ? (
+          <EditorTabLabel key={`editor:${e.id}`} editor={e} active={e.id === activeEditorId} color={colorForProject(e.root, overrides)} />
+        ) : null
+      })}
       <button className="tab-new" aria-label="Nueva consola" onClick={() => void appStore.addConsoleNextToActive()}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />

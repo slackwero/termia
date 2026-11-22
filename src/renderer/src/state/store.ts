@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ExplainEvent } from '../../../shared/explain'
 import type { PaletteColor } from '../../../shared/palette'
 import { isSessionId, type ClaudeSession } from '../../../shared/sessions'
-import { quoteForCd } from '../../../shared/shellQuote'
+import { quoteForCd, quotePath } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
 import { dropLastOutput, getLastOutput } from '../terminal/commandOutput'
 import { getTerminal } from '../terminal/registry'
@@ -398,6 +398,20 @@ export const appStore = {
       }
     }
     void appStore.addConsole(path)
+  },
+
+  // Escribe una ruta citada en la última consola activa, sin Enter, para seguir
+  // escribiendo el comando. La consola pasa a verse y recibe el foco. Devuelve
+  // si escribió: sin consola viva o con una ruta que no se puede citar, no.
+  writePathToConsole(path: string): boolean {
+    const c = findConsole(state.activeId)
+    const quoted = quotePath(path)
+    if (!c || c.phase === 'exited' || quoted === null) return false
+    window.termia.pty.write(c.id, quoted)
+    appStore.dispatch(c.id, { type: 'userInput' })
+    if (state.activeEditorId !== null) appStore.activate(c.id)
+    getTerminal(c.id)?.focus()
+    return true
   },
 
   // Descarga los secretos de una consola escribiendo el comando en ella. Es un

@@ -1,0 +1,115 @@
+import { useSyncExternalStore } from 'react'
+import { compareEntries, MAX_WATCH_DIRS, MAX_WATCH_FILES, type DirEntry, type WatchSet } from '../../../shared/files'
+import type { EditorTab } from './store'
+
+// El árbol del explorador de un proyecto. Las rutas son relativas a `root`, con
+// `/` entre partes; la raíz misma es ''. `expanded` guarda lo desplegado, aunque
+// quede dentro de una carpeta plegada, y `entries` lo listado de cada carpeta,
+// ya ordenado.
+export type TreeState = { root: string; expanded: Set<string>; entries: Map<string, DirEntry[]> }
+
+export interface TreeRow {
+  rel: string
+  depth: number
+  entry: DirEntry
+}
+
+export function childRel(dir: string, name: string): string {
+  return dir === '' ? name : `${dir}/${name}`
+}
+
+// La ruta absoluta de una fila del árbol.
+export function absPath(root: string, rel: string): string {
+  return rel === '' ? root : `${root}/${rel}`
+}
+
+// Un árbol nuevo: la raíz desplegada y nada listado todavía.
+export function newTree(root: string): TreeState {
+  return { root, expanded: new Set(['']), entries: new Map() }
+}
+
+export function withExpanded(s: TreeState, rel: string, on: boolean): TreeState {
+  if (s.expanded.has(rel) === on) return s
+  const expanded = new Set(s.expanded)
+  if (on) expanded.add(rel)
+  else expanded.delete(rel)
+  return { ...s, expanded }
+}
+
+// Guarda el listado de una carpeta, ordenado. Con null se olvida (la carpeta ya no existe).
+export function withEntries(s: TreeState, rel: string, list: DirEntry[] | null): TreeState {
+  const entries = new Map(s.entries)
+  if (list === null) entries.delete(rel)
+  else entries.set(rel, [...list].sort(compareEntries))
+  return { ...s, entries }
+}
+
+function rootEntry(root: string): DirEntry {
+  return { name: root.split('/').filter(Boolean).pop() ?? root, kind: 'dir', ignored: false }
+}
+
+// Las filas que se ven, en orden: la raíz y, debajo, lo listado de cada carpeta
+// desplegada cuyas carpetas de arriba también lo estén.
+export function visibleRows(s: TreeState): TreeRow[] {
+  const rows: TreeRow[] = [{ rel: '', depth: 0, entry: rootEntry(s.root) }]
+  if (!s.expanded.has('')) return rows
+  const walk = (dir: string, depth: number): void => {
+    for (const entry of s.entries.get(dir) ?? []) {
+      const rel = childRel(dir, entry.name)
+      rows.push({ rel, depth, entry })
+      if (entry.kind === 'dir' && s.expanded.has(rel)) walk(rel, depth + 1)
+    }
+  }
+  walk('', 1)
+  return rows
+}
+
+// Las carpetas desplegadas que se ven, empezando por la raíz.
+export function visibleDirs(s: TreeState): string[] {
+  if (!s.expanded.has('')) return []
+  const dirs = ['']
+  for (const r of visibleRows(s)) if (r.entry.kind === 'dir' && r.rel !== '' && s.expanded.has(r.rel)) dirs.push(r.rel)
+  return dirs
+}
+
+// Lo que hay que vigilar: las carpetas desplegadas que se ven del árbol a la
+// vista (ninguna si no se ve un árbol) y los archivos abiertos en editores,
+// dentro de los topes que acepta el proceso principal. El hash de cada archivo
+// lo pondrá el editor cuando lo lea; hasta entonces va nulo.
+export function watchSetFor(s: TreeState | null, editors: EditorTab[]): WatchSet {
+  return {
+    root: s?.root ?? null,
+    dirs: s ? visibleDirs(s).slice(0, MAX_WATCH_DIRS) : [],
+    files: editors.slice(0, MAX_WATCH_FILES).map((e) => ({ root: e.root, rel: e.rel, hash: null }))
+  }
+}
+
+// Los árboles se recuerdan por raíz mientras TermIA está abierta: al volver a
+// un proyecto se ve como se dejó.
+const trees = new Map<string, TreeState>()
+const listeners = new Set<() => void>()
+
+export function treeFor(root: string): TreeState {
+  let s = trees.get(root)
+  if (!s) trees.set(root, (s = newTree(root)))
+  return s
+}
+
+export function updateTree(root: string, change: (s: TreeState) => TreeState): void {
+  const before = treeFor(root)
+  const after = change(before)
+  if (after === before) return
+  trees.set(root, after)
+  for (const listener of listeners) listener()
+}
+
+export function subscribeTrees(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function useTree(root: string): TreeState {
+  return useSyncExternalStore(subscribeTrees, () => treeFor(root))
+}

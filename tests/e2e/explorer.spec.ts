@@ -1,0 +1,233 @@
+import { test, expect, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
+
+const RARO = `con espacio y ñ 'comilla' "doble" $x.txt`
+const ROW = '[data-testid="explorer-row"]'
+const TABS = '[data-testid="tab"]'
+const EDITOR_TABS = '[data-testid="tab"][data-kind="editor"]'
+const CONSOLE_TABS = '[data-testid="tab"][data-kind="console"]'
+
+// La fila de una ruta relativa sin comillas (las raras se buscan por su texto).
+const row = (win: Page, rel: string) => win.locator(`${ROW}[data-rel="${rel}"]`)
+
+// Un proyecto git temporal dentro de la carpeta personal de la prueba: un
+// `.gitignore` con `dist/`, `src/a.ts`, `README.md`, un archivo con un nombre
+// difícil de citar, un enlace hacia /tmp y, si se pide, una carpeta con 5000
+// archivos.
+function makeProject(home: string, name: string, opts: { grande?: boolean } = {}): string {
+  const dir = join(home, 'proyectos', name)
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  mkdirSync(join(dir, 'dist'))
+  execFileSync('git', ['init', '-q', dir])
+  writeFileSync(join(dir, '.gitignore'), 'dist/\n')
+  writeFileSync(join(dir, 'dist', 'salida.js'), '')
+  writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 1\n')
+  writeFileSync(join(dir, 'README.md'), '# Demo\n')
+  writeFileSync(join(dir, RARO), '')
+  symlinkSync('/tmp', join(dir, 'enlace'))
+  if (opts.grande) {
+    mkdirSync(join(dir, 'grande'))
+    for (let i = 0; i < 5000; i++) writeFileSync(join(dir, 'grande', `f${String(i).padStart(4, '0')}.txt`), '')
+  }
+  return dir
+}
+
+// Entra al proyecto desde la consola y abre el panel en el Explorador.
+async function openExplorer(win: Page, name: string): Promise<void> {
+  await typeInConsole(win, `cd ~/proyectos/${name}\n`)
+  await win.getByTestId('toggle-tools').click()
+  await expect(row(win, '')).toContainText(name)
+}
+
+test('la raíz va en orden, lo ignorado en cursiva, el enlace marcado, y un clic abre el archivo en una pestaña', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo')
+    await openExplorer(win, 'demo')
+    await expect(row(win, 'README.md')).toBeVisible()
+
+    // Carpetas primero y después archivos, cada grupo por nombre.
+    const top = await win.locator(`${ROW}[data-depth="1"]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-rel')))
+    const pos = ['.git', 'dist', 'src', 'README.md'].map((n) => top.indexOf(n))
+    expect(pos.every((p) => p >= 0)).toBe(true)
+    expect(pos).toEqual([...pos].sort((a, b) => a - b))
+
+    await expect(row(win, 'dist')).toHaveAttribute('data-ignored', 'true')
+    await expect(row(win, 'src')).toHaveAttribute('data-ignored', 'false')
+    expect(await row(win, 'dist').evaluate((el) => getComputedStyle(el.querySelector('.explorer__name')!).fontStyle)).toBe('italic')
+
+    // El enlace que sale del proyecto está marcado y no abre nada.
+    const enlace = row(win, 'enlace')
+    await expect(enlace).toHaveAttribute('data-kind', 'link-outside')
+    await enlace.click()
+    await expect(win.locator(TABS)).toHaveCount(1)
+    await expect(win.locator(`${ROW}[data-depth="2"]`)).toHaveCount(0)
+
+    // Desplegar y abrir.
+    await row(win, 'src').click()
+    await expect(row(win, 'src/a.ts')).toBeVisible()
+    await row(win, 'src/a.ts').click()
+    const editor = win.locator(EDITOR_TABS)
+    await expect(editor).toHaveCount(1)
+    await expect(editor).toHaveAttribute('data-active', 'true')
+    await expect(editor).toContainText('a.ts')
+    await expect(editor.locator('.tab__label')).toHaveAttribute('title', 'src/a.ts')
+    await expect(win.locator(CONSOLE_TABS)).toHaveAttribute('data-active', 'false')
+    await expect(win.getByTestId('editor-placeholder')).toContainText('src/a.ts')
+    await expect(win.locator('[data-testid="terminal"][data-active="true"]')).toHaveCount(0)
+    await expect(row(win, 'src/a.ts')).toHaveAttribute('data-active', 'true')
+
+    // Con un editor activo, Consolas abiertas no resalta ninguna consola.
+    await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+    await expect(win.locator('[data-testid="console-row"]')).toHaveCount(1)
+    await expect(win.locator('[data-testid="console-row"][data-active="true"]')).toHaveCount(0)
+
+    // Cerrar el editor vuelve a mostrar la consola.
+    await editor.getByRole('button', { name: 'Cerrar a.ts' }).click()
+    await expect(editor).toHaveCount(0)
+    await expect(win.locator(CONSOLE_TABS)).toHaveAttribute('data-active', 'true')
+    await expect(win.locator('[data-testid="terminal"][data-active="true"]')).toHaveCount(1)
+    await expect(row(win, 'src/a.ts')).toHaveAttribute('data-active', 'false')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('lo que la consola crea o borra aparece y desaparece solo, y una carpeta de 5000 archivos se despliega sin frenar la consola', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home, 'demo', { grande: true })
+    await openExplorer(win, 'demo')
+    await row(win, 'src').click()
+    await expect(row(win, 'src/a.ts')).toBeVisible()
+
+    await typeInConsole(win, 'touch src/b.ts\n')
+    await expect.poll(() => existsSync(join(dir, 'src', 'b.ts'))).toBe(true)
+    await expect(row(win, 'src/b.ts')).toBeVisible({ timeout: 1000 })
+    await typeInConsole(win, 'rm src/b.ts\n')
+    await expect.poll(() => existsSync(join(dir, 'src', 'b.ts'))).toBe(false)
+    await expect(row(win, 'src/b.ts')).toHaveCount(0, { timeout: 1000 })
+    // Lo desplegado sigue desplegado.
+    await expect(row(win, 'src/a.ts')).toBeVisible()
+
+    const started = Date.now()
+    await row(win, 'grande').click()
+    await expect(row(win, 'grande/f0000.txt')).toBeVisible({ timeout: 2000 })
+    expect(Date.now() - started).toBeLessThan(2000)
+    // Solo se dibujan las filas que se ven, no las 5000.
+    expect(await win.locator(ROW).count()).toBeLessThan(200)
+
+    await typeInConsole(win, 'echo ok-$((3+4))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('ok-7')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('el clic derecho escribe en la consola la ruta citada y copia la ruta relativa', async () => {
+  const { app, win, home } = await launchApp()
+  // El portapapeles es el del sistema: se deja como estaba.
+  const before = await app.evaluate(({ clipboard }) => clipboard.readText())
+  const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  try {
+    const dir = makeProject(home, 'demo')
+    await openExplorer(win, 'demo')
+
+    // Con `ls ` ya escrito, la ruta completa el comando y lista ese archivo.
+    await typeInConsole(win, 'ls ')
+    await win.locator(ROW, { hasText: 'con espacio' }).click({ button: 'right' })
+    const menu = win.getByRole('menu')
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Copiar ruta',
+      'Copiar ruta relativa',
+      'Mostrar en Finder',
+      'Escribir la ruta en la consola'
+    ])
+    await menu.getByRole('menuitem', { name: 'Escribir la ruta en la consola' }).click()
+    await expect(menu).toHaveCount(0)
+    await expect(win.locator(ACTIVE_ROWS)).toContainText(`ls '${dir}/con espacio`)
+    // Sin Enter: si la ruta hubiera corrido sola, lo que sigue sería una línea
+    // que empieza con `&&` y la shell no imprimiría el listado-2.
+    await typeInConsole(win, ' && echo listado-$((1+1))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('listado-2')
+    await expect(win.locator(ACTIVE_ROWS)).not.toContainText('No such file')
+
+    await row(win, 'src').click()
+    await row(win, 'src/a.ts').click({ button: 'right' })
+    await win.getByRole('menuitem', { name: 'Copiar ruta relativa' }).click()
+    await expect.poll(clipboard).toBe('src/a.ts')
+    await row(win, 'src/a.ts').click({ button: 'right' })
+    await win.getByRole('menuitem', { name: 'Copiar ruta', exact: true }).click()
+    await expect.poll(clipboard).toBe(join(dir, 'src', 'a.ts'))
+    // El clic derecho no abre el archivo.
+    await expect(win.locator(EDITOR_TABS)).toHaveCount(0)
+  } finally {
+    await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), before).catch(() => {})
+    await closeApp(app)
+  }
+})
+
+test('con el teclado se recorre el árbol, → despliega y Enter abre', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = join(home, 'proyectos', 'teclado')
+    mkdirSync(join(dir, 'lib'), { recursive: true })
+    writeFileSync(join(dir, 'lib', 'x.ts'), '')
+    writeFileSync(join(dir, 'notas.md'), '')
+    await openExplorer(win, 'teclado')
+    await expect(row(win, 'notas.md')).toBeVisible()
+
+    await win.getByRole('tree').focus()
+    await win.keyboard.press('ArrowDown')
+    await win.keyboard.press('ArrowDown')
+    await expect(row(win, 'lib')).toHaveAttribute('aria-selected', 'true')
+    await win.keyboard.press('ArrowRight')
+    await expect(row(win, 'lib')).toHaveAttribute('aria-expanded', 'true')
+    await expect(row(win, 'lib/x.ts')).toBeVisible()
+    await win.keyboard.press('ArrowDown')
+    await win.keyboard.press('Enter')
+    await expect(win.locator(EDITOR_TABS)).toContainText('x.ts')
+    await expect(row(win, 'lib/x.ts')).toHaveAttribute('data-active', 'true')
+
+    // ← sobre un archivo sube a su carpeta; otra vez la pliega.
+    await win.keyboard.press('ArrowLeft')
+    await expect(row(win, 'lib')).toHaveAttribute('aria-selected', 'true')
+    await win.keyboard.press('ArrowLeft')
+    await expect(row(win, 'lib')).toHaveAttribute('aria-expanded', 'false')
+    await expect(row(win, 'lib/x.ts')).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('lo desplegado se recuerda por proyecto al cambiar de consola', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'uno')
+    const dos = join(home, 'proyectos', 'dos')
+    mkdirSync(join(dos, 'docs'), { recursive: true })
+    execFileSync('git', ['init', '-q', dos])
+    writeFileSync(join(dos, 'docs', 'guia.md'), '')
+
+    await openExplorer(win, 'uno')
+    await row(win, 'src').click()
+    await expect(row(win, 'src/a.ts')).toBeVisible()
+
+    await clickMenu(app, 'new-console')
+    await expect(win.locator(TABS)).toHaveCount(2)
+    await typeInConsole(win, 'cd ~/proyectos/dos\n')
+    await expect(row(win, '')).toContainText('dos')
+    await expect(row(win, 'docs')).toBeVisible()
+    await expect(row(win, 'src')).toHaveCount(0)
+
+    await win.locator(TABS).first().locator('.tab__label').click()
+    await expect(row(win, '')).toContainText('uno')
+    await expect(row(win, 'src')).toHaveAttribute('aria-expanded', 'true')
+    await expect(row(win, 'src/a.ts')).toBeVisible()
+  } finally {
+    await closeApp(app)
+  }
+})

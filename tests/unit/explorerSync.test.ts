@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DirListing, FilesChange } from '../../src/shared/files'
+
+// La sincronización habla con window.termia y con el store. Aquí se reemplaza
+// window.termia por uno falso y se cargan módulos nuevos en cada prueba.
+
+const ROOT = '/Users/ana/proyecto'
+let changeListener: ((e: FilesChange) => void) | null = null
+
+function fakeTermia() {
+  return {
+    config: { home: '/Users/ana', renderer: 'dom' },
+    files: {
+      list: vi.fn(async (_root: string, _rel: string): Promise<DirListing> => ({ status: 'ok', entries: [] })),
+      watch: vi.fn(),
+      onChange: vi.fn((cb: (e: FilesChange) => void) => {
+        changeListener = cb
+        return () => {}
+      })
+    },
+    pty: { spawn: vi.fn(async () => ({ id: 'id-1', shellName: 'zsh', nonce: 'n' })), write: vi.fn() },
+    app: { setBusyCount: vi.fn(), setDirtyCount: vi.fn(), setAttentionCount: vi.fn(), closeWindow: vi.fn() },
+    projects: { resolve: vi.fn(async (cwd: string) => ({ root: cwd, name: 'proyecto', inRepo: false })) },
+    git: { status: vi.fn(async () => null) },
+    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [] })) }
+  }
+}
+
+let termia: ReturnType<typeof fakeTermia>
+
+// Una consola en ROOT con el panel abierto en el Explorador.
+async function load() {
+  vi.resetModules()
+  termia = fakeTermia()
+  ;(globalThis as unknown as { window: unknown }).window = { termia }
+  const { appStore } = await import('../../src/renderer/src/state/store')
+  const state = await import('../../src/renderer/src/state/explorerState')
+  const { startExplorerSync } = await import('../../src/renderer/src/state/explorerSync')
+  await appStore.addConsole()
+  appStore.dispatch('id-1', { type: 'cwd', cwd: ROOT })
+  appStore.showToolsView('explorer')
+  return { store: appStore, state, start: startExplorerSync }
+}
+
+const lastWatch = () => termia.files.watch.mock.calls.at(-1)?.[0]
+const flush = () => vi.advanceTimersByTimeAsync(0)
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('explorerSync', () => {
+  it('con el panel abierto lista la raíz y la vigila; al cerrarlo suelta las carpetas y sigue vigilando los editores', async () => {
+    vi.useFakeTimers()
+    const { store, start } = await load()
+    start()
+    await flush()
+    expect(termia.files.list).toHaveBeenCalledWith(ROOT, '')
+    expect(lastWatch()).toEqual({ root: ROOT, dirs: [''], files: [] })
+
+    store.openFile(ROOT, 'a.ts')
+    expect(lastWatch()).toEqual({ root: ROOT, dirs: [''], files: [{ root: ROOT, rel: 'a.ts', hash: null }] })
+    store.hideToolsPanel()
+    expect(lastWatch()).toEqual({ root: null, dirs: [], files: [{ root: ROOT, rel: 'a.ts', hash: null }] })
+  })
+
+  it('desplegar una carpeta la lista y la suma a la vigilancia; un cambio en ella la vuelve a listar', async () => {
+    vi.useFakeTimers()
+    const { state, start } = await load()
+    termia.files.list.mockImplementation(async (_root, rel) =>
+      rel === '' ? { status: 'ok', entries: [{ name: 'src', kind: 'dir', ignored: false }] } : { status: 'ok', entries: [] }
+    )
+    start()
+    await flush()
+    state.updateTree(ROOT, (s) => state.withExpanded(s, 'src', true))
+    await flush()
+    expect(termia.files.list).toHaveBeenCalledWith(ROOT, 'src')
+    expect(lastWatch()?.dirs).toEqual(['', 'src'])
+
+    termia.files.list.mockClear()
+    termia.files.list.mockResolvedValue({ status: 'ok', entries: [{ name: 'b.ts', kind: 'file', ignored: false }] })
+    changeListener?.({ root: ROOT, rel: 'src', kind: 'dir' })
+    // Un cambio de una carpeta que no está a la vista no lista nada.
+    changeListener?.({ root: ROOT, rel: 'otra', kind: 'dir' })
+    await flush()
+    expect(termia.files.list.mock.calls).toEqual([[ROOT, 'src']])
+    expect(state.treeFor(ROOT).entries.get('src')).toEqual([{ name: 'b.ts', kind: 'file', ignored: false }])
+  })
+
+  it('una raíz que el proceso principal todavía no reconoce se reintenta y, al listarse, se reenvía la vigilancia', async () => {
+    vi.useFakeTimers()
+    const { state, start } = await load()
+    termia.files.list.mockResolvedValueOnce({ status: 'not-allowed' })
+    termia.files.list.mockResolvedValueOnce({ status: 'ok', entries: [{ name: 'README.md', kind: 'file', ignored: false }] })
+    start()
+    await flush()
+    expect(termia.files.list).toHaveBeenCalledTimes(1)
+    expect(termia.files.watch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(termia.files.list).toHaveBeenCalledTimes(2)
+    expect(state.treeFor(ROOT).entries.get('')).toEqual([{ name: 'README.md', kind: 'file', ignored: false }])
+    expect(termia.files.watch).toHaveBeenCalledTimes(2)
+    expect(lastWatch()).toEqual({ root: ROOT, dirs: [''], files: [] })
+  })
+
+  it('una respuesta vieja no pisa a una más nueva de la misma carpeta', async () => {
+    vi.useFakeTimers()
+    const { state, start } = await load()
+    let answerOld: (l: DirListing) => void = () => {}
+    termia.files.list.mockImplementationOnce(() => new Promise<DirListing>((r) => (answerOld = r)))
+    termia.files.list.mockResolvedValueOnce({ status: 'ok', entries: [{ name: 'nuevo.ts', kind: 'file', ignored: false }] })
+    start()
+    changeListener?.({ root: ROOT, rel: '', kind: 'dir' })
+    await flush()
+    answerOld({ status: 'ok', entries: [{ name: 'viejo.ts', kind: 'file', ignored: false }] })
+    await flush()
+    expect(state.treeFor(ROOT).entries.get('')).toEqual([{ name: 'nuevo.ts', kind: 'file', ignored: false }])
+  })
+})

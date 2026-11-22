@@ -105,6 +105,8 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
 export function ConsolesView(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
+  // Con un editor activo no se ve ninguna consola: ninguna se resalta.
+  const activeEditorId = useAppState((s) => s.activeEditorId)
   const groups = groupConsolesByProject(consoles)
   return (
     <section className="consoles" data-testid="view-consoles" aria-label="Consolas abiertas">
@@ -117,7 +119,7 @@ export function ConsolesView(): React.JSX.Element {
           <h3 className="routes__subtitle">{g.name}</h3>
           <ul className="consoles__list">
             {g.consoles.map((c) => (
-              <ConsoleRow key={c.id} c={c} active={c.id === activeId} />
+              <ConsoleRow key={c.id} c={c} active={activeEditorId === null && c.id === activeId} />
             ))}
           </ul>
         </div>
