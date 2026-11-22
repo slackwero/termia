@@ -43,3 +43,12 @@ describe('parsePsParents', () => {
     expect(m.get(456)).toEqual({ ppid: 789, comm: 'caffeinate' })
   })
 })
+
+describe('parsePsParents con espacios', () => {
+  it('conserva el nombre completo', () => {
+    expect(parsePsParents('  10   1 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n').get(10)).toEqual({
+      ppid: 1,
+      comm: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    })
+  })
+})

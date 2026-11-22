@@ -14,7 +14,7 @@ const LSOF_ARGS = ['-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pcn']
 const PS = '/bin/ps'
 const PS_ARGS = ['-axo', 'pid=,ppid=,comm=']
 const KILL = '/bin/kill'
-const LIST_TIMEOUT_MS = 5000
+const SHORT_TIMEOUT_MS = 5000
 const ROUTER_LIST_TIMEOUT_MS = 30_000
 const ROUTER_ACTION_TIMEOUT_MS = 90_000
 const NOT_CONFIGURED = 'El reenvío de puertos no está configurado'
@@ -31,20 +31,24 @@ export interface PortsServiceDeps {
 export class PortsService {
   private lastPids = new Set<number>()
   private lastRules: RouterRule[] = []
+  private queue: Promise<void> = Promise.resolve()
   private readonly abort = new AbortController()
 
   constructor(private readonly d: PortsServiceDeps) {}
 
   async list(): Promise<ListeningPort[]> {
     const env = await this.d.tools.env()
-    const opts = { env, timeoutMs: LIST_TIMEOUT_MS, signal: this.abort.signal }
+    const opts = { env, timeoutMs: SHORT_TIMEOUT_MS, signal: this.abort.signal }
     const [lsof, ps] = await Promise.all([
       this.d.run(LSOF, LSOF_ARGS, opts),
       this.d.run(PS, PS_ARGS, opts)
     ])
     // lsof sale con 1 cuando no hay nada escuchando; solo es fallo si hay error propio.
-    if (lsof.error || lsof.timedOut) {
-      throw new Error(lsof.timedOut ? 'lsof tardó demasiado' : cleanText(lsof.error, 200))
+    if (lsof.timedOut) throw new Error('lsof tardó demasiado')
+    if (lsof.canceled) throw new Error('lsof se canceló')
+    if (lsof.error) throw new Error(cleanText(lsof.error, 200))
+    if (lsof.code !== 0 && !lsof.stdout.trim() && lsof.stderr.trim()) {
+      throw new Error(cleanText(lsof.stderr.trim().split('\n')[0], 200))
     }
     const parents = ps.error || ps.timedOut ? new Map() : parsePsParents(ps.stdout)
     const shells = this.d.shellPids()
@@ -67,7 +71,7 @@ export class PortsService {
     if (!this.lastPids.has(pid)) throw new InvalidInputError('ese proceso no está en la lista de puertos')
     const r = await this.d.run(KILL, ['-TERM', String(pid)], {
       env: await this.d.tools.env(),
-      timeoutMs: LIST_TIMEOUT_MS,
+      timeoutMs: SHORT_TIMEOUT_MS,
       signal: this.abort.signal
     })
     if (r.error || r.timedOut || r.code !== 0) {
@@ -79,27 +83,57 @@ export class PortsService {
     return (await this.d.loadConfig()).config.portForward !== null
   }
 
-  async routerList(): Promise<RouterResult> {
-    const forward = await this.forward()
-    return this.runList(forward.list)
+  // Las acciones del router van de una en una: dos scripts a la vez contra un
+  // router lento se pisarían, y el último listado podría ser uno viejo.
+  routerList(): Promise<RouterResult> {
+    return this.enqueue(async () => {
+      const forward = await this.forward()
+      return this.runList(forward.list)
+    })
   }
 
-  async routerOpen(port: number): Promise<RouterResult> {
-    const forward = await this.forward()
-    const cmd = fillPort(forward.open, port)
-    const action = await this.runAction(cmd)
-    const list = await this.runList(forward.list)
-    return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
+  routerOpen(port: number): Promise<RouterResult> {
+    return this.enqueue(async () => {
+      const forward = await this.forward()
+      const cmd = fillPort(forward.open, port)
+      const action = await this.runAction(cmd)
+      const list = await this.runList(forward.list)
+      return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
+    })
   }
 
-  async routerClose(port: number): Promise<RouterResult> {
-    const forward = await this.forward()
-    const cmd = fillPort(forward.close, port)
-    const rule = this.lastRules.find((r) => r.externalPort === port && !r.protected)
-    if (!rule) throw new InvalidInputError('ese puerto no es una regla cerrable de la lista')
-    const action = await this.runAction(cmd)
-    const list = await this.runList(forward.list)
-    return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
+  routerClose(port: number): Promise<RouterResult> {
+    return this.enqueue(async () => {
+      const forward = await this.forward()
+      const cmd = fillPort(forward.close, port)
+      if (!this.isClosable(port)) throw new InvalidInputError('ese puerto no es una regla cerrable de la lista')
+      const action = await this.runAction(cmd)
+      const list = await this.runList(forward.list)
+      return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
+    })
+  }
+
+  // El cierre es por puerto: solo se permite si exactamente una regla del último
+  // listado lo cubre y esa regla es de un solo puerto y no protegida. Cualquier
+  // regla protegida que lo cubra (mismo puerto o rango) o que no se entienda lo impide.
+  private isClosable(port: number): boolean {
+    const covering = this.lastRules.filter((r) => {
+      if (r.externalPort !== null) return r.externalPort === port
+      const m = /^(\d{1,5}):(\d{1,5})$/.exec(r.external)
+      if (!m) return r.protected
+      return Number(m[1]) <= port && port <= Number(m[2])
+    })
+    if (covering.some((r) => r.protected)) return false
+    return covering.length === 1 && covering[0]!.externalPort === port
+  }
+
+  private enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(job)
+    this.queue = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
   }
 
   dispose(): void {
@@ -140,6 +174,8 @@ export class PortsService {
   }
 
   private async runList(spec: string[]): Promise<RouterResult> {
+    // Si el listado falla no se conservan reglas viejas: no se cierra nada con datos caducos.
+    this.lastRules = []
     const r = await this.execute(spec, ROUTER_LIST_TIMEOUT_MS)
     if (!r.ok) return { ok: false, rules: null, other: [], output: r.output, error: r.error }
     const parsed = parseRouterList(r.stdout)

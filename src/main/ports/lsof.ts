@@ -10,6 +10,13 @@ export interface ParsedListen {
 
 const MAX_CLIMB = 64
 
+// lsof escapa los bytes raros de los nombres como \xNN (p. ej. «Google\x20Chrome»).
+function decodeLsof(s: string): string {
+  return s.replace(/(?:\\x[0-9a-fA-F]{2})+/g, (run) =>
+    Buffer.from(run.replace(/\\x/g, ''), 'hex').toString('utf8')
+  )
+}
+
 // Lee `lsof -F pcn`: líneas `p<pid>`, `c<comando>` y `n<dirección>:<puerto>`.
 // Un proceso puede escuchar en varias direcciones el mismo puerto (IPv4 e IPv6):
 // se juntan en una sola entrada por (pid, puerto). Otras líneas (`f<fd>`) se ignoran.
@@ -24,7 +31,7 @@ export function parseLsofListen(stdout: string): ParsedListen[] {
       pid = /^\d+$/.test(value) ? Number(value) : null
       comm = ''
     } else if (tag === 'c') {
-      comm = value
+      comm = decodeLsof(value)
     } else if (tag === 'n' && pid !== null) {
       const m = /^(.*):(\d{1,5})$/.exec(value)
       if (!m) continue

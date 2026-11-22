@@ -26,12 +26,13 @@ function config(forward = true): ConfigResult {
   }
 }
 
-function make(opts: { forward?: boolean; resolveError?: string } = {}) {
+function make(opts: { forward?: boolean; resolveError?: string; rules?: string; lsof?: Partial<RunResult>; gate?: (args: string[]) => Promise<void> | undefined } = {}) {
   const run = vi.fn(async (file: string, args: string[], _o?: unknown): Promise<RunResult> => {
-    if (file === '/usr/sbin/lsof') return ok(LSOF_OUT)
+    if (file === '/usr/sbin/lsof') return { ...ok(LSOF_OUT), ...opts.lsof }
     if (file === '/bin/ps') return ok(PS_OUT)
     if (file === '/bin/kill') return ok()
-    if (args[0] === 'listar') return ok(RULES)
+    await opts.gate?.(args)
+    if (args[0] === 'listar') return ok(opts.rules ?? RULES)
     return ok('hecho')
   })
   const tools = {
@@ -105,5 +106,65 @@ describe('PortsService', () => {
     const r = await service.routerList()
     expect(r).toMatchObject({ ok: false, rules: null, error: 'No encontré «x» en el PATH' })
     expect(run).not.toHaveBeenCalled()
+  })
+
+  it('no cierra un puerto si otra regla con el mismo puerto externo es protegida', async () => {
+    const { service, run } = make({
+      rules: 'ON TCP 8080 -> 192.168.0.5:8080 dev\nON UDP 8080 -> 192.168.0.5:8080 dns [protegida]'
+    })
+    await service.routerList()
+    await expect(service.routerClose(8080)).rejects.toBeInstanceOf(InvalidInputError)
+    expect(run.mock.calls.some((c) => c[1][0] === 'cerrar')).toBe(false)
+  })
+
+  it('no cierra un puerto cubierto por un rango protegido', async () => {
+    const { service, run } = make({
+      rules: 'ON TCP 8080 -> 192.168.0.5:8080 dev\nON TCP 8000:8100 -> 192.168.0.5:8000 rango [protegida]'
+    })
+    await service.routerList()
+    await expect(service.routerClose(8080)).rejects.toBeInstanceOf(InvalidInputError)
+    expect(run.mock.calls.some((c) => c[1][0] === 'cerrar')).toBe(false)
+  })
+
+  it('las acciones del router van en fila', async () => {
+    let release!: () => void
+    const first = new Promise<void>((r) => (release = r))
+    const started: string[] = []
+    let n = 0
+    const { service } = make({
+      gate: (args) => {
+        if (args[0] !== 'abrir') return undefined
+        started.push(args[1]!)
+        return n++ === 0 ? first : undefined
+      }
+    })
+    const a = service.routerOpen(3000)
+    const b = service.routerOpen(3001)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(started).toEqual(['3000'])
+    release()
+    await Promise.all([a, b])
+    expect(started).toEqual(['3000', '3001'])
+  })
+
+  it('si un listado falla, no se cierra nada con datos viejos', async () => {
+    let fail = false
+    const { service } = make({ gate: (args) => { if (args[0] === 'listar' && fail) throw new Error('x'); return undefined } })
+    await service.routerList()
+    fail = true
+    await expect(service.routerList()).rejects.toThrow()
+    await expect(service.routerClose(8080)).rejects.toBeInstanceOf(InvalidInputError)
+  })
+
+  it('list falla con mensaje si lsof se cancela o falla sin salida', async () => {
+    await expect(make({ lsof: { canceled: true, code: null, stdout: '' } }).service.list()).rejects.toThrow(/cancel/)
+    await expect(
+      make({ lsof: { code: 2, stdout: '', stderr: 'lsof: boom\n' } }).service.list()
+    ).rejects.toThrow(/boom/)
+  })
+
+  it('list decodifica nombres con \\x20', async () => {
+    const { service } = make({ lsof: { stdout: 'p300\ncGoogle\\x20Chrome\nn*:3000\n' } })
+    expect((await service.list())[0]!.process).toBe('Google Chrome')
   })
 })
