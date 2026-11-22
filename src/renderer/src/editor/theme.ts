@@ -133,7 +133,8 @@ const phrases = EditorState.phrases.of({
   'on line': 'en la línea',
   'replaced match on line $': 'se reemplazó la coincidencia de la línea $',
   'replaced $ matches': 'se reemplazaron $ coincidencias',
-  'Selection deleted': 'Selección borrada'
+  'Selection deleted': 'Selección borrada',
+  'Control character': 'Carácter de control'
 })
 
 export const termiaTheme: Extension = [chrome, syntaxHighlighting(highlight), phrases]

@@ -7,6 +7,7 @@ import {
   EditorView as CodeMirror,
   highlightActiveLine,
   highlightActiveLineGutter,
+  highlightSpecialChars,
   keymap,
   lineNumbers
 } from '@codemirror/view'
@@ -79,6 +80,14 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
         const state = EditorState.create({
           doc: text,
           extensions: [
+            // Solo \n separa líneas, como en ripgrep: un \r suelto (una barra de
+            // progreso en un registro) es parte de su línea y vuelve igual al disco.
+            EditorState.lineSeparator.of('\n'),
+            // Por eso lo que se pega o se arrastra llega con sus saltos pasados a \n:
+            // un CRLF de afuera dejaría \r sueltos. Al guardar, joinFormat pone los del archivo.
+            CodeMirror.clipboardInputFilter.of((text) => text.replace(/\r\n?/g, '\n')),
+            // Los caracteres invisibles (un \r suelto, un espacio de ancho cero) se ven.
+            highlightSpecialChars(),
             lineNumbers(),
             highlightActiveLineGutter(),
             history(),

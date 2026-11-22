@@ -11,7 +11,9 @@ const LINES = `${EDITOR} .cm-line`
 
 const A_TS = 'export const a = 1\nexport const b = 2\nexport const c = 3\n'
 // BOM, CRLF y sin salto final: todo lo que el editor no muestra y debe devolver igual.
-const CRLF = '﻿uno\r\ndos\r\ntres'
+const CRLF = '\uFEFFuno\r\ndos\r\ntres'
+// Un registro con una barra de progreso: los \r sueltos son parte de la línea, no saltos.
+const PROGRESO = '10%\r20%\r100%\nlisto\n'
 
 // Un proyecto temporal dentro de la carpeta personal de la prueba.
 function makeProject(home: string, name = 'demo'): string {
@@ -19,6 +21,7 @@ function makeProject(home: string, name = 'demo'): string {
   mkdirSync(join(dir, 'src'), { recursive: true })
   writeFileSync(join(dir, 'src', 'a.ts'), A_TS)
   writeFileSync(join(dir, 'crlf.txt'), CRLF)
+  writeFileSync(join(dir, 'progreso.log'), PROGRESO)
   writeFileSync(join(dir, 'script.sh'), 'echo hola\n')
   chmodSync(join(dir, 'script.sh'), 0o755)
   writeFileSync(join(dir, 'largo.ts'), Array.from({ length: 400 }, (_, i) => `const linea${i + 1} = ${i + 1}`).join('\n') + '\n')
@@ -107,7 +110,7 @@ test('guardar conserva el formato: sin cambios no se toca el archivo; con cambio
     await win.keyboard.type('x')
     await clickMenu(app, 'save')
     await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
-    expect(readFileSync(crlf)).toEqual(Buffer.from('﻿xuno\r\ndos\r\ntres', 'utf8'))
+    expect(readFileSync(crlf)).toEqual(Buffer.from('\uFEFFxuno\r\ndos\r\ntres', 'utf8'))
 
     await openFile(win, 'script.sh')
     await focusEditorStart(win)
@@ -117,6 +120,50 @@ test('guardar conserva el formato: sin cambios no se toca el archivo; con cambio
     expect(readFileSync(join(dir, 'script.sh'), 'utf8')).toBe('# echo hola\n')
     expect(statSync(join(dir, 'script.sh')).mode & 0o777).toBe(0o755)
   } finally {
+    await closeApp(app)
+  }
+})
+
+test('un \\r suelto es parte de su línea: editar otra línea lo deja igual, byte a byte', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'progreso.log')
+    // Dos líneas, como las cuenta ripgrep: solo \n separa.
+    await expect(win.locator(LINES)).toHaveCount(2)
+    await expect(win.locator(LINES).nth(1)).toHaveText('listo')
+
+    await focusEditorStart(win)
+    await win.keyboard.press('Meta+ArrowDown')
+    await win.keyboard.type('!')
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 2, Col 7')
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(dir, 'progreso.log'), 'utf8')).toBe('10%\r20%\r100%\nlisto!\n')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('pegar texto con CRLF en un archivo LF no deja \\r sueltos', async () => {
+  const { app, win, home } = await launchApp()
+  // El portapapeles es el del sistema: se deja como estaba.
+  const before = await app.evaluate(({ clipboard }) => clipboard.readText())
+  try {
+    const dir = makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await app.evaluate(({ clipboard }) => clipboard.writeText('uno\r\ndos\r\n'))
+    // Lo que hace el ítem "Pegar" del menú Editar: su rol nativo le pide pegar al contenido con el foco.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.paste())
+    await expect(win.locator(LINES).nth(2)).toHaveText('export const a = 1')
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(dir, 'src', 'a.ts'), 'utf8')).toBe('uno\ndos\n' + A_TS)
+  } finally {
+    await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), before).catch(() => {})
     await closeApp(app)
   }
 })
@@ -259,8 +306,14 @@ test('un archivo de más de 2 MB o binario no se edita: la pestaña dice por qu�
     await openFile(win, 'imagen.bin')
     await expect(win.locator(EDITOR)).toContainText('Este archivo es binario o no es texto UTF-8, y no se edita en TermIA.')
     await expect(win.locator(EDITOR).getByRole('button', { name: 'Mostrar en Finder' })).toBeVisible()
-    // ⌘S sobre un archivo que no se edita no hace nada.
+    // ⌘S sobre un archivo que no se edita no escribe nada.
+    const bin = join(dir, 'imagen.bin')
+    const bytes = readFileSync(bin)
+    const mtime = statSync(bin).mtimeMs
     await clickMenu(app, 'save')
+    await win.waitForTimeout(500)
+    expect(readFileSync(bin)).toEqual(bytes)
+    expect(statSync(bin).mtimeMs).toBe(mtime)
     await expect(win.locator(`${EDITOR_TABS}[data-active="true"]`)).toHaveAttribute('data-dirty', 'false')
   } finally {
     await closeApp(app)
