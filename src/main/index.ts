@@ -29,6 +29,7 @@ import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
 import { isDirectory, resolveCwd } from './pty/cwd'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
+import { createRendererGoneHandler } from './rendererCrash'
 import { createMainWindow } from './window'
 
 function readPackageJson(): Record<string, unknown> {
@@ -51,21 +52,25 @@ app.setPath(
 
 let mainWindow: BrowserWindow | null = null
 
-// Si la interfaz se cae, sus consolas quedarían huérfanas: se cierran y la
-// ventana se recarga con una consola nueva. Una sola vez cada 10 s, para no
-// entrar en un bucle si se cae al arrancar.
-let lastCrashReload = 0
+// Si la interfaz se cae, sus consolas quedarían huérfanas: se cierran, se borran
+// el conteo de ocupadas y el número del Dock, y la ventana se recarga (ver
+// rendererCrash.ts).
 function watchRendererCrash(win: BrowserWindow): void {
-  win.webContents.on('render-process-gone', (_event, details) => {
-    if (details.reason === 'clean-exit') return
-    ptyManager.disposeAll()
-    busyCount = 0
-    const now = Date.now()
-    if (now - lastCrashReload < 10_000 || win.isDestroyed()) return
-    lastCrashReload = now
-    win.webContents.reload()
+  const onGone = createRendererGoneHandler({
+    disposeConsoles: () => ptyManager.disposeAll(),
+    resetBusy: () => {
+      busyCount = 0
+    },
+    resetBadge: () => dockBadge.set(0),
+    reload: () => {
+      if (!win.isDestroyed()) win.webContents.reload()
+    },
+    now: () => Date.now()
   })
+  win.webContents.on('render-process-gone', (_event, details) => onGone(details.reason))
 }
+// El número del Dock (ver notify/DockBadge.ts).
+const dockBadge = new DockBadge((n) => app.setBadgeCount(n))
 // Consolas con un comando en curso, según la interfaz.
 let busyCount = 0
 // La interfaz pidió cerrar porque se quedó sin consolas.
@@ -207,7 +212,6 @@ void app.whenReady().then(() => {
   })
   // Avisos de Claude Code: notificación de macOS con el sonido por omisión. Un
   // clic trae la ventana y activa esa consola; sin clic, TermIA no se adelanta.
-  const dockBadge = new DockBadge((n) => app.setBadgeCount(n))
   app.on('did-become-active', () => dockBadge.reapply())
   const aliveNotifications = new Set<NotificationLike>()
   const claudeNotifier = new ClaudeNotifier({
