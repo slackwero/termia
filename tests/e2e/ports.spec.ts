@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { existsSync, readFileSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, existsSync, readFileSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -107,6 +107,13 @@ test('Puertos: el router arriba, lo tuyo con su acción y abrir un puerto con co
   await expect.poll(() => (existsSync(log) ? readFileSync(log, 'utf8') : '')).toContain(`open ${port}`)
   await expect(view.getByRole('button', { name: 'Copiar URL' })).toBeVisible()
 
+  // Salir de la vista y volver no pierde la salida de Abrir ni su «Copiar URL».
+  await win.getByRole('button', { name: 'Sistema' }).click()
+  await expect(view).toHaveCount(0)
+  await win.getByRole('button', { name: 'Puertos' }).click()
+  await expect(win.locator('[data-testid="router-output"]')).toContainText(`puerto ${port} abierto`)
+  await expect(win.getByRole('button', { name: 'Copiar URL' })).toBeVisible()
+
   await devRule.getByRole('button', { name: 'Cerrar' }).click()
   await win.locator('dialog.confirm').getByRole('button', { name: 'Cerrar' }).click()
   await expect.poll(() => readFileSync(log, 'utf8')).toContain('close 9999')
@@ -115,6 +122,60 @@ test('Puertos: el router arriba, lo tuyo con su acción y abrir un puerto con co
   await row.getByRole('button', { name: 'Terminar' }).click()
   await win.locator('dialog.confirm').getByRole('button', { name: 'Terminar' }).click()
   await expect(row).toHaveCount(0)
+
+  await closeApp(app)
+})
+
+test('Puertos: un contenedor de Docker se detiene con confirmación y su backend nunca se termina', async () => {
+  const port = await freePort()
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'termia-docker-')))
+  const log = join(tmp, 'docker.log')
+  const stopped = join(tmp, 'stopped')
+  // Un docker falso que publica `port` mientras nadie lo haya detenido.
+  const dockerBin = join(tmp, 'docker.sh')
+  writeFileSync(
+    dockerBin,
+    [
+      '#!/bin/sh',
+      'case "$1" in',
+      `  ps) [ -e "${stopped}" ] || printf 'fake-db\\tmysql:8.0\\t127.0.0.1:${port}->3306/tcp\\n' ;;`,
+      `  stop) echo "stop $2" >> "${log}"; : > "${stopped}" ;;`,
+      'esac',
+      ''
+    ].join('\n'),
+    { mode: 0o755 }
+  )
+  // El puerto lo abre un programa que se llama como el backend de Docker, lanzado
+  // desde una consola de TermIA: aun así no se debe poder terminar.
+  const backend = join(tmp, 'com.docker.backend')
+  copyFileSync(process.execPath, backend, constants.COPYFILE_FICLONE)
+  chmodSync(backend, 0o755)
+
+  const { app, win } = await launchApp({ env: { TERMIA_DOCKER_BIN: dockerBin } })
+  await typeInConsole(
+    win,
+    `"${backend}" -e "require('http').createServer((q,s)=>s.end('ok')).listen(${port},'127.0.0.1')"\n`
+  )
+  await waitForListening(port)
+  await win.getByRole('button', { name: 'Puertos' }).click()
+  const view = win.locator('[data-testid="view-ports"]')
+  const row = view.locator('[data-testid="ports-section-tuyo"] [data-testid="port"]').filter({ hasText: String(port) })
+  await expect(row).toContainText('mysql:8.0')
+  await expect(row.getByRole('button', { name: 'Terminar' })).toHaveCount(0)
+
+  // Cancelar no detiene nada.
+  await row.getByRole('button', { name: 'Detener' }).click()
+  const dialog = win.locator('dialog.confirm')
+  await expect(dialog).toContainText('¿Detener el contenedor fake-db (mysql:8.0)?')
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  expect(existsSync(log)).toBe(false)
+
+  await row.getByRole('button', { name: 'Detener' }).click()
+  await win.locator('dialog.confirm').getByRole('button', { name: 'Detener', exact: true }).click()
+  await expect.poll(() => (existsSync(log) ? readFileSync(log, 'utf8') : '')).toBe('stop fake-db\n')
+  // Sin contenedor, el puerto deja Tuyos y el backend queda en Apps sin acción.
+  await expect(row).toHaveCount(0)
+  await expect(view.locator('[data-testid="action-error"]')).toHaveCount(0)
 
   await closeApp(app)
 })

@@ -150,7 +150,7 @@ La vista tiene tres secciones, de lo que más importa a lo que menos:
 - **Tuyos:** lo que lanzaste. Lo que corre en una consola de TermIA (un clic lleva a la consola), lo que lanzaste desde cualquier terminal y tus contenedores de Docker, con su nombre y su imagen.
 - **Apps** y **macOS**, plegadas, con un resumen de nombres: programas instalados (Claude Code, tu editor, el cliente de Google Drive…) y servicios de macOS como el Receptor AirPlay.
 
-Cada puerto dice dónde escucha: **visible en tu red** (todas las interfaces), **solo esta Mac** o una dirección concreta. Los puertos se leen con `lsof` cada 5 s mientras la vista está abierta y la ventana tiene el foco.
+Cada puerto dice dónde escucha: **visible en tu red** (todas las interfaces), **solo esta Mac** o una dirección concreta. Los puertos se leen con `lsof` cada 5 s mientras la vista está abierta y la ventana tiene el foco; en cada lectura, si algún puerto lo escucha el backend de Docker, también corre `docker ps` (así que `docker ps` corre cada 5 s mientras la vista está abierta y haya puertos de Docker).
 
 Cada fila tiene a lo más una acción, siempre con confirmación:
 
@@ -160,9 +160,9 @@ Cada fila tiene a lo más una acción, siempre con confirmación:
 | Tuyos (Docker) | **Detener** el contenedor (`docker stop`) |
 | macOS | ninguna |
 
-TermIA nunca ofrece terminar el backend de Docker: escucha por todos los contenedores, y terminarlo los apagaría a todos. Si `docker` no está o no responde, esos puertos quedan en Apps como «Docker», sin acción.
+TermIA nunca ofrece terminar el backend de Docker: escucha por todos los contenedores, y terminarlo los apagaría a todos. Si `docker` no está o no responde, esos puertos quedan en Apps como «Docker», sin acción. Un contenedor creado con `--link` se muestra y se detiene por su nombre propio, no por sus alias. **Terminar** vuelve a leer los puertos antes de mandar la señal y se niega si ese PID ya no es el proceso del puerto que viste (el sistema reutiliza los PID).
 
-**Abrir un puerto en el router.** Escribes el número en **Abrir un puerto**. La confirmación ("Esto expone el puerto N de esta Mac a internet") dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac y el router no le va a llegar sin un relé. Si una regla protegida cubre el puerto, TermIA lo dice y no lo abre. Al terminar se muestra la salida del comando y, si trae una URL, un botón para copiarla.
+**Abrir un puerto en el router.** Escribes el número en **Abrir un puerto**. La confirmación ("Esto expone el puerto N de esta Mac a internet") dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac y el router no le va a llegar sin un relé. Si una regla protegida cubre el puerto, TermIA lo dice y no lo abre. Al terminar se muestra la salida del comando y, si trae una URL, un botón para copiarla; esa salida se conserva al salir de la vista y volver, hasta la siguiente lectura. Si la lectura previa de las reglas falla, el error dice que el puerto no se abrió.
 
 El comando `listar` debe imprimir una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual. A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
 

@@ -48,7 +48,7 @@ PUERTOS
 - Cada regla dice si apunta a **esta Mac** (la IP de destino es una de las IPv4 de la Mac) o a **otro equipo**.
 - En las reglas hacia esta Mac, TermIA cruza el puerto interno con la lista local: "✓ escucha", "escucha solo en esta Mac: el router no le llega" o "nada escucha en N".
 - Las protegidas llevan candado y nunca tienen Cerrar. Las demás de un solo puerto tienen **Cerrar**, con confirmación.
-- **Abrir un puerto:** un campo numérico (1 a 65535) y el botón Abrir. La confirmación dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac. Si una regla protegida del último listado cubre el puerto, se avisa antes de confirmar (y el proceso principal lo sigue impidiendo). Tras abrir se muestra la salida del comando y, si trae una URL `http(s)://`, un botón **Copiar URL**.
+- **Abrir un puerto:** un campo numérico (1 a 65535) y el botón Abrir. La confirmación dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac. Si una regla protegida del último listado cubre el puerto, se avisa antes de confirmar (y el proceso principal lo sigue impidiendo). Tras abrir se muestra la salida del comando y, si trae una URL `http(s)://`, un botón **Copiar URL**; la salida de la última acción (y su error) se guarda en el proceso principal junto con la última lectura, así sigue ahí al volver a la vista, y se limpia con la siguiente lectura. Una lectura pedida mientras otra espera o corre se une a ella. La leyenda «Reglas leídas hace…» solo sale si la lectura trajo reglas.
 - Si la lectura falla, se muestra el error del comando tal cual.
 
 ### Clasificación de los puertos locales
@@ -74,7 +74,7 @@ El proceso principal clasifica cada puerto, en este orden:
 | Apps: Docker sin identificar | ninguna |
 | macOS | ninguna |
 
-El proceso principal aplica estas reglas: solo termina PID del último listado que tengan Terminar, y solo detiene contenedores del último listado.
+El proceso principal aplica estas reglas: solo termina un PID del último listado que tenga Terminar, y la interfaz manda también el puerto: antes de la señal se vuelve a leer `lsof` y el PID, el puerto y el nombre del proceso deben seguir coincidiendo (el sistema reutiliza los PID). Solo detiene contenedores del último listado, con el nombre propio que devuelve `docker ps` (sin alias de `--link`). El backend de Docker se evalúa antes que la consola: nunca se termina. Qué puerto cubre cada regla del router se define una sola vez, en `src/shared/routerCoverage.ts`, y lo usan la interfaz y el proceso principal. `docker ps` corre cada 5 s, junto con `lsof`, mientras algún puerto lo escuche el backend de Docker.
 
 ### Presentación
 
