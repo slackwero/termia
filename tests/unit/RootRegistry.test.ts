@@ -53,6 +53,20 @@ describe('RootRegistry', () => {
     expect(await reg.isAllowed('/Users/u/Library/Application Support/x')).toBe(false)
   })
 
+  it('una consulta fallida de cwds no se guarda en caché', async () => {
+    const shellCwds = vi.fn().mockRejectedValueOnce(new Error('lsof falló')).mockResolvedValue(new Map([[100, '/Users/u/proyectos/app']]))
+    const reg = new RootRegistry({
+      shellPids: () => new Map([['c1', 100]]),
+      shellCwds,
+      projectRoot: async () => null,
+      home: HOME,
+      now: () => 0,
+    })
+    expect(await reg.isAllowed('/Users/u/proyectos/app')).toBe(false)
+    expect(await reg.isAllowed('/Users/u/proyectos/app')).toBe(true)
+    expect(shellCwds).toHaveBeenCalledTimes(2)
+  })
+
   it('cachea 2 s el resultado de shellCwds', async () => {
     let t = 0
     const { reg, shellCwds } = crear('/Users/u/proyectos/app', () => t)
@@ -135,7 +149,7 @@ describe('lsofCwds', () => {
     const m = await lsofCwds(run, [123, 456])
     expect(m.get(123)).toBe('/Users/u/p')
     expect(m.get(456)).toBe('/tmp/x y')
-    expect(run.mock.calls[0]).toEqual(['lsof', ['-a', '-d', 'cwd', '-p', '123,456', '-F0pn'], expect.anything()])
+    expect(run.mock.calls[0]).toEqual(['/usr/sbin/lsof', ['-a', '-d', 'cwd', '-p', '123,456', '-F0pn'], expect.anything()])
   })
 
   it('una ruta con un salto de línea no inyecta un pid falso', async () => {
@@ -145,12 +159,25 @@ describe('lsofCwds', () => {
     expect(m.get(123)).toBe('/tmp/x\np999\nn/Users/u/falso')
   })
 
-  it('una ejecución fallida no devuelve cwds', async () => {
-    expect((await lsofCwds(vi.fn(async () => ok('p1\0\nfcwd\0n/tmp\0\n', 1)), [1])).size).toBe(0)
-    const conError: RunResult = { ...ok('p1\0\nfcwd\0n/tmp\0\n'), error: 'ENOENT' }
-    expect((await lsofCwds(vi.fn(async () => conError), [1])).size).toBe(0)
-    const venció: RunResult = { ...ok('p1\0\nfcwd\0n/tmp\0\n'), timedOut: true }
-    expect((await lsofCwds(vi.fn(async () => venció), [1])).size).toBe(0)
+  it('código 1 con salida parcial devuelve los pids vivos y solo los pedidos', async () => {
+    const run = vi.fn(async () => ok('p1\0\nfcwd\0n/tmp/a\0\np77\0\nfcwd\0n/ajeno\0\n', 1))
+    const m = await lsofCwds(run, [1, 999999])
+    expect([...m.entries()]).toEqual([[1, '/tmp/a']])
+  })
+
+  it('un error, un tiempo agotado o una cancelación se tratan como fallo', async () => {
+    const base = ok('p1\0\nfcwd\0n/tmp\0\n')
+    await expect(lsofCwds(vi.fn(async () => ({ ...base, error: 'ENOENT' })), [1])).rejects.toThrow()
+    await expect(lsofCwds(vi.fn(async () => ({ ...base, timedOut: true })), [1])).rejects.toThrow()
+    await expect(lsofCwds(vi.fn(async () => ({ ...base, canceled: true })), [1])).rejects.toThrow()
+  })
+
+  it('lsof se ejecuta por ruta absoluta y con LC_ALL UTF-8', async () => {
+    const run = vi.fn(async () => ok(''))
+    await lsofCwds(run, [1])
+    const [file, , opts] = run.mock.calls[0] as unknown as [string, string[], { env: Record<string, string> }]
+    expect(file).toBe('/usr/sbin/lsof')
+    expect(opts.env.LC_ALL).toBe('en_US.UTF-8')
   })
 
   it('sin pids no ejecuta nada', async () => {

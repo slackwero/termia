@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { FileWatcher } from '../../src/main/files/FileWatcher'
 import type { FilesChange } from '../../src/shared/files'
+import { lsofCwds } from '../../src/main/files/RootRegistry'
+import { spawn } from 'node:child_process'
 import { FileService, gitIgnoredNames, hashOf } from '../../src/main/files/FileService'
 import type { RootRegistry } from '../../src/main/files/RootRegistry'
 import { runCommand } from '../../src/main/exec/run'
@@ -70,6 +72,26 @@ describe('FileWatcher con fs.watch real', () => {
       expect(emitidos[0]).toEqual({ root: dir, rel: '', kind: 'dir' })
     } finally {
       fw.dispose()
+    }
+  })
+})
+
+describe('lsofCwds con lsof real', () => {
+  it('lee un cwd con ñ aunque el proceso principal no tenga LANG, y tolera un pid muerto', async () => {
+    const dir = join(base, 'diseño año')
+    mkdirSync(dir)
+    const hijo = spawn('/bin/sleep', ['30'], { cwd: dir, stdio: 'ignore' })
+    const previo = { LANG: process.env.LANG, LC_ALL: process.env.LC_ALL }
+    delete process.env.LANG
+    delete process.env.LC_ALL
+    try {
+      await new Promise((r) => setTimeout(r, 100))
+      const m = await lsofCwds(runCommand, [hijo.pid as number, 999999])
+      expect(m.get(hijo.pid as number)).toBe(dir)
+    } finally {
+      if (previo.LANG !== undefined) process.env.LANG = previo.LANG
+      if (previo.LC_ALL !== undefined) process.env.LC_ALL = previo.LC_ALL
+      hijo.kill()
     }
   })
 })

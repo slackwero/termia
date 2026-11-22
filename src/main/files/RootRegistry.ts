@@ -58,7 +58,13 @@ export class RootRegistry {
     const t = this.now()
     if (this.cache && t - this.cache.at < CACHE_MS) return this.cache.roots
     const pids = [...this.deps.shellPids().values()]
-    const cwds = pids.length > 0 ? await this.deps.shellCwds(pids) : new Map<number, string>()
+    let cwds: Map<number, string>
+    try {
+      cwds = pids.length > 0 ? await this.deps.shellCwds(pids) : new Map<number, string>()
+    } catch {
+      // Una consulta fallida no se guarda en caché: se reintenta en la siguiente.
+      return new Set()
+    }
     const roots = new Set<string>()
     for (const cwd of cwds.values()) {
       roots.add(await canonica(cwd))
@@ -70,20 +76,30 @@ export class RootRegistry {
   }
 }
 
+const LSOF = '/usr/sbin/lsof'
+// runCommand reemplaza el entorno entero. Sin LC_ALL UTF-8 (la app abierta desde
+// el Finder no trae LANG) lsof escapa los bytes no ASCII y `diseño` llega como
+// `dise\xc3\xb1o`.
+const LSOF_ENV = { LC_ALL: 'en_US.UTF-8', PATH: '/usr/sbin:/usr/bin:/bin' }
+
 // cwd de cada proceso con `lsof -F0pn`: los campos terminan en NUL, así que un
-// nombre con saltos de línea no puede fingir otro registro. Una ejecución
-// fallida (código distinto de 0, error o tiempo agotado) no da ningún cwd.
+// nombre con saltos de línea no puede fingir otro registro. lsof sale con
+// código 1 si algún pid pedido ya no existe, pero igual imprime los demás: solo
+// un error, el tiempo agotado o la cancelación se tratan como fallo (se lanza,
+// para que nadie guarde en caché un resultado vacío). Se conservan solo los
+// pids pedidos.
 export async function lsofCwds(run: typeof runCommand, pids: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>()
   if (pids.length === 0) return out
-  const r = await run('lsof', ['-a', '-d', 'cwd', '-p', pids.join(','), '-F0pn'], { timeoutMs: 5000 })
-  if (r.error || r.timedOut || r.canceled || r.code !== 0) return out
+  const pedidos = new Set(pids)
+  const r = await run(LSOF, ['-a', '-d', 'cwd', '-p', pids.join(','), '-F0pn'], { timeoutMs: 5000, env: LSOF_ENV })
+  if (r.error || r.timedOut || r.canceled) throw new Error('lsof falló')
   let pid: number | null = null
   for (const campo of r.stdout.split('\0')) {
     // Tras cada registro lsof deja un salto de línea que abre el campo siguiente.
     const f = campo.startsWith('\n') ? campo.slice(1) : campo
     if (f.startsWith('p')) pid = /^\d+$/.test(f.slice(1)) ? Number(f.slice(1)) : null
-    else if (f.startsWith('n') && pid !== null) out.set(pid, f.slice(1))
+    else if (f.startsWith('n') && pid !== null && pedidos.has(pid)) out.set(pid, f.slice(1))
   }
   return out
 }
