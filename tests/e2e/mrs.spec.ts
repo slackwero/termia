@@ -35,6 +35,22 @@ test('la vista Merge requests muestra el PR de la rama, su pipeline fallido y lo
   await expect(view).toContainText('ESTA RAMA')
   await expect(view.locator('[data-testid="mr-current"]')).toContainText('Arreglar la integración continua')
   await expect(win.locator('[data-testid="mr-pipeline"]')).toContainText('Falló')
+  const chip = win.locator('[data-testid="mr-chip"]')
+  await expect(chip).toHaveAttribute('data-state', 'failed')
+  await expect(chip).toHaveClass(/mr-chip--failed/)
+  // El chip se pinta con --fail (rojo), no con el gris por omisión.
+  const colors = await win.evaluate(() => ({
+    chip: getComputedStyle(document.querySelector('[data-testid="mr-chip"]')!).backgroundColor,
+    fail: (() => {
+      const probe = document.createElement('i')
+      probe.style.background = 'var(--fail)'
+      document.body.appendChild(probe)
+      const c = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return c
+    })()
+  }))
+  expect(colors.chip).toBe(colors.fail)
   await expect(win.locator('[data-testid="mr-job"]')).toContainText('test · npm test')
   await expect(view).toContainText('ABIERTOS')
   await expect(view.locator('[data-testid="mr"]')).toHaveCount(2)

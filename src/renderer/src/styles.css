@@ -1118,6 +1118,15 @@ button {
   background: var(--muted);
 }
 
+.mr-chip {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--muted);
+  color: #111;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .mr-dot--success,
 .mr-chip--success {
   background: var(--ok);
@@ -1129,7 +1138,9 @@ button {
 }
 
 .mr-dot--running,
-.mr-chip--running {
+.mr-chip--running,
+.mr-dot--pending,
+.mr-chip--pending {
   background: var(--claude);
 }
 
@@ -1146,15 +1157,6 @@ button {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.mr-chip {
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: var(--muted);
-  color: #111;
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .mr-pipeline__ref,

@@ -36,7 +36,7 @@ function Pipeline({ pipeline, now }: { pipeline: ForgePipeline; now: number }): 
   return (
     <div className="mr-pipeline" data-testid="mr-pipeline">
       <div className="mr-pipeline__head">
-        <span className={`mr-chip mr-chip--${pipeline.state}`}>{STATE_LABEL[pipeline.state]}</span>
+        <span className={`mr-chip mr-chip--${pipeline.state}`} data-state={pipeline.state} data-testid="mr-chip">{STATE_LABEL[pipeline.state]}</span>
         <span className="mr-pipeline__ref">{pipeline.ref}</span>
         {!Number.isNaN(when) && <span className="mr-pipeline__when">{relativeTime(when, now)}</span>}
         {pipeline.url && (

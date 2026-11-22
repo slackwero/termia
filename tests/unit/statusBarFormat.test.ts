@@ -32,8 +32,11 @@ describe('formatGitSummary', () => {
   it('usa el plural donde corresponde', () => {
     expect(formatGitSummary({ ...base, staged: 2, unstaged: 0, untracked: 0 }).changesTitle).toBe('2 preparados')
   })
-  it('sin remota', () => {
-    expect(formatGitSummary({ ...base, upstream: null })).toMatchObject({ aheadBehind: null, aheadBehindTitle: 'sin remota' })
+  it('sin rama remota', () => {
+    expect(formatGitSummary({ ...base, upstream: null })).toMatchObject({
+      aheadBehind: 'sin rama remota',
+      aheadBehindTitle: 'Esta rama no sigue a ninguna rama remota (git push -u la conecta)'
+    })
   })
   it('atrás y adelante a la vez', () => {
     expect(formatGitSummary({ ...base, ahead: 2, behind: 5 }).aheadBehind).toBe('↑2 ↓5')

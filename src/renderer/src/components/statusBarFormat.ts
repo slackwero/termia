@@ -27,7 +27,8 @@ export function formatGitSummary(g: GitInfo): GitSummary {
   if (g.partial || g.branch === null) {
     // Parcial no sabe de la remota; suelto no tiene rama que seguir.
   } else if (g.upstream === null) {
-    aheadBehindTitle = 'sin remota'
+    aheadBehind = 'sin rama remota'
+    aheadBehindTitle = 'Esta rama no sigue a ninguna rama remota (git push -u la conecta)'
   } else {
     const text: string[] = []
     const title: string[] = []

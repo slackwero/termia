@@ -3,10 +3,12 @@ import type { AwakeHolder, ServiceState, ServiceStatus, SystemSnapshot } from '.
 import { startPolling } from '../../state/polling'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { actionErrorMessage } from './actionError'
+import { formatSince, sinceSpan } from './formatSince'
 
 const STATE_LABEL: Record<ServiceState, string> = { on: 'Encendido', off: 'Apagado', unknown: 'Sin estado' }
 
 function HolderRow({ h, onTerminate }: { h: AwakeHolder; onTerminate: () => void }): React.JSX.Element {
+  const since = formatSince(h.since)
   return (
     <li className="system__item" data-testid="holder">
       <div className="system__line">
@@ -21,7 +23,7 @@ function HolderRow({ h, onTerminate }: { h: AwakeHolder; onTerminate: () => void
         )}
       </div>
       <span className="system__muted">{h.kinds.join(', ') || 'Impide el reposo'}</span>
-      {h.since && <span className="system__muted">Desde hace {h.since}</span>}
+      {since && <span className="system__muted">Desde {since}</span>}
       {h.parent && <span className="system__muted">Lanzado por {h.parent}</span>}
     </li>
   )
@@ -159,7 +161,7 @@ export function SystemView(): React.JSX.Element {
       )}
       {asking && (
         <ConfirmDialog
-          message={`¿Terminar ${asking.process} (PID ${asking.pid})?${asking.since ? ` Lleva ${asking.since} impidiendo el reposo.` : ''}`}
+          message={`¿Terminar ${asking.process} (PID ${asking.pid})?${sinceSpan(asking.since) ? ` Lleva ${sinceSpan(asking.since)} impidiendo el reposo.` : ''}`}
           confirmLabel="Terminar"
           cancelLabel="Cancelar"
           onCancel={() => setAsking(null)}
