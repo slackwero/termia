@@ -27,8 +27,12 @@ const TIMEOUT_MS = 120_000
 // redactSecrets, y de la salida solo se conserva el final.
 export function buildExplainPrompt(r: ExplainRequest): string {
   const commandLine = redactSecrets(cleanText(r.commandLine, 4000))
-  const cleaned = redactSecrets(cleanText(r.output, Number.MAX_SAFE_INTEGER))
-  const output = Array.from(cleaned).slice(-MAX_OUTPUT_CHARS).join('')
+  // Se recorta antes de redactar (con margen, para no partir un secreto en el
+  // borde) y otra vez después: así la redacción trabaja sobre un texto acotado.
+  const tail = Array.from(cleanText(r.output, Number.MAX_SAFE_INTEGER))
+    .slice(-(MAX_OUTPUT_CHARS + 4000))
+    .join('')
+  const output = Array.from(redactSecrets(tail)).slice(-MAX_OUTPUT_CHARS).join('')
   return [
     'Un comando de mi terminal falló. Explícame qué falló y cómo arreglarlo, en español, en texto plano, en menos de 12 líneas.',
     '',

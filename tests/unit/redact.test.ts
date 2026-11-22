@@ -65,4 +65,20 @@ describe('redactSecrets', () => {
       expect(redactSecrets(entrada)).toBe(esperado)
     })
   })
+
+  it('oculta un arreglo JSON completo', () => {
+    expect(redactSecrets('{"token": ["a", "b"]}')).toBe('{"token": [oculto]}')
+    expect(redactSecrets('{"token": ["a"]}')).toBe('{"token": [oculto]}')
+  })
+
+  it('es lineal con una cadena larga sin espacios', () => {
+    const entrada = 'a.'.repeat(20000) + ' token=x'
+    const t0 = performance.now()
+    const out = redactSecrets(entrada)
+    expect(performance.now() - t0).toBeLessThan(100)
+    expect(out.endsWith('token=[oculto]')).toBe(true)
+    const t1 = performance.now()
+    redactSecrets('a.'.repeat(20000) + 'password: x')
+    expect(performance.now() - t1).toBeLessThan(100)
+  })
 })

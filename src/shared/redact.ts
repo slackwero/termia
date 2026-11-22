@@ -7,7 +7,7 @@ const PEM = /-----BEGIN ([A-Z ]*PRIVATE KEY[A-Z ]*)-----[\s\S]*?(?:-----END \1--
 const AUTH_HEADER = /(["']?Authorization["']?\s*:\s*)(?:"[^"]*"|'[^']*'|[^\r\n]*)/gi
 const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi
 // Credenciales dentro de una URL: esquema://usuario:clave@host.
-const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/gi
+const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]{0,15}:\/\/[^\s:/@]{1,200}:)[^\s@/]{1,200}(?=@)/gi
 const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g
 const TOKENS: RegExp[] = [
   /\bgl(?:pat|ptt|dt|rt|soat|cbt)-[A-Za-z0-9_-]{10,}/g,
@@ -23,14 +23,17 @@ const KEY_WORDS = 'token|password|passwd|secret|api[_-]?key|access[_-]?key|priva
 // token=abc, "password": "x", password: hunter2, SECRET="x y". Exige el
 // separador: la palabra sola ("fix token parsing") no se toca.
 const KEY_VALUE = new RegExp(
-  `\\b([\\w.-]*(?:${KEY_WORDS})[\\w.-]*)(["']?\\s*[=:]\\s*)("[^"\\n]*"|'[^'\\n]*'|[^\\s"']+)`,
+  `\\b([\\w.-]{0,64}(?:${KEY_WORDS})[\\w.-]{0,64})(["']?\\s*[=:]\\s*)("[^"\\n]*"|'[^'\\n]*'|\\[[^\\]\\n]*\\]|[^\\s"']+)`,
   'gi'
 )
 // Con «:» y una clave de contraseña o secreto, un valor sin comillas llega hasta
 // el fin de línea (puede tener espacios): «password: mi frase larga».
-const LINE_VALUE = /\b([\w.-]*(?:password|passwd|secret)[\w.-]*)(["']?\s*:\s*)(?!["'[\s])[^\r\n]+/gi
+const LINE_VALUE = /\b([\w.-]{0,64}(?:password|passwd|secret)[\w.-]{0,64})(["']?\s*:\s*)(?!["'[\s])[^\r\n]+/gi
 // Opciones de línea de comandos con el valor separado por espacio.
-const FLAG_VALUE = new RegExp(`(\\B--[\\w-]*(?:${KEY_WORDS})[\\w-]*\\s+)(?!-)("[^"\\n]*"|'[^'\\n]*'|\\S+)`, 'gi')
+const FLAG_VALUE = new RegExp(
+  `(\\B--[\\w-]{0,64}(?:${KEY_WORDS})[\\w-]{0,64}\\s+)(?!-)("[^"\\n]*"|'[^'\\n]*'|\\S+)`,
+  'gi'
+)
 
 // Reemplaza por «[oculto]» los secretos que reconoce antes de mandar un texto
 // afuera. No es exhaustiva: cubre los formatos más comunes.
