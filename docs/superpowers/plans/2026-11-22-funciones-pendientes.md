@@ -155,7 +155,7 @@ app.copyText(text: string): void                                                
 
 ---
 
-### Tarea 1: ejecutar programas externos, PATH de login y limpieza de texto
+### Task 1: ejecutar programas externos, PATH de login y limpieza de texto
 
 **Archivos:**
 - Crear: `src/main/exec/run.ts`, `src/main/exec/toolEnv.ts`, `src/main/testOverrides.ts` y `src/shared/sanitize.ts`.
@@ -203,7 +203,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: ejecución de programas externos con tiempo límite y PATH de login`.
 
-### Tarea 2: `config.json` local
+### Task 2: `config.json` local
 
 **Archivos:**
 - Crear: `src/main/config/localConfig.ts`.
@@ -245,7 +245,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: configuración local para servicios, reenvío de puertos y GitLab`.
 
-### Tarea 3: estado de git en el proceso principal
+### Task 3: estado de git en el proceso principal
 
 **Archivos:**
 - Crear: `src/shared/git.ts`, `src/main/git/parseStatus.ts` y `src/main/git/GitStatusReader.ts`.
@@ -289,7 +289,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: estado de git por carpeta en el proceso principal`.
 
-### Tarea 4: barra de estado y git en la interfaz
+### Task 4: barra de estado y git en la interfaz
 
 **Archivos:**
 - Crear: `src/renderer/src/components/StatusBar.tsx` y `src/renderer/src/state/gitPolling.ts`.
@@ -345,7 +345,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: barra de estado con la rama y el estado de git de la consola`.
 
-### Tarea 5: Claude explica el error, en el proceso principal
+### Task 5: Claude explica el error, en el proceso principal
 
 **Archivos:**
 - Crear: `src/shared/explain.ts`, `src/shared/redact.ts` y `src/main/claude/ClaudeExplainer.ts`.
@@ -398,7 +398,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: explicar el último error con Claude Code, sin herramientas ni sesión guardada`.
 
-### Tarea 6: "Explicar" en la interfaz
+### Task 6: "Explicar" en la interfaz
 
 **Archivos:**
 - Crear: `src/renderer/src/terminal/commandOutput.ts` y `src/renderer/src/components/ExplainPanel.tsx`.
@@ -458,7 +458,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: botón y panel para que Claude explique el último error`.
 
-### Tarea 7: barra de actividad con vistas y la vista Consolas abiertas
+### Task 7: barra de actividad con vistas y la vista Consolas abiertas
 
 **Archivos:**
 - Crear: `src/renderer/src/components/Sidebar.tsx` y `src/renderer/src/components/consoles/ConsolesView.tsx`.
@@ -496,7 +496,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: la barra de actividad cambia de vista y la vista de consolas abiertas`.
 
-### Tarea 8: sesiones de Claude Code en el proceso principal
+### Task 8: sesiones de Claude Code en el proceso principal
 
 **Archivos:**
 - Crear: `src/shared/sessions.ts` y `src/main/claude/sessions.ts`.
@@ -535,7 +535,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: lectura de las sesiones de Claude Code por proyecto`.
 
-### Tarea 9: la vista Sesiones y retomar una sesión
+### Task 9: la vista Sesiones y retomar una sesión
 
 **Archivos:**
 - Crear: `src/renderer/src/components/sessions/SessionsView.tsx`.
@@ -574,7 +574,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: vista de sesiones de Claude Code para retomarlas`.
 
-### Tarea 10: Sistema en el proceso principal (`caffeinate` y servicios)
+### Task 10: Sistema en el proceso principal (`caffeinate` y servicios)
 
 **Archivos:**
 - Crear: `src/shared/system.ts`, `src/main/system/pmset.ts`, `src/main/system/CaffeinateManager.ts`, `src/main/system/ServicesManager.ts` y `src/main/system/SystemService.ts`, que junta las dos y emite el snapshot.
@@ -622,7 +622,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: caffeinate propio, quién mantiene despierta la Mac y servicios configurables`.
 
-### Tarea 11: la vista Sistema y el ícono de la barra de menú
+### Task 11: la vista Sistema y el ícono de la barra de menú
 
 **Archivos:**
 - Crear:
@@ -666,7 +666,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: vista Sistema e ícono en la barra de menú con límites, caffeinate y servicios`.
 
-### Tarea 12: Puertos en el proceso principal
+### Task 12: Puertos en el proceso principal
 
 **Archivos:**
 - Crear: `src/shared/ports.ts`, `src/main/ports/lsof.ts`, `src/main/ports/routerRules.ts` y `src/main/ports/PortsService.ts`.
@@ -713,7 +713,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: puertos que escuchan y reenvío configurable en el router`.
 
-### Tarea 13: la vista Puertos
+### Task 13: la vista Puertos
 
 **Archivos:**
 - Crear: `src/renderer/src/components/ports/PortsView.tsx`.
@@ -750,7 +750,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: vista de puertos con reenvío en el router y confirmación`.
 
-### Tarea 14: MRs y pipelines en el proceso principal
+### Task 14: MRs y pipelines en el proceso principal
 
 **Archivos:**
 - Crear: `src/shared/forge.ts`, `src/main/forge/remote.ts`, `src/main/forge/github.ts`, `src/main/forge/gitlab.ts` y `src/main/forge/ForgeService.ts`.
@@ -803,7 +803,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: merge requests y pipelines de GitHub (gh) y GitLab (API con token del Llavero)`.
 
-### Tarea 15: la vista Merge requests
+### Task 15: la vista Merge requests
 
 **Archivos:**
 - Crear: `src/renderer/src/components/mrs/MergeRequestsView.tsx`.
@@ -843,7 +843,7 @@ app.copyText(text: string): void                                                
 
 - [ ] **Paso 5: commit** `feat: vista de merge requests y pipelines de la rama`.
 
-### Tarea 16: README, revisión final y app
+### Task 16: README, revisión final y app
 
 **Archivos:**
 - Modificar: `README.md`. Reemplazar "Lo que viene" por las secciones nuevas: Barra de estado y git, Explicar con Claude, Sesiones, Sistema y barra de menú, Puertos, Merge requests y pipelines, y `config.json`. Usar el mismo JSON de ejemplo de la spec, con nombres genéricos.
