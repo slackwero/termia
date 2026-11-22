@@ -12,6 +12,24 @@ test('todos los botones de la barra de actividad están habilitados', async () =
   await closeApp(app)
 })
 
+test('Sesiones lleva a Clawd y Sistema un ícono de servicios, del mismo color que los demás', async () => {
+  const { app, win } = await launchApp()
+  try {
+    const sessions = win.getByRole('button', { name: 'Sesiones de Claude Code' })
+    const system = win.getByRole('button', { name: 'Sistema' })
+    await expect(sessions.locator('svg[data-icon="clawd"]')).toHaveCount(1)
+    await expect(system.locator('svg[data-icon="servicios"]')).toHaveCount(1)
+    // Rutas está activa al arrancar: Sesiones y Puertos, inactivos, comparan su color.
+    const color = (name: string): Promise<string> =>
+      win.getByRole('button', { name }).locator('svg').evaluate((el) => getComputedStyle(el).color)
+    expect(await color('Sesiones de Claude Code')).toBe(await color('Puertos'))
+    const fill = await sessions.locator('svg path').evaluate((el) => getComputedStyle(el).fill)
+    expect(fill).toBe(await color('Puertos'))
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('la vista Consolas abiertas lista las consolas y activa la que se toca', async () => {
   const { app, win } = await launchApp()
   await expect(win.locator('[data-testid="tab"]')).toHaveCount(1)

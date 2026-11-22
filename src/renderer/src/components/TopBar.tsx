@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NO_LIMITS, formatAge, isFiveHourStale, type LimitsSnapshot } from '../../../shared/limits'
 import { appStore, useAppState } from '../state/store'
+import { ClawdIcon } from './ClawdIcon'
 
 const WARNING_AT = 80
 const AGE_REFRESH_MS = 30_000
@@ -22,29 +23,6 @@ function Meter(p: { label: string; value: number | null; stale?: boolean; resets
       </span>
       <span className="meter__value">{Math.round(p.value)} %</span>
     </div>
-  )
-}
-
-// Clawd, la mascota de Claude Code, en los mismos píxeles de su pantalla de inicio.
-// Allí cada píxel es un cuarto de carácter, el doble de alto que de ancho: por eso
-// la cuadrícula de 16×5 se estira a 24×15.
-function ClaudeMascot(): React.JSX.Element {
-  return (
-    <svg
-      className="limits__mascot"
-      role="img"
-      aria-label="Claude"
-      viewBox="1 0 16 5"
-      width="24"
-      height="15"
-      preserveAspectRatio="none"
-      shapeRendering="crispEdges"
-    >
-      <path
-        fill="currentColor"
-        d="M3 0h12v1H3zM3 1h2v1H3zM6 1h6v1H6zM13 1h2v1h-2zM1 2h16v1H1zM3 3h12v1H3zM4 4h1v1H4zM6 4h1v1H6zM11 4h1v1h-1zM13 4h1v1h-1z"
-      />
-    </svg>
   )
 }
 
@@ -109,7 +87,7 @@ export function TopBar(): React.JSX.Element {
             : 'Los límites llegan desde la statusline de Claude Code. Ver el README.'
         }
       >
-        <ClaudeMascot />
+        <ClawdIcon className="limits__mascot" label="Claude" />
         <Meter label="5 h" value={limits.fiveHour} stale={isFiveHourStale(limits, now)} resetsAt={limits.fiveHourResetsAt} />
         <Meter label="7 días" value={limits.sevenDay} resetsAt={limits.sevenDayResetsAt} />
         {!hasData && <span className="limits__age">sin dato</span>}
