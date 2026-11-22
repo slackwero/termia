@@ -43,7 +43,8 @@ export interface RouterResult {
   ok: boolean
   rules: RouterRule[] | null
   other: string[]
-  output: string
+  output: string // lo que imprimió el comando de lectura
+  actionOutput: string | null // lo que imprimió la última acción (Abrir o Cerrar), hasta la siguiente lectura
   error: string | null
   readAt: number | null // cuándo se leyeron las reglas (ms); null si no hubo lectura
 }

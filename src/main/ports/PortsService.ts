@@ -39,6 +39,8 @@ export class PortsService {
   private lastContainers = new Set<string>()
   private lastRules: RouterRule[] = []
   private lastRead: RouterResult | null = null
+  private lastAction: { output: string; error: string | null } | null = null
+  private pendingList: Promise<RouterResult> | null = null
   private queue: Promise<void> = Promise.resolve()
   private readonly abort = new AbortController()
 
@@ -152,45 +154,76 @@ export class PortsService {
 
   // Las acciones del router van de una en una: dos scripts a la vez contra un
   // router lento se pisarían, y el último listado podría ser uno viejo.
+  // Una lectura pedida mientras otra espera o corre (p. ej. al volver a la vista
+  // durante la lectura inicial) se une a ella en vez de repetirla.
   routerList(): Promise<RouterResult> {
-    return this.enqueue(async () => {
+    if (this.pendingList) return this.pendingList
+    const job = this.enqueue(async () => {
       const forward = await this.forward()
-      return this.runList(forward.list)
+      await this.runList(forward.list)
+      return this.snapshot()
     })
+    this.pendingList = job
+    const clear = (): void => {
+      if (this.pendingList === job) this.pendingList = null
+    }
+    job.then(clear, clear)
+    return job
   }
 
-  // La última lectura del router, correcta o no, sin volver a leerlo.
+  // La última lectura del router y, si hubo, lo que dejó la última acción, sin volver a leerlo.
   routerLast(): RouterResult | null {
-    return this.lastRead
+    return this.lastRead ? this.snapshot() : null
+  }
+
+  // La lectura más la acción que la siguió: lo que ve la interfaz al volver a la vista.
+  private snapshot(): RouterResult {
+    const read = this.lastRead!
+    const act = this.lastAction
+    return {
+      ...read,
+      ok: read.ok && (act?.error ?? null) === null,
+      error: act?.error ?? read.error,
+      actionOutput: act ? act.output : null
+    }
   }
 
   routerOpen(port: number): Promise<RouterResult> {
+    this.pendingList = null // una lectura pedida después de esto debe ir tras la acción
     return this.enqueue(async () => {
       const forward = await this.forward()
       const cmd = fillPort(forward.open, port)
       // Sin una lectura correcta no se sabe si una regla protegida cubre el puerto.
       if (!this.lastRead?.ok) {
         const read = await this.runList(forward.list)
-        if (!read.ok) return { ...read, error: `No se abrió el puerto ${port}: ${read.error ?? 'no se pudo leer el router'}` }
+        if (!read.ok) {
+          this.lastAction = { output: '', error: `No se abrió el puerto ${port}: ${read.error ?? 'no se pudo leer el router'}` }
+          return this.snapshot()
+        }
       }
       if (this.coveringRules(port).some((r) => r.protected)) {
         throw new InvalidInputError('ese puerto está cubierto por una regla protegida del router')
       }
-      const action = await this.runAction(cmd)
-      const list = await this.runList(forward.list)
-      return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
+      return this.act(cmd, forward.list)
     })
   }
 
   routerClose(port: number): Promise<RouterResult> {
+    this.pendingList = null
     return this.enqueue(async () => {
       const forward = await this.forward()
       const cmd = fillPort(forward.close, port)
       if (!this.isClosable(port)) throw new InvalidInputError('ese puerto no es una regla cerrable de la lista')
-      const action = await this.runAction(cmd)
-      const list = await this.runList(forward.list)
-      return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
+      return this.act(cmd, forward.list)
     })
+  }
+
+  // Corre la acción y vuelve a leer las reglas; la salida de la acción queda guardada.
+  private async act(cmd: string[], list: string[]): Promise<RouterResult> {
+    const action = await this.runAction(cmd)
+    await this.runList(list)
+    this.lastAction = { output: action.output, error: action.error }
+    return this.snapshot()
   }
 
   // El cierre es por puerto: solo se permite si exactamente una regla del último
@@ -258,9 +291,10 @@ export class PortsService {
     // con datos caducos. Sin lectura válida, routerOpen vuelve a leer.
     this.lastRules = []
     this.lastRead = null
+    this.lastAction = null
     const r = await this.execute(spec, ROUTER_LIST_TIMEOUT_MS)
     if (!r.ok) {
-      this.lastRead = { ok: false, rules: null, other: [], output: r.output, error: r.error, readAt: this.d.now() }
+      this.lastRead = { ok: false, rules: null, other: [], output: r.output, actionOutput: null, error: r.error, readAt: this.d.now() }
       return this.lastRead
     }
     const parsed = parseRouterList(r.stdout)
@@ -278,7 +312,7 @@ export class PortsService {
       }
     })
     this.lastRules = rules
-    this.lastRead = { ok: true, rules, other: parsed.other.map((l) => cleanText(l, 200)), output: r.output, error: null, readAt: this.d.now() }
+    this.lastRead = { ok: true, rules, other: parsed.other.map((l) => cleanText(l, 200)), output: r.output, actionOutput: null, error: null, readAt: this.d.now() }
     return this.lastRead
   }
 }

@@ -37,6 +37,7 @@ function make(
     docker?: Partial<RunResult>
     localAddresses?: string[] | (() => string[])
     gate?: (args: string[]) => Promise<void> | undefined
+    actionFails?: string // «abrir» y «cerrar» salen con error y este mensaje
     listStderr?: string // el comando «listar» sale con error y este mensaje
   } = {}
 ) {
@@ -49,6 +50,7 @@ function make(
     await opts.gate?.(args)
     if (args[0] === 'listar' && opts.listStderr) return { ...ok(''), code: 1, stderr: opts.listStderr }
     if (args[0] === 'listar') return ok(opts.rules ?? RULES)
+    if (opts.actionFails) return { ...ok('salida parcial'), code: 1, stderr: opts.actionFails }
     return ok('hecho')
   })
   const tools = {
@@ -341,5 +343,59 @@ describe('PortsService', () => {
     expect(r.ok).toBe(false)
     expect(r.error).toBe('No se abrió el puerto 3000: router sin respuesta')
     expect(run.mock.calls.some((c) => c[1][0] === 'abrir')).toBe(false)
+  })
+
+  it('dos lecturas del router a la vez comparten una sola ejecución de «listar»', async () => {
+    let release!: () => void
+    const hold = new Promise<void>((r) => (release = r))
+    const { service, run } = make({ gate: (args) => (args[0] === 'listar' ? hold : undefined) })
+    const first = service.routerList()
+    const second = service.routerList() // p. ej. la vista se vuelve a abrir durante la lectura inicial
+    await new Promise((r) => setTimeout(r, 20))
+    release()
+    const [a, b] = await Promise.all([first, second])
+    expect(run.mock.calls.filter((c) => c[1][0] === 'listar')).toHaveLength(1)
+    expect(b).toEqual(a)
+    // Ya terminada, una lectura nueva sí vuelve a leer.
+    await service.routerList()
+    expect(run.mock.calls.filter((c) => c[1][0] === 'listar')).toHaveLength(2)
+  })
+
+  it('una lectura pedida después de una acción en fila no se une a una anterior a ella', async () => {
+    let release!: () => void
+    const hold = new Promise<void>((r) => (release = r))
+    let firstList = true
+    const { service, run } = make({
+      gate: (args) => {
+        if (args[0] !== 'listar' || !firstList) return undefined
+        firstList = false
+        return hold
+      }
+    })
+    const read = service.routerList()
+    const open = service.routerOpen(3000)
+    const later = service.routerList()
+    await new Promise((r) => setTimeout(r, 20))
+    release()
+    await Promise.all([read, open, later])
+    // lectura inicial, lectura previa de la acción no (ya había lectura), la de después de abrir y la tardía.
+    const orden = run.mock.calls.map((c) => c[1][0]).filter((x) => x === 'listar' || x === 'abrir')
+    expect(orden).toEqual(['listar', 'abrir', 'listar', 'listar'])
+  })
+
+  it('routerLast conserva la salida de Abrir y se limpia con la siguiente lectura', async () => {
+    const { service } = make()
+    expect(service.routerLast()).toBeNull()
+    await service.routerOpen(3000)
+    expect(service.routerLast()).toMatchObject({ ok: true, actionOutput: 'hecho', error: null })
+    await service.routerList()
+    expect(service.routerLast()?.actionOutput).toBeNull()
+  })
+
+  it('routerLast conserva también el error de una acción que falló', async () => {
+    const { service } = make({ actionFails: 'el router rechazó la regla' })
+    const r = await service.routerOpen(3000)
+    expect(r).toMatchObject({ ok: false, error: 'el router rechazó la regla', actionOutput: 'salida parcial' })
+    expect(service.routerLast()).toEqual(r)
   })
 })

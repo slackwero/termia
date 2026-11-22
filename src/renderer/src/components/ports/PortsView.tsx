@@ -78,7 +78,7 @@ export function PortsView(): React.JSX.Element {
       .then((r) => {
         if (!alive.current) return
         setRouter(r)
-        if (kind === 'action') setActionOutput(r.output || null)
+        setActionOutput(r.actionOutput || null)
       })
       .catch((err: unknown) => alive.current && setActionError(actionErrorMessage(err)))
       .finally(() => {
@@ -102,8 +102,10 @@ export function PortsView(): React.JSX.Element {
         if (!r.configured) return
         const last = await window.termia.ports.routerLast()
         if (!alive.current) return
-        if (last) setRouter(last)
-        else runRouter(() => window.termia.ports.routerList(), 'read')
+        if (last) {
+          setRouter(last)
+          setActionOutput(last.actionOutput || null)
+        } else runRouter(() => window.termia.ports.routerList(), 'read')
       })
       .catch(() => undefined)
     return () => {
