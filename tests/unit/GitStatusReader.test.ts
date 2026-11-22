@@ -14,7 +14,7 @@ function setup(opts: { files?: Record<string, string>; status?: RunResult; repo?
   const reader = new GitStatusReader({
     run: async (_f, args, o) => {
       calls.push({ args, timeoutMs: o.timeoutMs })
-      if (args.includes('--show-toplevel')) return opts.repo === false ? fail : ok('/r\n/r/.git\n')
+      if (args.includes('--show-toplevel')) return opts.repo === false ? fail : args[1] === '/otra' ? ok('/otra\n/otra/.git\n') : ok('/r\n/r/.git\n')
       if (args.includes('--abbrev-ref')) return ok('feature\n')
       return opts.status ?? ok(STATUS_OUT)
     },
@@ -127,5 +127,12 @@ describe('GitStatusReader', () => {
     s.advance(1100)
     await s.reader.read('/r')
     expect(s.statusCalls()).toBe(2)
+  })
+  it('al guardar desaloja las entradas vencidas', async () => {
+    const s = setup()
+    await s.reader.read('/r')
+    s.advance(6000)
+    await s.reader.read('/otra')
+    expect((s.reader as unknown as { cache: Map<string, unknown> }).cache.size).toBe(1)
   })
 })

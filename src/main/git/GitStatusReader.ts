@@ -137,11 +137,11 @@ export class GitStatusReader {
         step,
         partial: true
       }
-      this.cache.set(root, { until: this.now() + PARTIAL_MS, info })
+      this.store(root, PARTIAL_MS, info)
       return info
     }
     if (status.code !== 0) {
-      this.cache.set(root, { until: this.now() + FAILURE_MS, info: null })
+      this.store(root, FAILURE_MS, null)
       return null
     }
 
@@ -155,8 +155,15 @@ export class GitStatusReader {
       step,
       partial: false
     }
-    this.cache.set(root, { until: this.now() + FRESH_MS, info })
+    this.store(root, FRESH_MS, info)
     return info
+  }
+
+  // Guarda un resultado y borra los vencidos, para que el caché no crezca con las raíces que ya no se usan.
+  private store(root: string, ms: number, info: GitInfo | null): void {
+    const now = this.now()
+    for (const [k, e] of this.cache) if (now >= e.until) this.cache.delete(k)
+    this.cache.set(root, { until: now + ms, info })
   }
 
   // La operación en curso se deduce de los archivos de la carpeta git.

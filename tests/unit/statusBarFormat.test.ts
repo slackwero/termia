@@ -49,8 +49,15 @@ describe('formatGitSummary', () => {
     expect(formatGitSummary({ ...base, conflicts: 1 }).conflicts).toBe('⚠ 1 conflicto')
     expect(formatGitSummary({ ...base, conflicts: 3 }).conflicts).toBe('⚠ 3 conflictos')
   })
-  it('con estado parcial lo marca incompleto', () => {
-    expect(formatGitSummary({ ...base, partial: true }).changesTitle).toBe('1 preparado, 1 sin preparar, 1 sin seguimiento (incompleto)')
+  it('con estado parcial no dice sin remota y se marca incompleto', () => {
+    const r = formatGitSummary({ ...base, staged: 0, unstaged: 0, untracked: 0, upstream: null, partial: true })
+    expect(r).toMatchObject({ partial: true, aheadBehind: null, aheadBehindTitle: null })
+  })
+  it('sin estado parcial partial es falso', () => {
+    expect(formatGitSummary(base).partial).toBe(false)
+  })
+  it('en un commit suelto no dice sin remota', () => {
+    expect(formatGitSummary({ ...base, branch: null, upstream: null })).toMatchObject({ aheadBehind: null, aheadBehindTitle: null })
   })
 })
 

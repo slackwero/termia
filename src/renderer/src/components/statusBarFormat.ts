@@ -8,6 +8,8 @@ export interface GitSummary {
   aheadBehindTitle: string | null
   operation: string | null
   conflicts: string | null
+  // venció el tiempo: solo se conoce la rama
+  partial: boolean
 }
 
 // Lo que la barra de estado muestra de git, ya como texto.
@@ -22,7 +24,9 @@ export function formatGitSummary(g: GitInfo): GitSummary {
 
   let aheadBehind: string | null = null
   let aheadBehindTitle: string | null = null
-  if (g.upstream === null) {
+  if (g.partial || g.branch === null) {
+    // Parcial no sabe de la remota; suelto no tiene rama que seguir.
+  } else if (g.upstream === null) {
     aheadBehindTitle = 'sin remota'
   } else {
     const text: string[] = []
@@ -54,6 +58,7 @@ export function formatGitSummary(g: GitInfo): GitSummary {
     aheadBehind,
     aheadBehindTitle,
     operation,
+    partial: g.partial,
     conflicts: g.conflicts > 0 ? `⚠ ${g.conflicts} ${g.conflicts === 1 ? 'conflicto' : 'conflictos'}` : null
   }
 }

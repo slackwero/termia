@@ -27,6 +27,15 @@ export function StatusBar(): React.JSX.Element {
           ) : (
             git.aheadBehindTitle && <span className="statusbar__muted">{git.aheadBehindTitle}</span>
           )}
+          {git.partial && (
+            <span
+              className="statusbar__muted"
+              data-testid="statusbar-partial"
+              title="Git tardó demasiado en responder: solo se conoce la rama, sin cambios ni remota"
+            >
+              estado incompleto
+            </span>
+          )}
           {git.operation && <span className="statusbar__operation">{git.operation}</span>}
           {git.conflicts && <span className="statusbar__fail">{git.conflicts}</span>}
         </>
