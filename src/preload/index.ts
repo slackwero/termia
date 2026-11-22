@@ -81,7 +81,12 @@ const api: TermiaApi = {
     copyText: (text) => ipcRenderer.send('app:copyText', text)
   },
   config: { renderer, home },
-  onMenu: (cb) => subscribe('menu:action', cb),
+  onMenu: (cb) => {
+    const off = subscribe('menu:action', cb)
+    // Ya se escucha: el proceso principal puede entregar lo que tenía guardado.
+    ipcRenderer.send('menu:ready')
+    return off
+  },
   onActivateConsole: (cb) => subscribe('app:activateConsole', cb),
   openExternal: (url) => ipcRenderer.send('app:openExternal', url)
 }

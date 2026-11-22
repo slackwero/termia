@@ -1,4 +1,4 @@
-import { app, dialog, Menu, Notification, type BrowserWindow, type WebContents } from 'electron'
+import { app, dialog, ipcMain, Menu, Notification, type BrowserWindow, type WebContents } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +19,7 @@ import { ForgeService } from './forge/ForgeService'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
+import { MenuQueue } from './menuQueue'
 import { AppTray, trayIconPath } from './tray/AppTray'
 import { ClaudeNotifier } from './notify/ClaudeNotifier'
 import { DockBadge } from './notify/DockBadge'
@@ -245,16 +246,22 @@ void app.whenReady().then(() => {
     notifyClaude: (n) => claudeNotifier.notify(n),
     setAttentionCount: (n) => dockBadge.set(n)
   })
+  // Una acción del menú que llega antes de que la interfaz escuche se guarda.
+  const menuQueue = new MenuQueue((action) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:action', action)
+  })
+  ipcMain.on('menu:ready', (event) => {
+    if (isTrusted(event.sender)) menuQueue.markReady()
+  })
   Menu.setApplicationMenu(
     buildAppMenu(
-      (action) => {
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:action', action)
-      },
+      (action) => menuQueue.push(action),
       { isPackaged: app.isPackaged }
     )
   )
   mainWindow = createMainWindow({ renderer: testHooks && process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl' })
   watchRendererCrash(mainWindow)
+  mainWindow.webContents.on('did-start-loading', () => menuQueue.reset())
   mainWindow.on('close', (event) => {
     if (closingWithoutConsoles || !mainWindow) return
     // Lo que informa la interfaz, más los procesos en primer plano que ve el
