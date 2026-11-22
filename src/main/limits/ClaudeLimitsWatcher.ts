@@ -1,13 +1,14 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { NO_LIMITS, parseLimits, type LimitsSnapshot } from '../../shared/limits'
+import { mergeLimits, NO_LIMITS, parseLimits, settleResets, type LimitsSnapshot } from '../../shared/limits'
 
 const MAX_BYTES = 1_000_000
 
 // Vigila el archivo donde la statusline del usuario guarda el JSON de Claude
 // Code. Mira la carpeta, porque el archivo puede no existir todavía, y además
-// revisa cada cierto tiempo por si el aviso del sistema falla.
+// revisa cada cierto tiempo por si el aviso del sistema falla. Esa revisión
+// también pone en 0 % una ventana apenas pasa su hora de reinicio.
 export class ClaudeLimitsWatcher {
   private watcher: FSWatcher | null = null
   private timer: ReturnType<typeof setInterval> | null = null
@@ -17,7 +18,8 @@ export class ClaudeLimitsWatcher {
   constructor(
     private readonly file: string,
     private readonly onChange: (s: LimitsSnapshot) => void,
-    private readonly pollMs = 10_000
+    private readonly pollMs = 10_000,
+    private readonly now: () => number = Date.now
   ) {}
 
   start(): void {
@@ -57,7 +59,7 @@ export class ClaudeLimitsWatcher {
   }
 
   private async check(): Promise<void> {
-    const snapshot = await this.read()
+    const snapshot = settleResets(mergeLimits(this.last, await this.read()), this.now())
     const key = JSON.stringify(snapshot)
     if (key === this.lastKey) return
     this.last = snapshot

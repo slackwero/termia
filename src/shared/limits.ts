@@ -65,6 +65,37 @@ export function parseLimits(text: string, mtimeMs: number): LimitsSnapshot {
   }
 }
 
+// Claude Code manda los límites solo después de la primera respuesta de cada
+// sesión y quita una ventana apenas pasa su hora de reinicio. Por eso un archivo
+// sin límites, o sin una ventana, no borra lo que ya se sabía.
+export function mergeLimits(prev: LimitsSnapshot, next: LimitsSnapshot): LimitsSnapshot {
+  if (next.fiveHour === null && next.sevenDay === null) return prev
+  const five = next.fiveHour !== null ? next : prev
+  const seven = next.sevenDay !== null ? next : prev
+  return {
+    fiveHour: five.fiveHour,
+    fiveHourResetsAt: five.fiveHourResetsAt,
+    sevenDay: seven.sevenDay,
+    sevenDayResetsAt: seven.sevenDayResetsAt,
+    updatedAt: next.updatedAt
+  }
+}
+
+// Pasada su hora de reinicio, una ventana empieza de cero: 0 %, y el dato vale
+// desde la hora del reinicio. Sin hora de reinicio no se supone nada.
+export function settleResets(s: LimitsSnapshot, now: number): LimitsSnapshot {
+  let out = s
+  const five = out.fiveHourResetsAt === null ? NaN : Date.parse(out.fiveHourResetsAt)
+  if (out.fiveHour !== null && five <= now) {
+    out = { ...out, fiveHour: 0, fiveHourResetsAt: null, updatedAt: Math.max(out.updatedAt ?? 0, five) }
+  }
+  const seven = out.sevenDayResetsAt === null ? NaN : Date.parse(out.sevenDayResetsAt)
+  if (out.sevenDay !== null && seven <= now) {
+    out = { ...out, sevenDay: 0, sevenDayResetsAt: null, updatedAt: Math.max(out.updatedAt ?? 0, seven) }
+  }
+  return out
+}
+
 // Con más de 5 h, la ventana de 5 h ya pudo reiniciarse.
 export function isFiveHourStale(s: LimitsSnapshot, now: number): boolean {
   return s.updatedAt !== null && now - s.updatedAt > FIVE_HOURS

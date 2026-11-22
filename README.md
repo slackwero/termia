@@ -42,13 +42,18 @@ Como una terminal suele tener permisos de privacidad de macOS (Acceso total al d
 Claude Code le pasa los límites de uso de tu plan a la statusline, y solo mientras hay una sesión abierta. Para que TermIA los vea, agrega esta línea a tu script de statusline (`$input` es la variable donde tu script guarda lo que recibe por la entrada estándar; el nombre depende de tu script):
 
 ```sh
-termia_dir="$HOME/Library/Application Support/TermIA"
-{ mkdir -p "$termia_dir" \
-  && printf '%s' "$input" > "$termia_dir/claude-statusline.json.$$" \
-  && mv "$termia_dir/claude-statusline.json.$$" "$termia_dir/claude-statusline.json"; } 2>/dev/null || true
+case "$input" in *'"rate_limits"'*)
+  termia_dir="$HOME/Library/Application Support/TermIA"
+  { mkdir -p "$termia_dir" \
+    && printf '%s' "$input" > "$termia_dir/claude-statusline.json.$$" \
+    && mv "$termia_dir/claude-statusline.json.$$" "$termia_dir/claude-statusline.json"; } 2>/dev/null || true
+  ;;
+esac
 ```
 
-Cada proceso usa su propio archivo temporal, así que dos sesiones de Claude Code no se pisan, y si algo falla tu statusline sigue igual.
+Solo guarda cuando Claude Code manda los límites. Una sesión recién abierta no los trae hasta su primera respuesta y, si guardara igual, TermIA perdería el último dato al reiniciarse. Cada proceso usa su propio archivo temporal, así que dos sesiones de Claude Code no se pisan, y si algo falla tu statusline sigue igual.
+
+Si llega un archivo sin alguna ventana, TermIA conserva lo último que sabía de ella. Cuando pasa la hora de reinicio de una ventana, la muestra en 0 % sin esperar un dato nuevo.
 
 TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
 
