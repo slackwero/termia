@@ -1,0 +1,156 @@
+import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { GitInfo, GitOperation } from '../../shared/git'
+import type { runCommand } from '../exec/run'
+import { parsePorcelainV2 } from './parseStatus'
+
+const STATUS_TIMEOUT_MS = 3000
+const ROOT_TIMEOUT_MS = 1500
+// Mientras tanto, dos lecturas seguidas comparten el resultado.
+const FRESH_MS = 1000
+// Una raíz donde `status` venció no se vuelve a consultar durante este tiempo.
+const PARTIAL_MS = 60_000
+
+interface Deps {
+  run: typeof runCommand
+  env: () => Promise<Record<string, string>>
+  now?: () => number
+  exists?: (p: string) => Promise<boolean>
+  readText?: (p: string) => Promise<string | null>
+}
+
+interface Entry {
+  until: number
+  info: GitInfo
+}
+
+async function defaultExists(p: string): Promise<boolean> {
+  try {
+    await stat(p)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function defaultReadText(p: string): Promise<string | null> {
+  try {
+    return await readFile(p, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+// Lee el estado de git de una carpeta. Nunca ejecuta lo que el repo configure
+// (fsmonitor) ni toma bloqueos opcionales, y limita el tiempo de cada consulta.
+export class GitStatusReader {
+  private readonly now: () => number
+  private readonly exists: (p: string) => Promise<boolean>
+  private readonly readText: (p: string) => Promise<string | null>
+  private readonly cache = new Map<string, Entry>()
+  private readonly inflight = new Map<string, Promise<GitInfo | null>>()
+
+  constructor(private readonly d: Deps) {
+    this.now = d.now ?? Date.now
+    this.exists = d.exists ?? defaultExists
+    this.readText = d.readText ?? defaultReadText
+  }
+
+  async read(cwd: string): Promise<GitInfo | null> {
+    const env = await this.d.env()
+    const top = await this.d.run('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--absolute-git-dir'], {
+      timeoutMs: ROOT_TIMEOUT_MS,
+      env
+    })
+    if (top.code !== 0) return null
+    const [root, gitDir] = top.stdout.split('\n').map((s) => s.trim())
+    if (!root || !gitDir) return null
+
+    const cached = this.cache.get(root)
+    if (cached && this.now() < cached.until) return cached.info
+    const pending = this.inflight.get(root)
+    if (pending) return pending
+    const p = this.load(root, gitDir, env).finally(() => this.inflight.delete(root))
+    this.inflight.set(root, p)
+    return p
+  }
+
+  private async load(root: string, gitDir: string, env: Record<string, string>): Promise<GitInfo | null> {
+    const status = await this.d.run(
+      'git',
+      [
+        '--no-optional-locks',
+        '-c',
+        'core.fsmonitor=false',
+        '-c',
+        'core.untrackedCache=false',
+        '-C',
+        root,
+        'status',
+        '--porcelain=v2',
+        '--branch'
+      ],
+      { timeoutMs: STATUS_TIMEOUT_MS, env }
+    )
+    const { operation, step } = await this.operation(gitDir)
+
+    if (status.timedOut) {
+      const head = await this.d.run('git', ['-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], {
+        timeoutMs: ROOT_TIMEOUT_MS,
+        env
+      })
+      const name = head.code === 0 ? head.stdout.trim() : ''
+      const info: GitInfo = {
+        root,
+        branch: name && name !== 'HEAD' ? name : null,
+        commit: null,
+        upstream: null,
+        ahead: 0,
+        behind: 0,
+        staged: 0,
+        unstaged: 0,
+        untracked: 0,
+        conflicts: 0,
+        operation,
+        step,
+        partial: true
+      }
+      this.cache.set(root, { until: this.now() + PARTIAL_MS, info })
+      return info
+    }
+    if (status.code !== 0) return null
+
+    const info: GitInfo = { root, ...parsePorcelainV2(status.stdout), operation, step, partial: false }
+    this.cache.set(root, { until: this.now() + FRESH_MS, info })
+    return info
+  }
+
+  // La operación en curso se deduce de los archivos de la carpeta git.
+  private async operation(gitDir: string): Promise<{ operation: GitOperation | null; step: GitInfo['step'] }> {
+    const num = async (file: string): Promise<number | null> => {
+      const n = Number((await this.readText(file))?.trim())
+      return Number.isFinite(n) && n > 0 ? n : null
+    }
+    const stepOf = async (dir: string, cur: string, end: string): Promise<GitInfo['step']> => {
+      const current = await num(join(gitDir, dir, cur))
+      const total = await num(join(gitDir, dir, end))
+      return current !== null && total !== null ? { current, total } : null
+    }
+    if (await this.exists(join(gitDir, 'rebase-merge'))) {
+      return { operation: 'rebase', step: await stepOf('rebase-merge', 'msgnum', 'end') }
+    }
+    if (await this.exists(join(gitDir, 'rebase-apply'))) {
+      return { operation: 'rebase', step: await stepOf('rebase-apply', 'next', 'last') }
+    }
+    const files: Array<[string, GitOperation]> = [
+      ['MERGE_HEAD', 'merge'],
+      ['CHERRY_PICK_HEAD', 'cherry-pick'],
+      ['REVERT_HEAD', 'revert'],
+      ['BISECT_LOG', 'bisect']
+    ]
+    for (const [f, op] of files) {
+      if (await this.exists(join(gitDir, f))) return { operation: op, step: null }
+    }
+    return { operation: null, step: null }
+  }
+}

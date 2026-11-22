@@ -2,6 +2,7 @@ import { ipcMain, shell, type WebContents } from 'electron'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
+import type { GitStatusReader } from './git/GitStatusReader'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
@@ -87,6 +88,10 @@ export function registerLimitsIpc(watcher: ClaudeLimitsWatcher, isTrusted: Sende
 
 export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'projects:resolve', (cwd) => resolver.resolve(asAbsolutePath(cwd)))
+}
+
+export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'git:status', (cwd) => reader.read(asAbsolutePath(cwd)))
 }
 
 export function registerPtyIpc(

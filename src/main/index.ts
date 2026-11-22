@@ -4,7 +4,10 @@ import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { registerAppIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { runCommand } from './exec/run'
+import { createToolEnv } from './exec/toolEnv'
+import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
 import { ClaudeNotifier } from './notify/ClaudeNotifier'
@@ -67,6 +70,8 @@ function userShell(): string {
   return '/bin/zsh'
 }
 
+// Un único entorno para todos los programas externos (PATH de la shell de login).
+const toolEnv = createToolEnv({ shell: userShell(), baseEnv: process.env, home: homedir() })
 
 const ptyManager = new PtyManager({
   spawn: (file, args, opts) => pty.spawn(file, args, opts),
@@ -107,6 +112,7 @@ void app.whenReady().then(() => {
   const isTrusted = (sender: WebContents): boolean =>
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted, (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }))
+  registerGitIpc(new GitStatusReader({ run: runCommand, env: () => toolEnv.env() }), isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)

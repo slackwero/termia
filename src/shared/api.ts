@@ -1,3 +1,4 @@
+import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type {
   ConsoleId,
@@ -68,6 +69,7 @@ export interface TermiaAppApi {
 
 export interface TermiaApi {
   pty: TermiaPtyApi
+  git: { status(cwd: string): Promise<GitInfo | null> }
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
   limits: TermiaLimitsApi

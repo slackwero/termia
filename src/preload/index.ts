@@ -28,6 +28,9 @@ const api: TermiaApi = {
     onData: (cb) => subscribe('pty:data', cb),
     onExit: (cb) => subscribe('pty:exit', cb)
   },
+  git: {
+    status: (cwd) => ipcRenderer.invoke('git:status', cwd)
+  },
   projects: {
     resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
   },
