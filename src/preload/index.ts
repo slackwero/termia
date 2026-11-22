@@ -46,10 +46,13 @@ const api: TermiaApi = {
   },
   app: {
     closeWindow: () => ipcRenderer.send('app:closeWindow'),
-    setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n)
+    setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n),
+    notifyClaude: (n) => ipcRenderer.send('app:notifyClaude', n),
+    setAttentionCount: (n) => ipcRenderer.send('app:setAttentionCount', n)
   },
   config: { renderer, home },
   onMenu: (cb) => subscribe('menu:action', cb),
+  onActivateConsole: (cb) => subscribe('app:activateConsole', cb),
   openExternal: (url) => ipcRenderer.send('app:openExternal', url)
 }
 

@@ -1,10 +1,12 @@
 import { ipcMain, shell, type WebContents } from 'electron'
+import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
 import {
+  asClaudeNotice,
   InvalidInputError,
   asAbsolutePath,
   asConsoleId,
@@ -43,13 +45,20 @@ function handleChannel(isTrusted: SenderCheck, channel: string, fn: (...args: un
 
 export function registerAppIpc(
   isTrusted: SenderCheck,
-  deps: { closeWindow: () => void; setBusyCount: (n: number) => void }
+  deps: {
+    closeWindow: () => void
+    setBusyCount: (n: number) => void
+    notifyClaude: (n: ClaudeNoticeRequest) => void
+    setAttentionCount: (n: number) => void
+  }
 ): void {
   onChannel(isTrusted, 'app:openExternal', (url) => {
     void shell.openExternal(asExternalUrl(url))
   })
   onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
   onChannel(isTrusted, 'app:setBusyCount', (n) => deps.setBusyCount(asNonNegativeInt(n)))
+  onChannel(isTrusted, 'app:notifyClaude', (n) => deps.notifyClaude(asClaudeNotice(n)))
+  onChannel(isTrusted, 'app:setAttentionCount', (n) => deps.setAttentionCount(asNonNegativeInt(n)))
 }
 
 export function registerRoutesIpc(

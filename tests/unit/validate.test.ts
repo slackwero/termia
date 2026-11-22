@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   asAbsolutePath,
+  asClaudeNotice,
   asConsoleId,
   asDimension,
   asExternalUrl,
@@ -70,5 +71,24 @@ describe('validadores de IPC', () => {
     expect(asSpawnRequest({ cols: 80, rows: 24, cwd: '/tmp' })).toEqual({ cols: 80, rows: 24, cwd: '/tmp' })
     expect(() => asSpawnRequest({ cols: 80, rows: 24, cwd: 'tmp' })).toThrow()
     expect(() => asSpawnRequest(null)).toThrow()
+  })
+})
+
+describe('asClaudeNotice', () => {
+  const id = '3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b'
+  const ok = { consoleId: id, alert: 'blocked', title: 'Claude te necesita · x', body: 'Pide permiso' }
+  it('acepta un pedido válido', () => {
+    expect(asClaudeNotice(ok)).toEqual(ok)
+  })
+  it('rechaza un tipo desconocido, un id inválido o textos que no son texto', () => {
+    expect(() => asClaudeNotice({ ...ok, alert: 'otro' })).toThrow()
+    expect(() => asClaudeNotice({ ...ok, consoleId: 'x' })).toThrow()
+    expect(() => asClaudeNotice({ ...ok, title: 3 })).toThrow()
+    expect(() => asClaudeNotice(null)).toThrow()
+  })
+  it('limpia caracteres de control y corta los textos', () => {
+    expect(asClaudeNotice({ ...ok, body: 'a\x1bb' }).body).toBe('ab')
+    expect(asClaudeNotice({ ...ok, title: 't'.repeat(500) }).title).toHaveLength(160)
+    expect(asClaudeNotice({ ...ok, body: 'b'.repeat(900) }).body).toHaveLength(400)
   })
 })

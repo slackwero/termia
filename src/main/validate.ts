@@ -1,4 +1,5 @@
 import { isPaletteColor } from '../shared/palette'
+import type { ClaudeNoticeRequest } from '../shared/api'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
@@ -13,6 +14,31 @@ export class InvalidInputError extends Error {}
 
 export function isConsoleId(x: unknown): x is string {
   return typeof x === 'string' && UUID_V4.test(x)
+}
+
+const NOTICE_ALERTS = ['blocked', 'done', 'error'] as const
+const CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g
+
+function noticeText(x: unknown, max: number): string {
+  if (typeof x !== 'string') throw new InvalidInputError('texto de aviso inválido')
+  return Array.from(x.replace(CONTROL_ALL, '')).slice(0, max).join('')
+}
+
+// Un aviso de Claude Code que pide la interfaz. Sus textos vienen, en parte, de
+// lo que imprime un programa en la consola: se limpian y se cortan.
+export function asClaudeNotice(x: unknown): ClaudeNoticeRequest {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('aviso inválido')
+  const o = x as Record<string, unknown>
+  const alert = o.alert
+  if (typeof alert !== 'string' || !(NOTICE_ALERTS as readonly string[]).includes(alert)) {
+    throw new InvalidInputError('tipo de aviso inválido')
+  }
+  return {
+    consoleId: asConsoleId(o.consoleId),
+    alert: alert as ClaudeNoticeRequest['alert'],
+    title: noticeText(o.title, 160),
+    body: noticeText(o.body, 400)
+  }
 }
 
 export function asConsoleId(x: unknown): string {

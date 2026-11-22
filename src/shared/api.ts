@@ -48,10 +48,22 @@ export interface TermiaProjectsApi {
   resolve(cwd: string): Promise<ProjectInfo>
 }
 
+// Un aviso de Claude Code para mostrar como notificación de macOS.
+export interface ClaudeNoticeRequest {
+  consoleId: string
+  alert: 'blocked' | 'done' | 'error'
+  title: string
+  body: string
+}
+
 export interface TermiaAppApi {
   closeWindow(): void
   // Cuántas consolas tienen un comando en curso: ⌘Q pide confirmación si hay alguna.
   setBusyCount(n: number): void
+  // Notificación de macOS para un aviso de Claude Code.
+  notifyClaude(n: ClaudeNoticeRequest): void
+  // El número del Dock: consolas que esperan al usuario.
+  setAttentionCount(n: number): void
 }
 
 export interface TermiaApi {
@@ -62,5 +74,7 @@ export interface TermiaApi {
   app: TermiaAppApi
   config: { renderer: RendererKind; home: string }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe
+  // Un clic en una notificación pide activar esa consola.
+  onActivateConsole(cb: (id: string) => void): Unsubscribe
   openExternal(url: string): void
 }

@@ -1,4 +1,4 @@
-import { app, dialog, Menu, type BrowserWindow, type WebContents } from 'electron'
+import { app, dialog, Menu, Notification, type BrowserWindow, type WebContents } from 'electron'
 import { readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import { limitsFile, testHooksAllowed, userDataDir } from './paths'
 import { registerAppIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
+import { ClaudeNotifier } from './notify/ClaudeNotifier'
 import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
 import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
@@ -108,6 +109,22 @@ void app.whenReady().then(() => {
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
   })
+  // Avisos de Claude Code: notificación de macOS con el sonido por omisión. Un
+  // clic trae la ventana y activa esa consola; sin clic, TermIA no se adelanta.
+  const claudeNotifier = new ClaudeNotifier({
+    now: () => Date.now(),
+    show: (n, onClick) => {
+      const notification = new Notification({ title: n.title, body: n.body, silent: false })
+      notification.on('click', onClick)
+      notification.show()
+    },
+    activate: (consoleId) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      mainWindow.show()
+      mainWindow.focus()
+      mainWindow.webContents.send('app:activateConsole', consoleId)
+    }
+  })
   const limits = new ClaudeLimitsWatcher(
     limitsFile({ appData: app.getPath('appData'), override: userDataOverride }),
     (snapshot) => {
@@ -125,6 +142,10 @@ void app.whenReady().then(() => {
     },
     setBusyCount: (n) => {
       busyCount = n
+    },
+    notifyClaude: (n) => claudeNotifier.notify(n),
+    setAttentionCount: (n) => {
+      app.setBadgeCount(n)
     }
   })
   Menu.setApplicationMenu(
