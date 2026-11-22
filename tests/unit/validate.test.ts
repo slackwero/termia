@@ -130,15 +130,6 @@ describe('asFreshOptions', () => {
   })
 })
 
-describe('asBranchName', () => {
-  it('acepta null y ramas normales, rechaza controles, guion inicial y exceso', async () => {
-    const { asBranchName } = await import('../../src/main/validate')
-    expect(asBranchName(null)).toBeNull()
-    expect(asBranchName('feat/x-1')).toBe('feat/x-1')
-    for (const bad of ['', '-x', 'a\nb', 'a'.repeat(256), 5, undefined]) expect(() => asBranchName(bad)).toThrow()
-  })
-})
-
 describe('asContainerName', () => {
   it('acepta nombres de contenedor de Docker y rechaza el resto', async () => {
     const { asContainerName } = await import('../../src/main/validate')

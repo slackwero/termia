@@ -20,7 +20,6 @@ export function isConsoleId(x: unknown): x is string {
 
 const NOTICE_ALERTS = ['blocked', 'done', 'error'] as const
 const CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g
-const CONTROL_ALL_TEST = /[\u0000-\u001f\u007f-\u009f]/
 
 function noticeText(x: unknown, max: number): string {
   if (typeof x !== 'string') throw new InvalidInputError('texto de aviso inválido')
@@ -188,15 +187,4 @@ const SERVICE_ACTIONS: readonly string[] = ['start', 'stop', 'detail']
 export function asServiceAction(x: unknown): ServiceAction {
   if (typeof x !== 'string' || !SERVICE_ACTIONS.includes(x)) throw new InvalidInputError('acción inválida')
   return x as ServiceAction
-}
-
-const MAX_BRANCH = 255
-
-// Nombre de rama (o null en un commit suelto): sin controles ni guion inicial.
-export function asBranchName(x: unknown): string | null {
-  if (x === null) return null
-  if (typeof x !== 'string' || x.length === 0 || x.length > MAX_BRANCH || x.startsWith('-') || CONTROL_ALL_TEST.test(x)) {
-    throw new InvalidInputError('rama inválida')
-  }
-  return x
 }

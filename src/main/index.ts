@@ -132,7 +132,7 @@ app.on('window-all-closed', () => app.quit())
 // "Hay comandos en curso" todavía puede cancelarla.
 app.on('will-quit', () => {
   ptyManager.disposeAll()
-  // Los programas externos en curso (git, gh, servicios) no deben sobrevivir a la app.
+  // Los programas externos en curso (git, servicios) no deben sobrevivir a la app.
   killAllRunning()
 })
 
