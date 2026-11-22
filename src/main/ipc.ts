@@ -3,6 +3,7 @@ import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
+import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
@@ -12,6 +13,7 @@ import {
   asClipboardText,
   InvalidInputError,
   asAbsolutePath,
+  asOptionalAbsolutePath,
   asGitStatusOptions,
   asConsoleId,
   asDimension,
@@ -103,6 +105,10 @@ export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck):
 export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'explain:start', (req) => explainer.start(asExplainRequest(req)))
   onChannel(isTrusted, 'explain:cancel', (id) => explainer.cancel(asRequestId(id)))
+}
+
+export function registerSessionsIpc(sessions: ClaudeSessions, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'sessions:list', (root) => sessions.list(asOptionalAbsolutePath(root)))
 }
 
 export function registerPtyIpc(

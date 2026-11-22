@@ -61,6 +61,10 @@ export function asAbsolutePath(x: unknown): string {
   return x
 }
 
+export function asOptionalAbsolutePath(x: unknown): string | null {
+  return x === null ? null : asAbsolutePath(x)
+}
+
 export function asGitStatusOptions(x: unknown): { fresh?: boolean } {
   if (x === undefined) return {}
   if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('opciones inválidas')

@@ -1,6 +1,7 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
+import type { ClaudeSession } from './sessions'
 import type {
   ConsoleId,
   FavoritePatch,
@@ -78,6 +79,7 @@ export interface TermiaApi {
     cancel(requestId: string): void
     onEvent(cb: (e: ExplainEvent) => void): Unsubscribe
   }
+  sessions: { list(root: string | null): Promise<ClaudeSession[]> }
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
   limits: TermiaLimitsApi

@@ -4,11 +4,12 @@ import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerSessionsIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
 import { ClaudeExplainer } from './claude/ClaudeExplainer'
+import { ClaudeSessions } from './claude/sessions'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
@@ -129,6 +130,7 @@ void app.whenReady().then(() => {
   })
   app.on('will-quit', () => explainer.disposeAll())
   registerExplainIpc(explainer, isTrusted)
+  registerSessionsIpc(new ClaudeSessions({ projectsDir: join(homedir(), '.claude', 'projects') }), isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)

@@ -36,6 +36,9 @@ const api: TermiaApi = {
     cancel: (id) => ipcRenderer.send('explain:cancel', id),
     onEvent: (cb) => subscribe('explain:event', cb)
   },
+  sessions: {
+    list: (root) => ipcRenderer.invoke('sessions:list', root)
+  },
   projects: {
     resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
   },
