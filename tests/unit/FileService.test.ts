@@ -149,14 +149,27 @@ describe('write', () => {
     expect(readdirSync(root)).toEqual(['t.txt'])
   })
 
-  it('si falla al escribir, borra el temporal y devuelve error', async () => {
-    mkdirSync(join(root, 'solo'))
-    writeFileSync(join(root, 'solo', 'f.txt'), 'a')
-    // El destino es una carpeta: el renombrado no se puede sobrescribir y no debe quedar nada.
-    mkdirSync(join(root, 'solo', 'dir'))
-    const r = await svc.write(root, 'solo/dir', 'x', null)
+  it('si falla el renombrado, borra el temporal, devuelve error y no toca el original', async () => {
+    writeFileSync(join(root, 'r.txt'), 'a')
+    const fallido = new FileService({
+      roots,
+      gitIgnored: async () => ignorados,
+      rename: async () => {
+        // El temporal ya existe en este punto.
+        expect(readdirSync(root).some((x) => x.includes('.termia-'))).toBe(true)
+        throw new Error('fallo forzado')
+      }
+    })
+    const r = await fallido.write(root, 'r.txt', 'b', hashOf(Buffer.from('a')))
     expect(r).toEqual({ status: 'error' })
-    expect(readdirSync(join(root, 'solo')).sort()).toEqual(['dir', 'f.txt'])
+    expect(readdirSync(root)).toEqual(['r.txt'])
+    expect(readFileSync(join(root, 'r.txt'), 'utf8')).toBe('a')
+  })
+
+  it('si el destino es una carpeta devuelve error sin dejar nada', async () => {
+    mkdirSync(join(root, 'dir'))
+    expect(await svc.write(root, 'dir', 'x', null)).toEqual({ status: 'error' })
+    expect(readdirSync(root)).toEqual(['dir'])
   })
 
   it('un enlace a un archivo dentro de la raíz se escribe en su destino real', async () => {

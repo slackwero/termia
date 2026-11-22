@@ -10,8 +10,11 @@ export interface TextFormat {
 export function splitFormat(raw: string): { text: string } & TextFormat {
   const bom = raw.startsWith('﻿')
   const sinBom = bom ? raw.slice(1) : raw
-  const eol: TextFormat['eol'] = sinBom.includes('\r\n') ? 'crlf' : 'lf'
-  const lf = eol === 'crlf' ? sinBom.replace(/\r\n/g, '\n') : sinBom
+  // Gana el salto de línea de la mayoría; un empate se resuelve con LF.
+  const crlf = (sinBom.match(/\r\n/g) ?? []).length
+  const lfSolos = (sinBom.match(/\n/g) ?? []).length - crlf
+  const eol: TextFormat['eol'] = crlf > lfSolos ? 'crlf' : 'lf'
+  const lf = sinBom.replace(/\r\n/g, '\n')
   const finalNewline = lf.endsWith('\n')
   return { text: finalNewline ? lf.slice(0, -1) : lf, eol, finalNewline, bom }
 }

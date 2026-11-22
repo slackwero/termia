@@ -26,6 +26,24 @@ describe('splitFormat y joinFormat', () => {
   })
 })
 
+describe('formato mixto', () => {
+  it('gana el salto de línea de la mayoría y todo queda con ese', () => {
+    const { text, ...formato } = splitFormat('a\nb\nc\r\nd\n')
+    expect(formato.eol).toBe('lf')
+    expect(joinFormat(text, formato)).toBe('a\nb\nc\nd\n')
+  })
+
+  it('con mayoría CRLF todo queda en CRLF', () => {
+    const { text, ...formato } = splitFormat('a\r\nb\r\nc\nd')
+    expect(formato.eol).toBe('crlf')
+    expect(joinFormat(text, formato)).toBe('a\r\nb\r\nc\r\nd')
+  })
+
+  it('un empate se resuelve con LF', () => {
+    expect(splitFormat('a\r\nb\n').eol).toBe('lf')
+  })
+})
+
 describe('compareEntries', () => {
   it('pone las carpetas primero y ordena sin distinguir mayúsculas', () => {
     const e = (name: string, kind: DirEntry['kind'] = 'file'): DirEntry => ({ name, kind, ignored: false })

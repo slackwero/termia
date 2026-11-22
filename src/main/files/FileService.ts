@@ -15,6 +15,8 @@ const BINARY_SNIFF_BYTES = 8192
 export interface FileServiceDeps {
   roots: RootRegistry
   gitIgnored: (root: string, relDir: string, names: string[]) => Promise<Set<string>>
+  // Solo para las pruebas: permite forzar un fallo del renombrado.
+  rename?: typeof rename
 }
 
 export const hashOf = (data: Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -124,7 +126,7 @@ export class FileService {
       await writeFile(temporal, data, { mode, flag: 'wx' })
       // writeFile respeta el umask: se fija el modo exacto del original.
       await chmod(temporal, mode)
-      await rename(temporal, real)
+      await (this.deps.rename ?? rename)(temporal, real)
       temporal = null
       return { status: 'saved', hash: hashOf(data) }
     } catch {
