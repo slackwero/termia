@@ -138,7 +138,7 @@ void app.whenReady().then(() => {
   // Sistema: el caffeinate propio, quién mantiene despierta la Mac y los servicios
   // de config.json. Al salir se matan el caffeinate y las acciones en curso.
   const system: SystemService = new SystemService({
-    caffeinate: new CaffeinateManager({ spawnCaffeinate: () => spawnCaffeinate(), run: runCommand, selfPid: process.pid }),
+    caffeinate: new CaffeinateManager({ spawnCaffeinate, run: runCommand, selfPid: process.pid, onChange: () => void system.notify() }),
     services: new ServicesManager({
       run: runCommand,
       tools: toolEnv,

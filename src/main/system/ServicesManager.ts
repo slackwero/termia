@@ -35,7 +35,7 @@ export class ServicesManager {
   statuses(): ServiceStatus[] {
     return this.entries.map((e, index) => ({
       index,
-      name: e.config.name,
+      name: cleanText(e.config.name, 60),
       state: e.state,
       busy: e.busy,
       lastError: e.lastError,
@@ -66,17 +66,17 @@ export class ServicesManager {
       loaded = { config: { services: [], portForward: null, gitlab: { secret: '', hosts: [] } }, error: 'No se pudo leer config.json' }
     }
     this.error = loaded.error === null ? null : cleanText(loaded.error, 500)
+    // Si el servicio sigue en la misma posición con el mismo nombre se conserva
+    // el mismo objeto: una acción en curso lo tiene en la mano y no debe quedar
+    // huérfana.
     const previous = this.entries
     this.entries = loaded.config.services.map((config, i) => {
       const old = previous[i]
-      const same = old && old.config.name === config.name
-      return {
-        config,
-        state: same ? old.state : 'unknown',
-        busy: same ? old.busy : false,
-        lastError: same ? old.lastError : null,
-        detail: same ? old.detail : null
+      if (old && old.config.name === config.name) {
+        old.config = config
+        return old
       }
+      return { config, state: 'unknown' as ServiceState, busy: false, lastError: null, detail: null }
     })
     await Promise.all(this.entries.map((e) => (e.busy ? undefined : this.queryStatus(e))))
     this.d.onChange()
@@ -122,31 +122,37 @@ export class ServicesManager {
     e.lastError = null
     this.d.onChange()
     try {
-      const cmd = await this.d.tools.resolve(spec)
-      if ('error' in cmd) {
-        e.lastError = cleanText(cmd.error, 300)
-        return
+      await this.run(e, spec, action)
+      // El estado posterior se consulta con el servicio aún ocupado, para que
+      // otra acción o el refresco periódico no compitan por `state`.
+      if (action !== 'detail' && !this.abort.signal.aborted) {
+        const err = e.lastError
+        await this.queryStatus(e)
+        e.lastError ??= err
       }
-      const timeoutMs = action === 'detail' ? DETAIL_MS : ACTION_MS
-      const r = await this.d.run(cmd.file, cmd.args, {
-        env: await this.d.tools.env(),
-        timeoutMs,
-        signal: this.abort.signal
-      })
-      if (r.canceled) return
-      if (r.timedOut) e.lastError = `Venció el tiempo límite (${timeoutMs / 1000} s)`
-      else if (r.error !== null) e.lastError = cleanText(r.error, 300)
-      else if (action === 'detail') e.detail = cleanText(r.stdout, 4000)
-      else if (r.code !== 0) e.lastError = cleanText(r.stderr || `Terminó con código ${r.code}`, 300)
     } finally {
       e.busy = false
+      this.d.onChange()
     }
-    if (action !== 'detail' && !this.abort.signal.aborted) {
-      const err = e.lastError
-      await this.queryStatus(e)
-      e.lastError ??= err
+  }
+
+  private async run(e: Entry, spec: string[], action: ServiceAction): Promise<void> {
+    const cmd = await this.d.tools.resolve(spec)
+    if ('error' in cmd) {
+      e.lastError = cleanText(cmd.error, 300)
+      return
     }
-    this.d.onChange()
+    const timeoutMs = action === 'detail' ? DETAIL_MS : ACTION_MS
+    const r = await this.d.run(cmd.file, cmd.args, {
+      env: await this.d.tools.env(),
+      timeoutMs,
+      signal: this.abort.signal
+    })
+    if (r.canceled) return
+    if (r.timedOut) e.lastError = `Venció el tiempo límite (${timeoutMs / 1000} s)`
+    else if (r.error !== null) e.lastError = cleanText(r.error, 300)
+    else if (action === 'detail') e.detail = cleanText(r.stdout, 4000)
+    else if (r.code !== 0) e.lastError = cleanText(r.stderr || `Terminó con código ${r.code}`, 300)
   }
 
   // Al salir se cancelan las consultas y acciones en curso.

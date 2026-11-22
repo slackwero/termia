@@ -13,7 +13,7 @@ export interface CaffeinateHandle {
 
 // El `caffeinate` propio: con `-w` se apaga solo si el proceso vigilado termina
 // o se cae. Por omisión vigila a TermIA.
-export function spawnCaffeinate(watchPid: number = process.pid): CaffeinateHandle {
+export function spawnCaffeinate(watchPid: number): CaffeinateHandle {
   const child = spawn('/usr/bin/caffeinate', ['-dims', '-w', String(watchPid)], { stdio: 'ignore', shell: false })
   child.on('error', () => undefined)
   return {
@@ -42,9 +42,12 @@ export class CaffeinateManager {
 
   constructor(
     private readonly d: {
-      spawnCaffeinate: () => CaffeinateHandle
+      spawnCaffeinate: (watchPid: number) => CaffeinateHandle
       run: typeof runCommand
+      // El proceso que `caffeinate -w` vigila: TermIA.
       selfPid: number
+      // Se llama cuando el caffeinate propio termina por su cuenta.
+      onChange?: () => void
     }
   ) {}
 
@@ -61,13 +64,15 @@ export class CaffeinateManager {
     }
     let handle: CaffeinateHandle
     try {
-      handle = this.d.spawnCaffeinate()
+      handle = this.d.spawnCaffeinate(this.d.selfPid)
     } catch {
       return
     }
     this.child = handle
     handle.onExit(() => {
-      if (this.child === handle) this.child = null
+      if (this.child !== handle) return
+      this.child = null
+      this.d.onChange?.()
     })
   }
 
@@ -108,7 +113,9 @@ export class CaffeinateManager {
     if (!target || !target.orphan || target.own || baseName(target.process) !== 'caffeinate') {
       throw new InvalidInputError('Solo se puede terminar un caffeinate huérfano')
     }
-    await this.d.run('/bin/kill', ['-TERM', String(pid)], { timeoutMs: TIMEOUT_MS })
+    const r = await this.d.run('/bin/kill', ['-TERM', String(pid)], { timeoutMs: TIMEOUT_MS })
+    if (r.error !== null || r.code !== 0) throw new Error(`No se pudo terminar el proceso ${pid}`)
+    this.last = this.last.filter((h) => h.pid !== pid)
   }
 
   dispose(): void {

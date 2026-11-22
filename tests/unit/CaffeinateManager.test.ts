@@ -25,8 +25,9 @@ function setup() {
   const handle: CaffeinateHandle = { pid: 100, kill: vi.fn(), onExit: (cb) => exits.push(cb) }
   const spawnCaffeinate = vi.fn(() => handle)
   const run = vi.fn(async (file: string) => (file === '/usr/bin/pmset' ? ok(PMSET) : file === '/bin/ps' ? ok(PS) : ok()))
-  const m = new CaffeinateManager({ spawnCaffeinate, run: run as never, selfPid: 1 })
-  return { m, handle, spawnCaffeinate, run, exits }
+  const onChange = vi.fn()
+  const m = new CaffeinateManager({ spawnCaffeinate, run: run as never, selfPid: 4321, onChange })
+  return { onChange, m, handle, spawnCaffeinate, run, exits }
 }
 
 describe('CaffeinateManager', () => {
@@ -37,6 +38,11 @@ describe('CaffeinateManager', () => {
     expect(spawnCaffeinate).toHaveBeenCalledTimes(1)
     expect(m.isOn()).toBe(true)
   })
+  it('vigila a TermIA con -w (le pasa selfPid)', () => {
+    const { m, spawnCaffeinate } = setup()
+    m.setOn(true)
+    expect(spawnCaffeinate).toHaveBeenCalledWith(4321)
+  })
   it('setOn(false) lo mata', () => {
     const { m, handle } = setup()
     m.setOn(true)
@@ -45,10 +51,11 @@ describe('CaffeinateManager', () => {
     expect(m.isOn()).toBe(false)
   })
   it('si el proceso muere solo, isOn() pasa a falso', () => {
-    const { m, exits } = setup()
+    const { m, exits, onChange } = setup()
     m.setOn(true)
     exits[0]!()
     expect(m.isOn()).toBe(false)
+    expect(onChange).toHaveBeenCalled()
   })
   it('holders() marca el propio, el huérfano y el padre', async () => {
     const { m, run } = setup()
@@ -82,5 +89,16 @@ describe('CaffeinateManager', () => {
     m.dispose()
     expect(handle.kill).toHaveBeenCalled()
     expect(m.isOn()).toBe(false)
+  })
+  it('terminate() lanza si kill falla, y tras matar saca el pid del listado', async () => {
+    const { m, run } = setup()
+    await m.holders()
+    run.mockImplementation(async (file: string) =>
+      file === '/bin/kill' ? { ...ok(), code: 1, stderr: 'no such process' } : file === '/usr/bin/pmset' ? ok(PMSET) : ok(PS)
+    )
+    await expect(m.terminate(200)).rejects.toThrow(/No se pudo terminar/)
+    run.mockImplementation(async (file: string) => (file === '/usr/bin/pmset' ? ok(PMSET) : file === '/bin/ps' ? ok(PS) : ok()))
+    await m.terminate(200)
+    await expect(m.terminate(200)).rejects.toBeInstanceOf(InvalidInputError)
   })
 })

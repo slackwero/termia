@@ -122,4 +122,56 @@ describe('ServicesManager', () => {
     expect(signal!.aborted).toBe(true)
     expect(m.statuses()[0]!.busy).toBe(false)
   })
+  it('refresh() durante una acción: al terminar, busy vuelve a falso y el estado es el posterior', async () => {
+    let release!: () => void
+    let started = false
+    let state = 1
+    const { m } = setup([svc()], async (file) => {
+      if (file === '/bin/on') {
+        started = true
+        await new Promise<void>((r) => (release = r))
+        state = 0
+        return res({ code: 0 })
+      }
+      return res({ code: state })
+    })
+    await m.refresh()
+    const p = m.act(0, 'start')
+    await new Promise((r) => setTimeout(r, 10))
+    expect(started).toBe(true)
+    await m.refresh()
+    expect(m.statuses()[0]!.busy).toBe(true)
+    release()
+    await p
+    expect(m.statuses()[0]).toMatchObject({ busy: false, state: 'on' })
+    await expect(m.act(0, 'detail')).resolves.toBeUndefined()
+  })
+  it('un segundo act durante la consulta posterior a la acción lanza InvalidInputError', async () => {
+    let releaseStatus!: () => void
+    let statusCalls = 0
+    const { m } = setup([svc()], async (file) => {
+      if (file === '/bin/est' && ++statusCalls === 2) await new Promise<void>((r) => (releaseStatus = r))
+      return res({ code: 0 })
+    })
+    await m.refresh()
+    const p = m.act(0, 'start')
+    await new Promise((r) => setTimeout(r, 10))
+    await expect(m.act(0, 'stop')).rejects.toBeInstanceOf(InvalidInputError)
+    releaseStatus()
+    await p
+    expect(m.statuses()[0]!.busy).toBe(false)
+  })
+  it('limpia el nombre mostrado', async () => {
+    const { m } = setup([svc({ name: 'a\x1b[31mb\x07' })], async () => res())
+    await m.refresh()
+    expect(m.statuses()[0]!.name).toBe('ab')
+  })
+  it('avisa con onChange tras una acción cancelada o con error al resolver', async () => {
+    const { m, onChange } = setup([svc({ start: ['noexiste'] })], async () => res())
+    await m.refresh()
+    onChange.mockClear()
+    await m.act(0, 'start')
+    expect(onChange.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(m.statuses()[0]!.lastError).toBe('No encontré «noexiste» en el PATH')
+  })
 })
