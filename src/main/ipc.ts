@@ -39,7 +39,7 @@ export type SenderCheck = (sender: WebContents) => boolean
 
 // Registra un canal de una vía. Los mensajes de otro remitente se ignoran y los
 // inválidos se descartan sin tumbar el proceso principal.
-function onChannel(isTrusted: SenderCheck, channel: string, fn: (...args: unknown[]) => void): void {
+export function onChannel(isTrusted: SenderCheck, channel: string, fn: (...args: unknown[]) => void): void {
   ipcMain.on(channel, (event, ...args: unknown[]) => {
     if (!isTrusted(event.sender)) return
     try {
@@ -51,7 +51,7 @@ function onChannel(isTrusted: SenderCheck, channel: string, fn: (...args: unknow
 }
 
 // Registra un canal con respuesta. Un error llega a la interfaz como promesa rechazada.
-function handleChannel(isTrusted: SenderCheck, channel: string, fn: (...args: unknown[]) => unknown): void {
+export function handleChannel(isTrusted: SenderCheck, channel: string, fn: (...args: unknown[]) => unknown): void {
   ipcMain.handle(channel, (event, ...args: unknown[]) => {
     if (!isTrusted(event.sender)) throw new Error('remitente no autorizado')
     return fn(...args)

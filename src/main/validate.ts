@@ -2,6 +2,7 @@ import { isPaletteColor } from '../shared/palette'
 import { isContainerName } from '../shared/ports'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { ExplainRequest } from '../shared/explain'
+import { MAX_EDIT_BYTES, MAX_WATCH_DIRS, MAX_WATCH_FILES, type WatchSet } from '../shared/files'
 import type { ServiceAction } from '../shared/system'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 
@@ -61,6 +62,52 @@ export function asAbsolutePath(x: unknown): string {
     throw new InvalidInputError('ruta inválida')
   }
   return x
+}
+
+// Ruta relativa a una raíz (puede ser vacía: la raíz misma). Que no se escape
+// de la raíz lo comprueba el proceso principal al resolverla.
+export function asRelPath(x: unknown): string {
+  if (typeof x !== 'string' || x.length > MAX_PATH || x.includes('\0')) throw new InvalidInputError('ruta relativa inválida')
+  return x
+}
+
+export function asRootPath(x: unknown): string {
+  return asAbsolutePath(x)
+}
+
+// Texto del editor: hasta MAX_EDIT_BYTES (se mide en bytes, no en caracteres).
+export function asEditorText(x: unknown): string {
+  // Cada unidad de código ocupa al menos un byte: si hay más que el máximo, sobra sin medir.
+  if (typeof x !== 'string' || x.length > MAX_EDIT_BYTES || Buffer.byteLength(x, 'utf8') > MAX_EDIT_BYTES) {
+    throw new InvalidInputError('texto demasiado grande')
+  }
+  return x
+}
+
+const HASH = /^[0-9a-f]{64}$/
+
+export function asOptionalHash(x: unknown): string | null {
+  if (x === null) return null
+  if (typeof x !== 'string' || !HASH.test(x)) throw new InvalidInputError('hash inválido')
+  return x
+}
+
+export function asWatchSet(x: unknown): WatchSet {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('conjunto de vigilancia inválido')
+  const o = x as Record<string, unknown>
+  if (!Array.isArray(o.dirs) || !Array.isArray(o.files)) throw new InvalidInputError('conjunto de vigilancia inválido')
+  if (o.dirs.length > MAX_WATCH_DIRS || o.files.length > MAX_WATCH_FILES) {
+    throw new InvalidInputError('demasiados elementos para vigilar')
+  }
+  return {
+    root: o.root === null ? null : asRootPath(o.root),
+    dirs: o.dirs.map(asRelPath),
+    files: o.files.map((f) => {
+      if (typeof f !== 'object' || f === null) throw new InvalidInputError('archivo a vigilar inválido')
+      const r = f as Record<string, unknown>
+      return { root: asRootPath(r.root), rel: asRelPath(r.rel), hash: asOptionalHash(r.hash) }
+    })
+  }
 }
 
 export function asOptionalAbsolutePath(x: unknown): string | null {

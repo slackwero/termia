@@ -1,4 +1,5 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
+import type { DirListing, FileRead, FileWrite, FilesChange, WatchSet } from './files'
 import type { GitlabConnectResult, GitlabOverview } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
@@ -82,6 +83,16 @@ export interface TermiaApi {
     connect(): Promise<GitlabConnectResult>
     cancelConnect(): void
     disconnect(): Promise<GitlabOverview>
+  }
+  files: {
+    list(root: string, rel: string): Promise<DirListing>
+    read(root: string, rel: string): Promise<FileRead>
+    write(root: string, rel: string, text: string, expectedHash: string | null): Promise<FileWrite>
+    // Dice qué carpetas y archivos están a la vista; reemplaza el conjunto anterior.
+    watch(set: WatchSet): void
+    // Muestra el archivo en el Finder.
+    reveal(root: string, rel: string): void
+    onChange(cb: (e: FilesChange) => void): Unsubscribe
   }
   explain: {
     start(r: ExplainRequest): Promise<string>

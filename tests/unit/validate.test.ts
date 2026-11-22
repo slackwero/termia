@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   asAbsolutePath,
+  asEditorText,
+  asOptionalHash,
+  asRelPath,
+  asRootPath,
+  asWatchSet,
   asFreshOptions,
   asClaudeNotice,
   asConsoleId,
@@ -13,6 +18,7 @@ import {
   asPtyBytes,
   asPtyInput,
   asSpawnRequest,
+  InvalidInputError,
   isConsoleId
 } from '../../src/main/validate'
 
@@ -136,5 +142,47 @@ describe('asContainerName', () => {
     expect(asContainerName('app-web-1')).toBe('app-web-1')
     expect(asContainerName('db_1.x')).toBe('db_1.x')
     for (const bad of ['', '-x', '.x', 'a b', 'a;b', 'a\nb', 'a'.repeat(129), 5, null]) expect(() => asContainerName(bad)).toThrow()
+  })
+
+  it('asRelPath rechaza el byte nulo, lo que no es texto y las rutas enormes', () => {
+    expect(asRelPath('src/a.ts')).toBe('src/a.ts')
+    expect(asRelPath('')).toBe('')
+    expect(() => asRelPath('a\0b')).toThrow(InvalidInputError)
+    expect(() => asRelPath(5)).toThrow(InvalidInputError)
+    expect(() => asRelPath('a'.repeat(4097))).toThrow(InvalidInputError)
+  })
+  it('asRootPath se comporta como asAbsolutePath', () => {
+    expect(asRootPath('/p')).toBe('/p')
+    expect(() => asRootPath('p')).toThrow(InvalidInputError)
+  })
+  it('asEditorText acepta hasta 2 MB y rechaza un byte más', () => {
+    expect(asEditorText('a'.repeat(2 * 1024 * 1024))).toHaveLength(2 * 1024 * 1024)
+    expect(() => asEditorText('a'.repeat(2 * 1024 * 1024 + 1))).toThrow(InvalidInputError)
+    expect(() => asEditorText(3)).toThrow(InvalidInputError)
+  })
+  it('asOptionalHash acepta null o 64 hex en minúsculas', () => {
+    expect(asOptionalHash(null)).toBeNull()
+    expect(asOptionalHash('a'.repeat(64))).toBe('a'.repeat(64))
+    expect(() => asOptionalHash('abc')).toThrow(InvalidInputError)
+    expect(() => asOptionalHash('A'.repeat(64))).toThrow(InvalidInputError)
+    expect(() => asOptionalHash(undefined)).toThrow(InvalidInputError)
+  })
+  it('asWatchSet valida la forma y los límites', () => {
+    const h = 'a'.repeat(64)
+    expect(asWatchSet({ root: '/p', dirs: ['', 'src'], files: [{ root: '/p', rel: 'a', hash: h }] })).toEqual({
+      root: '/p',
+      dirs: ['', 'src'],
+      files: [{ root: '/p', rel: 'a', hash: h }]
+    })
+    expect(asWatchSet({ root: null, dirs: [], files: [] }).root).toBeNull()
+    expect(() => asWatchSet(null)).toThrow(InvalidInputError)
+    expect(() => asWatchSet({ root: '/p', dirs: 'x', files: [] })).toThrow(InvalidInputError)
+    expect(() => asWatchSet({ root: '/p', dirs: ['a\0'], files: [] })).toThrow(InvalidInputError)
+    expect(() => asWatchSet({ root: '/p', dirs: Array(501).fill('a'), files: [] })).toThrow(InvalidInputError)
+    expect(() => asWatchSet({ root: '/p', dirs: [], files: Array(101).fill({ root: '/p', rel: 'a', hash: null }) })).toThrow(
+      InvalidInputError
+    )
+    expect(() => asWatchSet({ root: '/p', dirs: [], files: [{ root: 'p', rel: 'a', hash: null }] })).toThrow(InvalidInputError)
+    expect(() => asWatchSet({ root: '/p', dirs: [], files: [{ root: '/p', rel: 'a', hash: 'x' }] })).toThrow(InvalidInputError)
   })
 })

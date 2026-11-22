@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process'
+import { watch } from 'node:fs'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import { FileWatcher } from '../../src/main/files/FileWatcher'
+import type { FilesChange } from '../../src/shared/files'
 import { FileService, gitIgnoredNames, hashOf } from '../../src/main/files/FileService'
 import type { RootRegistry } from '../../src/main/files/RootRegistry'
 import { runCommand } from '../../src/main/exec/run'
@@ -49,5 +52,24 @@ describe('escritura concurrente', () => {
     writeFileSync(join(dir, 'f.txt'), 'cambio de Claude')
     const r = await svc.write(dir, 'f.txt', 'mi edición', leido.hash)
     expect(r).toEqual({ status: 'conflict', diskHash: hashOf(Buffer.from('cambio de Claude')) })
+  })
+})
+
+describe('FileWatcher con fs.watch real', () => {
+  it('crear un archivo en una carpeta vigilada emite un cambio de carpeta en menos de 1 s', async () => {
+    const dir = join(base, 'vigilada')
+    mkdirSync(dir)
+    const emitidos: FilesChange[] = []
+    const fw = new FileWatcher({ watch, readHash: async () => null, emit: (e) => emitidos.push(e) })
+    try {
+      fw.set({ root: dir, dirs: [''], files: [] })
+      await new Promise((r) => setTimeout(r, 100))
+      writeFileSync(join(dir, 'nuevo.txt'), 'hola')
+      const t0 = Date.now()
+      while (emitidos.length === 0 && Date.now() - t0 < 1000) await new Promise((r) => setTimeout(r, 20))
+      expect(emitidos[0]).toEqual({ root: dir, rel: '', kind: 'dir' })
+    } finally {
+      fw.dispose()
+    }
   })
 })

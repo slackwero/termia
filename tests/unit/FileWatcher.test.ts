@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FileWatcher } from '../../src/main/files/FileWatcher'
+import type { FilesChange } from '../../src/shared/files'
+
+type Listener = (event: string, name: string | null) => void
+interface Falso {
+  path: string
+  listener: Listener
+  cerrado: boolean
+}
+
+function crear(readHash: (root: string, rel: string) => Promise<string | null> = async () => null) {
+  const abiertos: Falso[] = []
+  const emitidos: FilesChange[] = []
+  const watch = ((path: string, _opts: unknown, listener: Listener) => {
+    const w: Falso = { path, listener, cerrado: false }
+    abiertos.push(w)
+    return { close: () => (w.cerrado = true), on: () => undefined }
+  }) as never
+  const fw = new FileWatcher({ watch, readHash, emit: (e) => emitidos.push(e) })
+  return { fw, abiertos, emitidos }
+}
+
+const H1 = 'a'.repeat(64)
+const H2 = 'b'.repeat(64)
+
+describe('FileWatcher', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('tres eventos de una carpeta en 150 ms emiten un solo cambio de carpeta', async () => {
+    const { fw, abiertos, emitidos } = crear()
+    fw.set({ root: '/p', dirs: ['src'], files: [] })
+    expect(abiertos[0]!.path).toBe('/p/src')
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(50)
+    abiertos[0]!.listener('rename', 'b.ts')
+    await vi.advanceTimersByTimeAsync(50)
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([{ root: '/p', rel: 'src', kind: 'dir' }])
+  })
+
+  it('la raíz del proyecto se vigila con la ruta vacía', async () => {
+    const { fw, abiertos, emitidos } = crear()
+    fw.set({ root: '/p', dirs: [''], files: [] })
+    expect(abiertos[0]!.path).toBe('/p')
+    abiertos[0]!.listener('rename', 'x')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([{ root: '/p', rel: '', kind: 'dir' }])
+  })
+
+  it('un evento sin nombre de archivo también emite', async () => {
+    const { fw, abiertos, emitidos } = crear()
+    fw.set({ root: '/p', dirs: ['src'], files: [] })
+    abiertos[0]!.listener('rename', null)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toHaveLength(1)
+  })
+
+  it('un archivo cuyo hash no cambió no emite (guardar desde TermIA no recarga)', async () => {
+    const { fw, abiertos, emitidos } = crear(async () => H1)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
+    expect(abiertos[0]!.path).toBe('/p')
+    abiertos[0]!.listener('rename', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([])
+  })
+
+  it('un archivo cuyo hash cambió emite el hash nuevo y no lo repite', async () => {
+    const { fw, abiertos, emitidos } = crear(async () => H2)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([{ root: '/p', rel: 'a.ts', kind: 'file', hash: H2 }])
+  })
+
+  it('un hash nulo emite el borrado', async () => {
+    const { fw, abiertos, emitidos } = crear(async () => null)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
+    abiertos[0]!.listener('rename', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([{ root: '/p', rel: 'a.ts', kind: 'file', hash: null }])
+  })
+
+  it('un evento de otro archivo de la misma carpeta no dispara la lectura del archivo', async () => {
+    const readHash = vi.fn(async () => H2)
+    const { fw, abiertos, emitidos } = crear(readHash)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'sub/a.ts', hash: H1 }] })
+    expect(abiertos[0]!.path).toBe('/p/sub')
+    abiertos[0]!.listener('change', 'otro.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(readHash).not.toHaveBeenCalled()
+    expect(emitidos).toEqual([])
+  })
+
+  it('set con un conjunto menor cierra los watchers sobrantes y conserva los demás', () => {
+    const { fw, abiertos } = crear()
+    fw.set({ root: '/p', dirs: ['a', 'b'], files: [] })
+    fw.set({ root: '/p', dirs: ['a'], files: [] })
+    expect(abiertos).toHaveLength(2)
+    expect(abiertos.find((w) => w.path === '/p/a')?.cerrado).toBe(false)
+    expect(abiertos.find((w) => w.path === '/p/b')?.cerrado).toBe(true)
+  })
+
+  it('un evento pendiente de una carpeta que ya no se vigila no emite', async () => {
+    const { fw, abiertos, emitidos } = crear()
+    fw.set({ root: '/p', dirs: ['a'], files: [] })
+    abiertos[0]!.listener('change', 'x')
+    fw.set({ root: '/p', dirs: [], files: [] })
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([])
+  })
+
+  it('dispose cierra todos', () => {
+    const { fw, abiertos } = crear()
+    fw.set({ root: '/p', dirs: ['a', 'b'], files: [{ root: '/q', rel: 'f', hash: null }] })
+    fw.dispose()
+    expect(abiertos.every((w) => w.cerrado)).toBe(true)
+  })
+
+  it('si watch lanza (carpeta inexistente) se ignora y sigue con las demás', () => {
+    const emitidos: FilesChange[] = []
+    let n = 0
+    const watch = ((path: string) => {
+      if (n++ === 0) throw new Error('ENOENT ' + path)
+      return { close: () => undefined, on: () => undefined }
+    }) as never
+    const fw = new FileWatcher({ watch, readHash: async () => null, emit: (e) => emitidos.push(e) })
+    expect(() => fw.set({ root: '/p', dirs: ['x', 'y'], files: [] })).not.toThrow()
+  })
+})

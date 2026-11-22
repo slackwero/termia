@@ -31,6 +31,14 @@ const api: TermiaApi = {
   git: {
     status: (cwd, opts) => ipcRenderer.invoke('git:status', cwd, opts)
   },
+  files: {
+    list: (root, rel) => ipcRenderer.invoke('files:list', root, rel),
+    read: (root, rel) => ipcRenderer.invoke('files:read', root, rel),
+    write: (root, rel, text, expectedHash) => ipcRenderer.invoke('files:write', root, rel, text, expectedHash),
+    watch: (set) => ipcRenderer.send('files:watch', set),
+    reveal: (root, rel) => ipcRenderer.send('files:reveal', root, rel),
+    onChange: (cb) => subscribe('files:changed', cb)
+  },
   explain: {
     start: (r) => ipcRenderer.invoke('explain:start', r),
     cancel: (id) => ipcRenderer.send('explain:cancel', id),

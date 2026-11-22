@@ -29,3 +29,19 @@ export function compareEntries(a: DirEntry, b: DirEntry): number {
   if (da !== db) return da - db
   return a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })
 }
+
+// Lo que la interfaz quiere vigilar. `root` es la raíz del proyecto de las
+// carpetas; cada archivo abierto trae su propia raíz y el hash con el que lo leyó.
+export type WatchSet = {
+  root: string | null
+  dirs: string[]
+  files: Array<{ root: string; rel: string; hash: string | null }>
+}
+
+// Un cambio en disco. Un `hash` nulo significa que el archivo se borró.
+export type FilesChange =
+  | { root: string; rel: string; kind: 'dir' }
+  | { root: string; rel: string; kind: 'file'; hash: string | null }
+
+export const MAX_WATCH_DIRS = 500
+export const MAX_WATCH_FILES = 100
