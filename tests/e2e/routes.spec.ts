@@ -130,13 +130,3 @@ test('Recientes muestra los proyectos visitados sin las favoritas', async () => 
   await expect(win.locator(recents).filter({ hasText: 'otro' })).toHaveCount(1)
   await closeApp(app)
 })
-
-test('los íconos que vienen después están deshabilitados', async () => {
-  const { app, win } = await launchApp()
-  const disabled = win.locator('[data-testid="activity-bar"] button:disabled')
-  await expect(disabled).toHaveCount(5)
-  for (const title of await disabled.evaluateAll((els) => els.map((el) => el.getAttribute('title')))) {
-    expect(title).toContain('más adelante')
-  }
-  await closeApp(app)
-})

@@ -28,10 +28,13 @@ export interface ExplainState {
   text: string
 }
 
+export type SidebarView = 'consoles' | 'routes' | 'mrs' | 'sessions' | 'ports' | 'system'
+
 export interface AppState {
   consoles: ConsoleState[]
   activeId: ConsoleId | null
   sidebarVisible: boolean
+  sidebarView: SidebarView
   // Consola que pidió cerrarse con un comando en curso: espera confirmación.
   confirmCloseId: ConsoleId | null
   routes: RoutesSnapshot
@@ -62,6 +65,7 @@ let state: AppState = {
   consoles: [],
   activeId: null,
   sidebarVisible: true,
+  sidebarView: 'routes',
   confirmCloseId: null,
   routes: { favorites: [], recents: [] },
   missing: {},
@@ -433,6 +437,12 @@ export const appStore = {
 
   toggleSidebar(): void {
     setState({ sidebarVisible: !state.sidebarVisible })
+  },
+
+  // Un segundo clic en la vista que ya se ve oculta la barra, como en VS Code.
+  showView(v: SidebarView): void {
+    if (state.sidebarVisible && state.sidebarView === v) setState({ sidebarVisible: false })
+    else setState({ sidebarVisible: true, sidebarView: v })
   }
 }
 

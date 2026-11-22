@@ -331,4 +331,31 @@ describe('Explicar el último error', () => {
     expect(store.getState().explain).toBeNull()
     expect(termia.explain.cancel).toHaveBeenCalledWith('req-1')
   })
+
+  it('showView cambia de vista, la oculta al repetir y la vuelve a mostrar', async () => {
+    const store = await loadStore()
+    expect(store.getState()).toMatchObject({ sidebarVisible: true, sidebarView: 'routes' })
+    store.showView('ports')
+    expect(store.getState()).toMatchObject({ sidebarVisible: true, sidebarView: 'ports' })
+    store.showView('ports')
+    expect(store.getState().sidebarVisible).toBe(false)
+    store.showView('ports')
+    expect(store.getState()).toMatchObject({ sidebarVisible: true, sidebarView: 'ports' })
+  })
+
+  it('con la barra oculta, showView muestra la vista pedida', async () => {
+    const store = await loadStore()
+    store.toggleSidebar()
+    store.showView('routes')
+    expect(store.getState()).toMatchObject({ sidebarVisible: true, sidebarView: 'routes' })
+  })
+
+  it('toggleSidebar conserva la vista', async () => {
+    const store = await loadStore()
+    store.showView('consoles')
+    store.toggleSidebar()
+    expect(store.getState().sidebarVisible).toBe(false)
+    store.toggleSidebar()
+    expect(store.getState()).toMatchObject({ sidebarVisible: true, sidebarView: 'consoles' })
+  })
 })

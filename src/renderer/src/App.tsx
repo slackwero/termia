@@ -4,7 +4,7 @@ import type { MenuAction } from '../../shared/types'
 import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExplainPanel } from './components/ExplainPanel'
-import { RoutesView } from './components/routes/RoutesView'
+import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { TopBar } from './components/TopBar'
@@ -132,11 +132,7 @@ export function App(): React.JSX.Element {
       <TopBar />
       <div className="workspace">
         <ActivityBar />
-        {sidebarVisible && (
-          <aside className="sidebar" data-testid="sidebar" aria-label="Barra lateral">
-            <RoutesView />
-          </aside>
-        )}
+        {sidebarVisible && <Sidebar />}
         <main className="main">
           <TabStrip />
           <SpawnError />
