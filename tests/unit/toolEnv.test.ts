@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createToolEnv, parseMarkedPath } from '../../src/main/exec/toolEnv'
 import type { RunResult } from '../../src/main/exec/run'
@@ -41,5 +44,14 @@ describe('createToolEnv', () => {
     const t = createToolEnv({ shell: '/bin/zsh', baseEnv, home: '/h', run: async () => ok('') })
     expect(await t.resolve(['/bin/echo', 'x'])).toEqual({ file: '/bin/echo', args: ['x'] })
     expect(await t.which('/no/existe')).toBeNull()
+  })
+  it('which encuentra un nombre por el PATH, ignora directorios y rutas relativas', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termia-which-'))
+    mkdirSync(join(dir, 'herr'))
+    symlinkSync('/bin/echo', join(dir, 'real'))
+    const env = { ...baseEnv, PATH: `relativo:${dir}` }
+    const t = createToolEnv({ shell: '/bin/zsh', baseEnv: env, home: '/h', run: async () => ok(`__TERMIA_PATH__relativo:${dir}__TERMIA_PATH__`) })
+    expect(await t.which('real')).toBe(join(dir, 'real'))
+    expect(await t.which('herr')).toBeNull()
   })
 })

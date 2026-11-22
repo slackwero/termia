@@ -26,6 +26,10 @@ const DEFAULT_MAX_OUTPUT = 1024 * 1024
 // que los nietos no queden huérfanos.
 export function runCommand(file: string, args: string[], o: RunOptions): Promise<RunResult> {
   return new Promise((resolve) => {
+    if (!Number.isFinite(o.timeoutMs) || o.timeoutMs <= 0) {
+      resolve({ code: null, stdout: '', stderr: '', timedOut: false, canceled: false, error: 'tiempo límite inválido' })
+      return
+    }
     const max = o.maxOutput ?? DEFAULT_MAX_OUTPUT
     let timedOut = false
     let canceled = false
@@ -68,6 +72,7 @@ export function runCommand(file: string, args: string[], o: RunOptions): Promise
       if (settled) return
       settled = true
       clearTimeout(timer)
+      clearTimeout(grace)
       o.signal?.removeEventListener('abort', onAbort)
       resolve({
         code,
@@ -79,6 +84,7 @@ export function runCommand(file: string, args: string[], o: RunOptions): Promise
       })
     }
 
+    let grace: ReturnType<typeof setTimeout> | undefined
     const timer = setTimeout(() => {
       timedOut = true
       killGroup()
@@ -102,6 +108,16 @@ export function runCommand(file: string, args: string[], o: RunOptions): Promise
       finish(null)
     })
     child.on('close', (code) => finish(code))
+    // Si el programa termina pero un descendiente (p. ej. un demonio recién
+    // lanzado) sigue sosteniendo los flujos, no esperamos a que los suelte ni
+    // matamos el grupo: damos un margen breve y resolvemos con el código real.
+    child.on('exit', (code) => {
+      grace = setTimeout(() => {
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        finish(code)
+      }, 200)
+    })
 
     if (o.input !== undefined) child.stdin?.end(o.input)
     else child.stdin?.end()

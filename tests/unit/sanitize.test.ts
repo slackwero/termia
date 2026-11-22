@@ -17,4 +17,7 @@ describe('cleanText', () => {
     expect(cleanText(42, 10)).toBe('')
     expect(cleanText(null, 10)).toBe('')
   })
+  it('saca controles bidi y caracteres de ancho cero', () => {
+    expect(cleanText('a\u202eb\u2066c\u200bd\ufeffe\u2069', 100)).toBe('abcde')
+  })
 })

@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { access, stat } from 'node:fs/promises'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { childBaseEnv } from '../pty/shellEnv'
 import { runCommand } from './run'
 
@@ -21,7 +21,7 @@ export function parseMarkedPath(stdout: string): string | null {
 async function isExecutable(file: string): Promise<boolean> {
   try {
     await access(file, constants.X_OK)
-    return true
+    return (await stat(file)).isFile()
   } catch {
     return false
   }
@@ -65,7 +65,7 @@ export function createToolEnv(o: {
     if (name.includes('/')) return (await isExecutable(name)) ? name : null
     const path = (await env()).PATH ?? ''
     for (const dir of path.split(delimiter)) {
-      if (!dir) continue
+      if (!dir || !isAbsolute(dir)) continue
       const candidate = join(dir, name)
       if (await isExecutable(candidate)) return candidate
     }

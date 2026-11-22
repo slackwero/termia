@@ -39,4 +39,23 @@ describe('runCommand', () => {
     expect(r.error).toBeTruthy()
     expect(r.code).toBeNull()
   })
+  it('no se cuelga si un descendiente sostiene la salida y no lo mata', async () => {
+    const t = Date.now()
+    const r = await runCommand('/bin/sh', ['-c', '(sleep 3; echo tarde) & echo $!; echo listo'], { timeoutMs: 4000 })
+    expect(Date.now() - t).toBeLessThan(1500)
+    expect(r.code).toBe(0)
+    expect(r.timedOut).toBe(false)
+    expect(r.stdout).toContain('listo')
+    const pid = Number(r.stdout.split('\n')[0])
+    expect(pid).toBeGreaterThan(0)
+    expect(() => process.kill(pid, 0)).not.toThrow()
+    process.kill(pid, 'SIGKILL')
+  })
+  it('rechaza un tiempo límite inválido sin lanzar el programa', async () => {
+    for (const bad of [NaN, 0, -1, Infinity]) {
+      const r = await runCommand('/bin/echo', ['x'], { timeoutMs: bad })
+      expect(r.error).toBe('tiempo límite inválido')
+      expect(r.stdout).toBe('')
+    }
+  })
 })
