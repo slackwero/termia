@@ -184,6 +184,31 @@ describe('avisos de Claude Code', () => {
     }
   })
 
+  it('con la ventana minimizada (visibilityState hidden) avisa aunque la ventana conserve el foco', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const doc = { hasFocus: () => true, visibilityState: 'visible' }
+    ;(globalThis as unknown as { document: unknown }).document = doc
+    try {
+      store.syncWindowFocus()
+      expect(store.getState().windowFocused).toBe(true)
+      // Se minimiza: el documento deja de estar visible, pero hasFocus() sigue en true.
+      doc.visibilityState = 'hidden'
+      store.syncWindowFocus()
+      expect(store.getState().windowFocused).toBe(false)
+      store.dispatch('id-1', done)
+      expect(termia.app.notifyClaude).toHaveBeenCalledWith(expect.objectContaining({ consoleId: 'id-1', alert: 'done' }))
+      expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(1)
+      // Se restaura: vuelve a estar a la vista y el done queda visto.
+      doc.visibilityState = 'visible'
+      store.syncWindowFocus()
+      expect(claudeOf(store, 'id-1')?.seen).toBe(true)
+      expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(0)
+    } finally {
+      delete (globalThis as unknown as { document?: unknown }).document
+    }
+  })
+
   it('activar la consola marca visto su done', async () => {
     const store = await loadStore()
     await store.addConsole()

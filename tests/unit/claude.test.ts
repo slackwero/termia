@@ -55,6 +55,11 @@ describe('claudeAlert', () => {
   it('no repite un blocked que sigue blocked', () => {
     expect(claudeAlert(blocked, { ...blocked, kind: 'question', msg: 'otra cosa' }, false)).toBeNull()
   })
+  it('no repite un done que sigue done, ni un error que sigue error', () => {
+    expect(claudeAlert(done, { ...done, msg: 'Otra cosa' }, false)).toBeNull()
+    expect(claudeAlert(done, done, false)).toBeNull()
+    expect(claudeAlert(error, error, false)).toBeNull()
+  })
   it('no avisa por idle, working ni clear', () => {
     expect(claudeAlert(done, idle, false)).toBeNull()
     expect(claudeAlert(blocked, working, false)).toBeNull()
