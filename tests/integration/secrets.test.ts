@@ -211,6 +211,31 @@ describe('termia-secreto', () => {
     })
   })
 
+  // Dos ítems termia:<nombre> hechos a mano con cuentas distintas.
+  const DUPLICADOS: TempKeychainItem[] = [
+    { name: 'demo', variable: 'A_TOKEN', value: 'valor-a-1111' },
+    { name: 'demo', variable: 'B_TOKEN', value: 'valor-b-2222' }
+  ]
+
+  it('cargar se niega si el nombre está duplicado con cuentas distintas', async () => {
+    await withKeychain(DUPLICADOS, async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo; print -r -- "C=$? A=${A_TOKEN:+si} B=${B_TOKEN:+si}"'])
+      expect(out).toContain('Hay más de un ítem «demo» en el Llavero (cuentas: A_TOKEN, B_TOKEN)')
+      expect(out).toContain('C=1 A= B=')
+      expect(out).not.toContain('valor-')
+    })
+  })
+
+  it('borrar quita todos los ítems del nombre, no solo uno', async () => {
+    await withKeychain(DUPLICADOS, async (kc) => {
+      const out = await run(kc, ['termia-secreto borrar demo; print -r -- "C=$?"'], {
+        answers: [{ prompt: '¿Borrar «demo» del Llavero? [s/N]', reply: 's' }]
+      })
+      expect(out).toContain('C=0')
+      expect(hasItem(kc.path, 'demo')).toBe(false)
+    })
+  })
+
   it('guardar rechaza el valor como argumento, variables prohibidas y un nombre con otra variable', async () => {
     await withKeychain([DEMO], async (kc) => {
       const out = await run(kc, [

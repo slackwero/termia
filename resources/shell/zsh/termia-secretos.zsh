@@ -113,6 +113,34 @@ __termia_cuenta_de() {
   return 0
 }
 
+# Todas las cuentas de los ítems «termia:<nombre>», ordenadas, en el arreglo
+# reply. Un ítem hecho a mano puede repetir el servicio con otra cuenta.
+# dump-keychain lista atributos sin descifrar valores, así que no pide permiso.
+__termia_cuentas_de() {
+  emulate -L zsh
+  setopt no_xtrace
+  local salida linea cuenta servicio codigo
+  reply=()
+  salida=$(__termia_security dump-keychain 2>/dev/null)
+  codigo=$?
+  (( codigo == 0 )) || return $codigo
+  cuenta= servicio=
+  for linea in ${(f)salida} 'keychain:'; do
+    if [[ $linea == keychain:* ]]; then
+      [[ $servicio == "termia:$1" ]] && reply+=($cuenta)
+      cuenta= servicio=
+    elif [[ $linea == *'"acct"<blob>="'*'"' ]]; then
+      cuenta=${linea#*\"acct\"<blob>=\"}
+      cuenta=${cuenta%\"}
+    elif [[ $linea == *'"svce"<blob>="'*'"' ]]; then
+      servicio=${linea#*\"svce\"<blob>=\"}
+      servicio=${servicio%\"}
+    fi
+  done
+  reply=(${(ou)reply})
+  return 0
+}
+
 __termia_error_llavero() {
   print -ru2 -- "No pude leer «$1» del Llavero (security salió con $2). ¿Está bloqueado o negaste el permiso?"
 }
@@ -135,6 +163,11 @@ __termia_secreto_cargar_uno() {
     return 1
   fi
   cuenta=$REPLY
+  # Con dos ítems del mismo nombre no se sabe cuál quiere el usuario.
+  if __termia_cuentas_de "$nombre" && (( ${#reply} > 1 )); then
+    print -ru2 -- "Hay más de un ítem «$nombre» en el Llavero (cuentas: ${(j:, :)reply}). Bórralos con: termia-secreto borrar $nombre"
+    return 1
+  fi
   if ! __termia_variable_valida "$cuenta"; then
     print -ru2 -- "La cuenta de «$nombre» es «$cuenta», que no es una variable que TermIA pueda cargar."
     return 1
@@ -143,7 +176,7 @@ __termia_secreto_cargar_uno() {
   # -g deja el valor en la salida de error: entre comillas si es texto simple,
   # o en hexadecimal (0x…) si tiene cualquier otro carácter. -w no sirve: usa
   # hexadecimal sin avisar, y no se distingue de un token que ya lo es.
-  linea=$(__termia_security find-generic-password -s "termia:$nombre" -g 2>&1 >/dev/null)
+  linea=$(__termia_security find-generic-password -a "$cuenta" -s "termia:$nombre" -g 2>&1 >/dev/null)
   codigo=$?
   if (( codigo != 0 )); then
     __termia_error_llavero "$nombre" "$codigo"
@@ -284,7 +317,7 @@ __termia_secreto_lista() {
 __termia_secreto_borrar() {
   emulate -L zsh
   setopt no_xtrace
-  local nombre=$1 respuesta variable codigo
+  local nombre=$1 respuesta variable codigo cuenta
   if ! __termia_nombre_valido "$nombre"; then
     __termia_nombre_invalido "$nombre"
     return 1
@@ -298,6 +331,7 @@ __termia_secreto_borrar() {
     __termia_error_llavero "$nombre" "$codigo"
     return 1
   fi
+  cuenta=$REPLY
   print -rn -- "¿Borrar «$nombre» del Llavero? [s/N] "
   respuesta=
   builtin read -k 1 respuesta
@@ -306,10 +340,16 @@ __termia_secreto_borrar() {
     print -r -- 'No borré nada.'
     return 1
   fi
-  if ! __termia_security delete-generic-password -s "termia:$nombre" >/dev/null 2>&1; then
-    print -ru2 -- "No pude borrar «$nombre» del Llavero."
-    return 1
+  # Cada ítem se borra por su cuenta: sin -a, security borra solo uno.
+  if ! __termia_cuentas_de "$nombre" || (( ${#reply} == 0 )); then
+    reply=($cuenta)
   fi
+  for cuenta in $reply; do
+    if ! __termia_security delete-generic-password -a "$cuenta" -s "termia:$nombre" >/dev/null 2>&1; then
+      print -ru2 -- "No pude borrar «$nombre» del Llavero."
+      return 1
+    fi
+  done
   print -r -- "Borré «$nombre» del Llavero."
   for variable in ${(k)__termia_secretos_nombre}; do
     [[ ${__termia_secretos_nombre[$variable]} == "$nombre" ]] && __termia_secreto_quitar "$variable"
