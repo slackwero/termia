@@ -61,9 +61,10 @@ function asCommand(x: unknown, allowPort: boolean): CommandSpec {
   if (!Array.isArray(x)) throw new Error('el comando debe ser una lista de textos')
   if (x.length === 0) throw new Error('el comando está vacío')
   if (x.length > MAX_ARGS) throw new Error(`el comando tiene más de ${MAX_ARGS} argumentos`)
-  for (const arg of x) {
+  for (const [i, arg] of x.entries()) {
     if (typeof arg !== 'string') throw new Error('el comando debe ser una lista de textos')
-    if (arg.length === 0) throw new Error('el comando tiene un argumento vacío')
+    // Un argumento vacío es válido (p. ej. `-T ''`); solo el ejecutable no puede serlo.
+    if (i === 0 && arg.length === 0) throw new Error('el ejecutable del comando está vacío')
     if (arg.length > MAX_ARG_LENGTH) throw new Error(`un argumento pasa de ${MAX_ARG_LENGTH} caracteres`)
     if (CONTROL.test(arg)) throw new Error('el comando tiene caracteres de control')
     if (arg.includes(PORT_PLACEHOLDER) && (!allowPort || arg !== PORT_PLACEHOLDER)) {
@@ -159,6 +160,15 @@ export function parseLocalConfig(raw: unknown): ConfigResult {
 
   config.gitlab = parseGitlab(raw.gitlab, errors)
   return { config, error: errors.length > 0 ? errors.join('; ') : null }
+}
+
+// De los errores de config.json, la parte que toca a una sección. Los errores
+// generales (archivo ilegible, JSON roto) valen para todas.
+export function configErrorFor(error: string | null, section: 'puertos' | 'gitlab'): string | null {
+  if (error === null) return null
+  const prefix = section === 'puertos' ? 'reenvío de puertos:' : 'gitlab:'
+  const own = error.split('; ').filter((part) => part.startsWith(prefix) || /^(config\.json|No se pudo leer)/.test(part))
+  return own.length > 0 ? own.join('; ') : null
 }
 
 // Lee <dir>/config.json. Si no existe, la configuración queda vacía y sin error.

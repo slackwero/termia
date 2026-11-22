@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runCommand } from '../../src/main/exec/run'
+import { killAllRunning, runCommand } from '../../src/main/exec/run'
 
 describe('runCommand', () => {
   it('captura la salida y el código', async () => {
@@ -57,5 +57,18 @@ describe('runCommand', () => {
       expect(r.error).toBe('tiempo límite inválido')
       expect(r.stdout).toBe('')
     }
+  })
+  it('killAllRunning mata lo que sigue en curso y el resultado vuelve', async () => {
+    const pending = runCommand('/bin/sh', ['-c', 'sleep 30 & echo $!; wait'], { timeoutMs: 20_000 })
+    await new Promise((res) => setTimeout(res, 300))
+    killAllRunning()
+    const r = await pending
+    const pid = Number(r.stdout.trim())
+    expect(pid).toBeGreaterThan(0)
+    await new Promise((res) => setTimeout(res, 100))
+    expect(() => process.kill(pid, 0)).toThrow()
+  })
+  it('killAllRunning sin nada en curso no falla', () => {
+    expect(() => killAllRunning()).not.toThrow()
   })
 })

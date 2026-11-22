@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   asAbsolutePath,
-  asGitStatusOptions,
+  asFreshOptions,
   asClaudeNotice,
   asConsoleId,
   asDimension,
@@ -117,16 +117,16 @@ describe('asClipboardText', () => {
   })
 })
 
-describe('asGitStatusOptions', () => {
+describe('asFreshOptions', () => {
   it('acepta nada o un objeto con fresh booleano', () => {
-    expect(asGitStatusOptions(undefined)).toEqual({})
-    expect(asGitStatusOptions({ fresh: true })).toEqual({ fresh: true })
-    expect(asGitStatusOptions({})).toEqual({})
+    expect(asFreshOptions(undefined)).toEqual({})
+    expect(asFreshOptions({ fresh: true })).toEqual({ fresh: true })
+    expect(asFreshOptions({})).toEqual({})
   })
   it('rechaza lo demás', () => {
-    expect(() => asGitStatusOptions('x')).toThrow()
-    expect(() => asGitStatusOptions(null)).toThrow()
-    expect(() => asGitStatusOptions({ fresh: 1 })).toThrow()
+    expect(() => asFreshOptions('x')).toThrow()
+    expect(() => asFreshOptions(null)).toThrow()
+    expect(() => asFreshOptions({ fresh: 1 })).toThrow()
   })
 })
 

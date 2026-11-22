@@ -21,6 +21,21 @@ export interface RunResult {
 
 const DEFAULT_MAX_OUTPUT = 1024 * 1024
 
+// Cómo matar a cada hijo que sigue vivo, para poder limpiarlos todos al salir.
+const running = new Set<() => void>()
+
+// Mata el grupo de procesos de cada programa en curso (al salir de la app).
+export function killAllRunning(): void {
+  for (const kill of [...running]) {
+    try {
+      kill()
+    } catch {
+      // ya terminó
+    }
+  }
+  running.clear()
+}
+
 // Ejecuta un programa sin shell, con tiempo límite. Nunca rechaza: los fallos
 // vuelven en `error`. Al vencer o cancelar mata todo el grupo de procesos, para
 // que los nietos no queden huérfanos.
@@ -68,9 +83,11 @@ export function runCommand(file: string, args: string[], o: RunOptions): Promise
       }
     }
 
+    running.add(killGroup)
     const finish = (code: number | null): void => {
       if (settled) return
       settled = true
+      running.delete(killGroup)
       clearTimeout(timer)
       clearTimeout(grace)
       o.signal?.removeEventListener('abort', onAbort)

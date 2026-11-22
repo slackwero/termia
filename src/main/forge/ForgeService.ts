@@ -1,5 +1,5 @@
 import type { ForgeOverview } from '../../shared/forge'
-import type { ConfigResult } from '../config/localConfig'
+import { configErrorFor, type ConfigResult } from '../config/localConfig'
 import type { ToolEnv } from '../exec/toolEnv'
 import type { runCommand } from '../exec/run'
 import type { TestOverrides } from '../testOverrides'
@@ -32,16 +32,19 @@ export class ForgeService {
     this.now = d.now ?? Date.now
   }
 
-  overview(root: string, branch: string | null): Promise<ForgeOverview> {
+  // `fresh` salta el caché de 15 s (el botón Actualizar).
+  overview(root: string, branch: string | null, opts: { fresh?: boolean } = {}): Promise<ForgeOverview> {
     const key = `${root}\0${branch ?? ''}`
     const hit = this.cache.get(key)
-    if (hit && this.now() < hit.until) return Promise.resolve(hit.value)
+    if (!opts.fresh && hit && this.now() < hit.until) return Promise.resolve(hit.value)
     const pending = this.inflight.get(key)
     if (pending) return pending
     const p = this.load(root, branch)
       .then((value) => {
         // Sin token o sin sesión no se guarda: al guardarlo, el próximo refresco lo ve.
-        if (value.status !== 'needs-auth') this.cache.set(key, { until: this.now() + CACHE_MS, value })
+        const now = this.now()
+        for (const [k, e] of this.cache) if (now >= e.until) this.cache.delete(k)
+        if (value.status !== 'needs-auth') this.cache.set(key, { until: now + CACHE_MS, value })
         return value
       })
       .finally(() => this.inflight.delete(key))
@@ -57,10 +60,14 @@ export class ForgeService {
       if (!url) return { status: 'no-remote', message: 'Esta carpeta no tiene un remoto «origin»' }
       const remote = parseRemoteUrl(url)
       if (!remote) return { status: 'unsupported', message: 'No se entiende la dirección del remoto «origin»' }
-      const { config } = await this.d.loadConfig()
+      const { config, error: configError } = await this.d.loadConfig()
       const kind = forgeKindFor(remote.host, config.gitlab.hosts)
       if (!kind && remote.host.includes('gitlab')) {
-        return { status: 'unsupported', message: `Para usar tu token con ${remote.host}, agrégalo a gitlab.hosts en config.json` }
+        const why = configErrorFor(configError, 'gitlab')
+        return {
+          status: 'unsupported',
+          message: `Para usar tu token con ${remote.host}, agrégalo a gitlab.hosts en config.json${why ? `. config.json tiene un error: ${why}` : ''}`
+        }
       }
       if (!kind) return { status: 'unsupported', message: 'Solo se admiten remotos de GitHub y de GitLab' }
 
@@ -71,7 +78,7 @@ export class ForgeService {
       }
 
       const secret = config.gitlab.secret
-      const token = await readGitlabToken(this.d.run, this.d.overrides.securityBin ?? SECURITY_BIN, secret)
+      const token = await readGitlabToken(this.d.run, this.d.overrides.securityBin ?? SECURITY_BIN, secret, env)
       if (!token) {
         return {
           status: 'needs-auth',

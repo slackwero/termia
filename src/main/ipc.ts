@@ -21,7 +21,7 @@ import {
   asPid,
   asPort,
   asServiceAction,
-  asGitStatusOptions,
+  asFreshOptions,
   asConsoleId,
   asDimension,
   asExplainRequest,
@@ -106,11 +106,13 @@ export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: Sender
 }
 
 export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'git:status', (cwd, opts) => reader.read(asAbsolutePath(cwd), asGitStatusOptions(opts)))
+  handleChannel(isTrusted, 'git:status', (cwd, opts) => reader.read(asAbsolutePath(cwd), asFreshOptions(opts)))
 }
 
 export function registerForgeIpc(forge: ForgeService, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'forge:overview', (root, branch) => forge.overview(asAbsolutePath(root), asBranchName(branch)))
+  handleChannel(isTrusted, 'forge:overview', (root, branch, opts) =>
+    forge.overview(asAbsolutePath(root), asBranchName(branch), asFreshOptions(opts))
+  )
 }
 
 export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: SenderCheck): void {
@@ -123,7 +125,7 @@ export function registerSessionsIpc(sessions: ClaudeSessions, isTrusted: SenderC
 }
 
 export function registerSystemIpc(system: SystemService, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'system:snapshot', () => system.snapshot())
+  handleChannel(isTrusted, 'system:snapshot', (opts) => system.snapshot(asFreshOptions(opts)))
   handleChannel(isTrusted, 'system:setAwake', (on) => {
     if (typeof on !== 'boolean') throw new InvalidInputError('valor inválido')
     return system.setAwake(on)

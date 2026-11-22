@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { dialogOpen } from '../state/dialogs'
 import { appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
 
@@ -14,7 +15,8 @@ export function ExplainPanel(): React.JSX.Element | null {
   useEffect(() => {
     if (!visible) return
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      // Con un diálogo encima, ese Escape es del diálogo.
+      if (event.key !== 'Escape' || dialogOpen()) return
       event.preventDefault()
       event.stopPropagation()
       appStore.closeExplain()

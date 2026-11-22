@@ -6,7 +6,7 @@ import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
 import { registerAppIpc, registerExplainIpc, registerForgeIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
-import { runCommand } from './exec/run'
+import { killAllRunning, runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
 import { ClaudeExplainer } from './claude/ClaudeExplainer'
 import { CaffeinateManager, spawnCaffeinate } from './system/CaffeinateManager'
@@ -116,7 +116,11 @@ app.on('window-all-closed', () => app.quit())
 // will-quit llega cuando la salida ya es definitiva: después de que la ventana
 // aceptó cerrarse. En before-quit sería demasiado pronto, porque el diálogo
 // "Hay comandos en curso" todavía puede cancelarla.
-app.on('will-quit', () => ptyManager.disposeAll())
+app.on('will-quit', () => {
+  ptyManager.disposeAll()
+  // Los programas externos en curso (git, gh, servicios) no deben sobrevivir a la app.
+  killAllRunning()
+})
 
 void app.whenReady().then(() => {
   const isTrusted = (sender: WebContents): boolean =>
@@ -151,7 +155,7 @@ void app.whenReady().then(() => {
   let tray: AppTray | null = null
   // Sistema: el caffeinate propio, quién mantiene despierta la Mac y los servicios
   // de config.json. Al salir se matan el caffeinate y las acciones en curso.
-  const caffeinate = new CaffeinateManager({ spawnCaffeinate, run: runCommand, selfPid: process.pid, onChange: () => void system.notify() })
+  const caffeinate = new CaffeinateManager({ spawnCaffeinate, run: runCommand, env: () => toolEnv.env(), selfPid: process.pid, onChange: () => void system.notify() })
   const system: SystemService = new SystemService({
     caffeinate,
     services: new ServicesManager({

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ClaudeSession } from '../../../../shared/sessions'
 import { relativeTime } from '../../../../shared/time'
+import { startPolling } from '../../state/polling'
 import { appStore, useAppState } from '../../state/store'
 import { shortenHome } from '../statusBarFormat'
 
@@ -36,11 +37,10 @@ export function SessionsView(): React.JSX.Element {
           setFailed(true)
         })
     }
-    load()
-    const timer = setInterval(load, REFRESH_MS)
+    const stopPolling = startPolling(load, REFRESH_MS)
     return () => {
       cancelled = true
-      clearInterval(timer)
+      stopPolling()
     }
   }, [root, all])
 

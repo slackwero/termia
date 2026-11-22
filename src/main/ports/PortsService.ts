@@ -1,7 +1,7 @@
 import type { ListeningPort, RouterResult, RouterRule } from '../../shared/ports'
 import { cleanText } from '../../shared/sanitize'
 import type { ConsoleId } from '../../shared/types'
-import { fillPort, type ConfigResult } from '../config/localConfig'
+import { configErrorFor, fillPort, type ConfigResult } from '../config/localConfig'
 import type { runCommand } from '../exec/run'
 import type { ToolEnv } from '../exec/toolEnv'
 import { parsePsParents } from '../system/pmset'
@@ -79,8 +79,13 @@ export class PortsService {
     }
   }
 
-  async routerConfigured(): Promise<boolean> {
-    return (await this.d.loadConfig()).config.portForward !== null
+  // `error`: lo que config.json tiene mal en el reenvío, para que no parezca que simplemente no está configurado.
+  async routerConfigured(): Promise<{ configured: boolean; error: string | null }> {
+    const { config, error } = await this.d.loadConfig()
+    return {
+      configured: config.portForward !== null,
+      error: config.portForward === null ? configErrorFor(error, 'puertos') : null
+    }
   }
 
   // Las acciones del router van de una en una: dos scripts a la vez contra un
@@ -96,6 +101,9 @@ export class PortsService {
     return this.enqueue(async () => {
       const forward = await this.forward()
       const cmd = fillPort(forward.open, port)
+      if (this.coveringRules(port).some((r) => r.protected)) {
+        throw new InvalidInputError('ese puerto está cubierto por una regla protegida del router')
+      }
       const action = await this.runAction(cmd)
       const list = await this.runList(forward.list)
       return { ...list, ok: action.ok && list.ok, error: action.error ?? list.error, output: action.output }
@@ -117,14 +125,20 @@ export class PortsService {
   // listado lo cubre y esa regla es de un solo puerto y no protegida. Cualquier
   // regla protegida que lo cubra (mismo puerto o rango) o que no se entienda lo impide.
   private isClosable(port: number): boolean {
-    const covering = this.lastRules.filter((r) => {
+    const covering = this.coveringRules(port)
+    if (covering.some((r) => r.protected)) return false
+    return covering.length === 1 && covering[0]!.externalPort === port
+  }
+
+  // Reglas del último listado que cubren el puerto (el mismo puerto o un rango).
+  // Una protegida que no se entiende se da por cubierta.
+  private coveringRules(port: number): RouterRule[] {
+    return this.lastRules.filter((r) => {
       if (r.externalPort !== null) return r.externalPort === port
       const m = /^(\d{1,5}):(\d{1,5})$/.exec(r.external)
       if (!m) return r.protected
       return Number(m[1]) <= port && port <= Number(m[2])
     })
-    if (covering.some((r) => r.protected)) return false
-    return covering.length === 1 && covering[0]!.externalPort === port
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AwakeHolder, ServiceState, ServiceStatus, SystemSnapshot } from '../../../../shared/system'
+import { startPolling } from '../../state/polling'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { actionErrorMessage } from './actionError'
 
@@ -67,9 +68,10 @@ export function SystemView(): React.JSX.Element {
 
   useEffect(() => {
     let cancelled = false
+    // `fresh`: config.json puede haber cambiado desde la última lectura.
     const load = (): void => {
       window.termia.system
-        .snapshot()
+        .snapshot({ fresh: true })
         .then((s) => {
           if (cancelled) return
           setSnap(s)
@@ -79,14 +81,13 @@ export function SystemView(): React.JSX.Element {
           if (!cancelled) setFailed(true)
         })
     }
-    load()
     const off = window.termia.system.onChange((s) => setSnap(s))
-    // Quién mantiene despierta la Mac cambia sin avisar: se relee cada 30 s.
-    const timer = setInterval(load, 30_000)
+    // Quién mantiene despierta la Mac cambia sin avisar: se relee cada 30 s con la ventana en foco.
+    const stopPolling = startPolling(load, 30_000)
     return () => {
       cancelled = true
       off()
-      clearInterval(timer)
+      stopPolling()
     }
   }, [])
 

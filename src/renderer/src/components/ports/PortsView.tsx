@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { composeTabName } from '../../../../shared/naming'
 import type { ListeningPort, RouterResult } from '../../../../shared/ports'
+import { startPolling } from '../../state/polling'
 import { appStore, useAppState } from '../../state/store'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { actionErrorMessage } from '../system/actionError'
@@ -108,6 +109,7 @@ export function PortsView(): React.JSX.Element {
   const [ports, setPorts] = useState<ListeningPort[] | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [canForward, setCanForward] = useState(false)
+  const [configError, setConfigError] = useState<string | null>(null)
   const [router, setRouter] = useState<RouterResult | null>(null)
   const [routerBusy, setRouterBusy] = useState(false)
   const [reading, setReading] = useState(false)
@@ -136,15 +138,18 @@ export function PortsView(): React.JSX.Element {
 
   useEffect(() => {
     alive.current = true
-    refresh()
-    const timer = setInterval(refresh, REFRESH_MS)
+    const stopPolling = startPolling(refresh, REFRESH_MS)
     window.termia.ports
       .routerConfigured()
-      .then((ok) => alive.current && setCanForward(ok))
+      .then((r) => {
+        if (!alive.current) return
+        setCanForward(r.configured)
+        setConfigError(r.error)
+      })
       .catch(() => undefined)
     return () => {
       alive.current = false
-      clearInterval(timer)
+      stopPolling()
     }
   }, [refresh])
 
@@ -188,6 +193,11 @@ export function PortsView(): React.JSX.Element {
           Actualizar
         </button>
       </header>
+      {configError && (
+        <p className="routes__empty system__error" role="alert" data-testid="ports-config-error">
+          El reenvío de puertos no está disponible: {configError}
+        </p>
+      )}
       {listError && (
         <p className="routes__empty system__error" role="alert" data-testid="ports-error">
           {listError}

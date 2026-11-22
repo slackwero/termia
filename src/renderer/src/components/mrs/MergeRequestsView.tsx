@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ForgeOverview, ForgePipeline, ForgeRequest, PipelineState } from '../../../../shared/forge'
 import { relativeTime } from '../../../../shared/time'
+import { startPolling } from '../../state/polling'
 import { useAppState } from '../../state/store'
 
 const REFRESH_MS = 60_000
@@ -85,15 +86,22 @@ export function MergeRequestsView(): React.JSX.Element {
   // null: cargando. Se vuelve a null al cambiar de raíz o rama.
   const [data, setData] = useState<ForgeOverview | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const [tick, setTick] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const reload = useRef<(fresh: boolean) => void>(() => undefined)
 
   useEffect(() => {
+    // Solo al cambiar de raíz o de rama se vuelve a «Cargando…»; actualizar y el sondeo conservan lo que hay.
     setData(null)
+    setRefreshing(false)
     if (!root) return
     let cancelled = false
-    const load = (): void => {
+    let inFlight = false
+    const load = (fresh: boolean): void => {
+      if (inFlight) return
+      inFlight = true
+      setRefreshing(true)
       window.termia.forge
-        .overview(root, branch)
+        .overview(root, branch, fresh ? { fresh: true } : undefined)
         .then((o) => {
           if (cancelled) return
           setData(o)
@@ -102,16 +110,21 @@ export function MergeRequestsView(): React.JSX.Element {
         .catch(() => {
           if (!cancelled) setData({ status: 'error', kind: null, message: 'No se pudo consultar el remoto' })
         })
+        .finally(() => {
+          inFlight = false
+          if (!cancelled) setRefreshing(false)
+        })
     }
-    load()
-    const timer = setInterval(load, REFRESH_MS)
+    reload.current = load
+    const stopPolling = startPolling(() => load(false), REFRESH_MS)
     return () => {
       cancelled = true
-      clearInterval(timer)
+      reload.current = () => undefined
+      stopPolling()
     }
-  }, [root, branch, tick])
+  }, [root, branch])
 
-  const refresh = useCallback(() => setTick((t) => t + 1), [])
+  const refresh = useCallback(() => reload.current(true), [])
 
   return (
     <section className="consoles" data-testid="view-mrs" aria-label="Merge requests">
@@ -127,8 +140,8 @@ export function MergeRequestsView(): React.JSX.Element {
               {project?.name}
               {data?.status === 'ok' ? ` · ${data.kind === 'github' ? 'GitHub' : 'GitLab'} · ${data.repo}` : ''}
             </span>
-            <button className="sessions__toggle" onClick={refresh}>
-              Actualizar
+            <button className="sessions__toggle" onClick={refresh} disabled={refreshing}>
+              {refreshing && data !== null ? 'Actualizando…' : 'Actualizar'}
             </button>
           </div>
           {data === null && <p className="routes__empty">Cargando…</p>}

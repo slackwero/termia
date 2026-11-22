@@ -17,7 +17,9 @@ export class SystemService {
     }
   ) {}
 
-  async snapshot(): Promise<SystemSnapshot> {
+  // `fresh` vuelve a leer config.json y el estado de los servicios (ya coalescido) antes de responder.
+  async snapshot(opts: { fresh?: boolean } = {}): Promise<SystemSnapshot> {
+    if (opts.fresh) await this.d.services.refresh()
     return {
       awake: this.d.caffeinate.isOn(),
       holders: await this.d.caffeinate.holders(),

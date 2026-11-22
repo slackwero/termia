@@ -87,6 +87,11 @@ describe('readGitlabToken', () => {
     expect(await readGitlabToken(run as never, '/usr/bin/security', 'gitlab')).toBe(TOKEN)
     expect(run).toHaveBeenCalledWith('/usr/bin/security', ['find-generic-password', '-s', 'termia:gitlab', '-w'], expect.objectContaining({ timeoutMs: 5000 }))
   })
+  it('lanza security con el entorno que se le da', async () => {
+    const run = vi.fn(async () => res({ stdout: `${TOKEN}\n` }))
+    await readGitlabToken(run as never, '/s', 'gitlab', { PATH: '/x' })
+    expect(run).toHaveBeenCalledWith('/s', expect.any(Array), expect.objectContaining({ env: { PATH: '/x' } }))
+  })
   it('da null si el código no es 0', async () => {
     expect(await readGitlabToken((async () => res({ code: 44 })) as never, '/s', 'gitlab')).toBeNull()
   })

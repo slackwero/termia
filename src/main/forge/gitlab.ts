@@ -14,8 +14,8 @@ interface Deps {
 
 // Lee el token del Llavero. Solo lo llama el proceso principal; el valor no se
 // guarda ni se registra.
-export async function readGitlabToken(run: typeof runCommand, securityBin: string, secret: string): Promise<string | null> {
-  const r = await run(securityBin, ['find-generic-password', '-s', `termia:${secret}`, '-w'], { timeoutMs: SECURITY_TIMEOUT_MS })
+export async function readGitlabToken(run: typeof runCommand, securityBin: string, secret: string, env?: Record<string, string>): Promise<string | null> {
+  const r = await run(securityBin, ['find-generic-password', '-s', `termia:${secret}`, '-w'], { timeoutMs: SECURITY_TIMEOUT_MS, env })
   if (r.code !== 0) return null
   const token = r.stdout.trim()
   return token || null

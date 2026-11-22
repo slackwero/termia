@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EMPTY_CONFIG, fillPort, loadLocalConfig, parseLocalConfig } from '../../src/main/config/localConfig'
+import { configErrorFor, EMPTY_CONFIG, fillPort, loadLocalConfig, parseLocalConfig } from '../../src/main/config/localConfig'
 import { InvalidInputError } from '../../src/main/validate'
 
 const FULL = {
@@ -72,12 +72,20 @@ describe('parseLocalConfig', () => {
     ['más de 32 argumentos', { estado: Array(33).fill('a') }],
     ['argumento de más de 1000 caracteres', { estado: ['a'.repeat(1001)] }],
     ['carácter de control', { estado: ['a\nb'] }],
+    ['ejecutable vacío', { estado: [''] }],
+    ['ejecutable vacío con más argumentos', { estado: ['', 'x'] }],
     ['argumento que no es string', { estado: ['a', 3] }]
   ])('descarta un servicio con %s, nombrando el índice', (_n, bad) => {
     const raw = { servicios: [{ nombre: 'Bueno', estado: ['x'] }, { nombre: 'Malo', ...bad }] }
     const { config, error } = parseLocalConfig(raw)
     expect(config.services.map((s) => s.name)).toEqual(['Bueno'])
     expect(error).toMatch(/servicio 2/)
+  })
+
+  it('acepta argumentos vacíos que no son el ejecutable', () => {
+    const { config, error } = parseLocalConfig({ servicios: [{ nombre: 'S', estado: ['sh', '-T', ''] }] })
+    expect(error).toBeNull()
+    expect(config.services[0]!.status).toEqual(['sh', '-T', ''])
   })
 
   it('el nombre vacío conserva el índice base 1 del servicio', () => {
@@ -178,5 +186,21 @@ describe('fillPort', () => {
   })
   it.each([0, 70000, 1.5, -1, NaN])('rechaza el puerto %s', (p) => {
     expect(() => fillPort(['x', '{puerto}'], p)).toThrow(InvalidInputError)
+  })
+
+  describe('configErrorFor', () => {
+    const all = 'servicio 2: el nombre tiene caracteres de control; reenvío de puertos: «abrir» debe llevar {puerto}; gitlab: hosts debe ser una lista de nombres de host'
+    it('separa el error de cada sección', () => {
+      expect(configErrorFor(all, 'puertos')).toBe('reenvío de puertos: «abrir» debe llevar {puerto}')
+      expect(configErrorFor(all, 'gitlab')).toBe('gitlab: hosts debe ser una lista de nombres de host')
+    })
+    it('los errores generales valen para todas las secciones', () => {
+      expect(configErrorFor('config.json no es un JSON válido', 'puertos')).toBe('config.json no es un JSON válido')
+      expect(configErrorFor('No se pudo leer config.json', 'gitlab')).toBe('No se pudo leer config.json')
+    })
+    it('sin error o sin nada de la sección da null', () => {
+      expect(configErrorFor(null, 'puertos')).toBeNull()
+      expect(configErrorFor('servicio 1: x', 'puertos')).toBeNull()
+    })
   })
 })

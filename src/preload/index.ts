@@ -40,7 +40,7 @@ const api: TermiaApi = {
     list: (root) => ipcRenderer.invoke('sessions:list', root)
   },
   forge: {
-    overview: (root, branch) => ipcRenderer.invoke('forge:overview', root, branch)
+    overview: (root, branch, opts) => ipcRenderer.invoke('forge:overview', root, branch, opts)
   },
   ports: {
     list: () => ipcRenderer.invoke('ports:list'),
@@ -51,7 +51,7 @@ const api: TermiaApi = {
     routerClose: (port) => ipcRenderer.invoke('ports:routerClose', port)
   },
   system: {
-    snapshot: () => ipcRenderer.invoke('system:snapshot'),
+    snapshot: (opts) => ipcRenderer.invoke('system:snapshot', opts),
     setAwake: (on) => ipcRenderer.invoke('system:setAwake', on),
     terminate: (pid) => ipcRenderer.invoke('system:terminate', pid),
     service: (index, action) => ipcRenderer.invoke('system:service', index, action),

@@ -8,9 +8,9 @@ const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '', timedOut:
 const LSOF_OUT = 'p300\ncnode\nn*:3000\np900\ncpython\nn127.0.0.1:8000\n'
 const PS_OUT = '  300   200 node\n  200   100 zsh\n  100     1 login\n  900     1 python\n'
 const RULES = [
-  'ON TCP 8080 -> 192.168.0.5:8080 dev-8080',
-  'ON TCP 443 -> 192.168.0.9:443 web [protegida]',
-  'ON TCP 8000:8010 -> 192.168.0.5:8000 rango'
+  'ON TCP 8080 -> 192.0.2.5:8080 dev-8080',
+  'ON TCP 443 -> 192.0.2.9:443 web [protegida]',
+  'ON TCP 8000:8010 -> 192.0.2.5:8000 rango'
 ].join('\n')
 
 function config(forward = true): ConfigResult {
@@ -93,9 +93,20 @@ describe('PortsService', () => {
     expect(run.mock.calls.some((c) => c[1][0] === 'cerrar' && c[1][1] === '8080')).toBe(true)
   })
 
+  it('routerConfigured explica el error de reenvío de config.json', async () => {
+    const run = vi.fn()
+    const service = new PortsService({
+      run: run as never,
+      tools: { env: async () => ({}), which: async () => null, resolve: async () => ({ error: 'x' }) },
+      loadConfig: async () => ({ ...config(false), error: 'servicio 1: x; reenvío de puertos: «abrir» debe llevar {puerto}' }),
+      shellPids: () => new Map()
+    })
+    expect(await service.routerConfigured()).toEqual({ configured: false, error: 'reenvío de puertos: «abrir» debe llevar {puerto}' })
+  })
+
   it('sin portForward no está configurado y las acciones lanzan', async () => {
     const { service } = make({ forward: false })
-    expect(await service.routerConfigured()).toBe(false)
+    expect(await service.routerConfigured()).toEqual({ configured: false, error: null })
     await expect(service.routerList()).rejects.toBeInstanceOf(InvalidInputError)
     await expect(service.routerOpen(80)).rejects.toBeInstanceOf(InvalidInputError)
     await expect(service.routerClose(80)).rejects.toBeInstanceOf(InvalidInputError)
@@ -110,7 +121,7 @@ describe('PortsService', () => {
 
   it('no cierra un puerto si otra regla con el mismo puerto externo es protegida', async () => {
     const { service, run } = make({
-      rules: 'ON TCP 8080 -> 192.168.0.5:8080 dev\nON UDP 8080 -> 192.168.0.5:8080 dns [protegida]'
+      rules: 'ON TCP 8080 -> 192.0.2.5:8080 dev\nON UDP 8080 -> 192.0.2.5:8080 dns [protegida]'
     })
     await service.routerList()
     await expect(service.routerClose(8080)).rejects.toBeInstanceOf(InvalidInputError)
@@ -119,11 +130,23 @@ describe('PortsService', () => {
 
   it('no cierra un puerto cubierto por un rango protegido', async () => {
     const { service, run } = make({
-      rules: 'ON TCP 8080 -> 192.168.0.5:8080 dev\nON TCP 8000:8100 -> 192.168.0.5:8000 rango [protegida]'
+      rules: 'ON TCP 8080 -> 192.0.2.5:8080 dev\nON TCP 8000:8100 -> 192.0.2.5:8000 rango [protegida]'
     })
     await service.routerList()
     await expect(service.routerClose(8080)).rejects.toBeInstanceOf(InvalidInputError)
     expect(run.mock.calls.some((c) => c[1][0] === 'cerrar')).toBe(false)
+  })
+
+  it('no abre un puerto cubierto por una regla protegida del último listado', async () => {
+    const { service, run } = make({
+      rules: 'ON TCP 8000:8100 -> 192.0.2.5:8000 rango [protegida]\nON TCP 443 -> 192.0.2.9:443 web [protegida]'
+    })
+    await service.routerList()
+    await expect(service.routerOpen(8050)).rejects.toBeInstanceOf(InvalidInputError)
+    await expect(service.routerOpen(443)).rejects.toBeInstanceOf(InvalidInputError)
+    expect(run.mock.calls.some((c) => c[1][0] === 'abrir')).toBe(false)
+    await service.routerOpen(9000)
+    expect(run.mock.calls.some((c) => c[1][0] === 'abrir' && c[1][1] === '9000')).toBe(true)
   })
 
   it('las acciones del router van en fila', async () => {

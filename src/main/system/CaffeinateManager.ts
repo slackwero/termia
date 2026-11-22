@@ -3,6 +3,7 @@ import type { AwakeHolder } from '../../shared/system'
 import { cleanText } from '../../shared/sanitize'
 import type { runCommand } from '../exec/run'
 import { InvalidInputError } from '../validate'
+import { childBaseEnv } from '../pty/shellEnv'
 import { parseAssertions, parsePsParents } from './pmset'
 
 export interface CaffeinateHandle {
@@ -14,7 +15,7 @@ export interface CaffeinateHandle {
 // El `caffeinate` propio: con `-w` se apaga solo si el proceso vigilado termina
 // o se cae. Por omisión vigila a TermIA.
 export function spawnCaffeinate(watchPid: number): CaffeinateHandle {
-  const child = spawn('/usr/bin/caffeinate', ['-dims', '-w', String(watchPid)], { stdio: 'ignore', shell: false })
+  const child = spawn('/usr/bin/caffeinate', ['-dims', '-w', String(watchPid)], { stdio: 'ignore', shell: false, env: childBaseEnv(process.env) })
   child.on('error', () => undefined)
   return {
     pid: child.pid ?? -1,
@@ -44,6 +45,8 @@ export class CaffeinateManager {
     private readonly d: {
       spawnCaffeinate: (watchPid: number) => CaffeinateHandle
       run: typeof runCommand
+      // Entorno de los programas externos (sin variables internas de TermIA).
+      env: () => Promise<Record<string, string>>
       // El proceso que `caffeinate -w` vigila: TermIA.
       selfPid: number
       // Se llama cuando el caffeinate propio termina por su cuenta.
@@ -79,9 +82,10 @@ export class CaffeinateManager {
   // Quién mantiene despierta la Mac (solo lectura). Un `caffeinate` cuyo padre es
   // launchd (PID 1) y que no es el propio se marca huérfano.
   async holders(): Promise<AwakeHolder[]> {
+    const env = await this.d.env()
     const [pm, ps] = await Promise.all([
-      this.d.run('/usr/bin/pmset', ['-g', 'assertions'], { timeoutMs: TIMEOUT_MS }),
-      this.d.run('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { timeoutMs: TIMEOUT_MS })
+      this.d.run('/usr/bin/pmset', ['-g', 'assertions'], { timeoutMs: TIMEOUT_MS, env }),
+      this.d.run('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { timeoutMs: TIMEOUT_MS, env })
     ])
     if (pm.code !== 0) {
       this.last = []
@@ -113,7 +117,7 @@ export class CaffeinateManager {
     if (!target || !target.orphan || target.own || baseName(target.process) !== 'caffeinate') {
       throw new InvalidInputError('Solo se puede terminar un caffeinate huérfano')
     }
-    const r = await this.d.run('/bin/kill', ['-TERM', String(pid)], { timeoutMs: TIMEOUT_MS })
+    const r = await this.d.run('/bin/kill', ['-TERM', String(pid)], { timeoutMs: TIMEOUT_MS, env: await this.d.env() })
     if (r.error !== null || r.code !== 0) throw new Error(`No se pudo terminar el proceso ${pid}`)
     this.last = this.last.filter((h) => h.pid !== pid)
   }

@@ -77,7 +77,7 @@ export interface TermiaAppApi {
 export interface TermiaApi {
   pty: TermiaPtyApi
   git: { status(cwd: string, opts?: { fresh?: boolean }): Promise<GitInfo | null> }
-  forge: { overview(root: string, branch: string | null): Promise<ForgeOverview> }
+  forge: { overview(root: string, branch: string | null, opts?: { fresh?: boolean }): Promise<ForgeOverview> }
   explain: {
     start(r: ExplainRequest): Promise<string>
     cancel(requestId: string): void
@@ -85,7 +85,7 @@ export interface TermiaApi {
   }
   sessions: { list(root: string | null): Promise<ClaudeSession[]> }
   system: {
-    snapshot(): Promise<SystemSnapshot>
+    snapshot(opts?: { fresh?: boolean }): Promise<SystemSnapshot>
     setAwake(on: boolean): Promise<SystemSnapshot>
     terminate(pid: number): Promise<SystemSnapshot>
     service(index: number, action: ServiceAction): Promise<SystemSnapshot>
@@ -94,7 +94,7 @@ export interface TermiaApi {
   ports: {
     list(): Promise<ListeningPort[]>
     kill(pid: number): Promise<void>
-    routerConfigured(): Promise<boolean>
+    routerConfigured(): Promise<{ configured: boolean; error: string | null }>
     routerList(): Promise<RouterResult>
     routerOpen(port: number): Promise<RouterResult>
     routerClose(port: number): Promise<RouterResult>

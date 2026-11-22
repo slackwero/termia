@@ -110,7 +110,7 @@ Bajo la consola activa hay una barra de estado con:
 - la **operación en curso** (rebase con su paso, merge, cherry-pick, revert o bisect) y los **conflictos** sin resolver;
 - la carpeta actual y el resultado del **último comando**, con su código de salida y duración.
 
-TermIA consulta `git status` fuera de la interfaz, con un tiempo límite de 3 s y sin tomar bloqueos opcionales ni ejecutar el monitor de archivos de un repo ajeno. Si en un repo enorme vence el tiempo, muestra solo la rama y no vuelve a consultarlo durante 60 s. Se actualiza en cada prompt, al activar una pestaña y al volver a la ventana, y mientras la ventana tiene el foco, cada 5 s.
+TermIA consulta `git status` fuera de la interfaz, con un tiempo límite de 3 s y sin tomar bloqueos opcionales ni ejecutar el monitor de archivos de un repo ajeno. Si en un repo enorme vence el tiempo, muestra solo la rama, con la marca «estado incompleto» (sin cambios ni remota, que en ese caso se desconocen), y no vuelve a consultarlo durante 60 s. Se actualiza en cada prompt, al activar una pestaña y al volver a la ventana, y mientras la ventana tiene el foco, cada 5 s.
 
 ## Explicar con Claude Code
 
@@ -133,13 +133,13 @@ La vista **Sistema** tiene:
 
 - **Mantener la Mac despierta:** un interruptor que lanza su propio `caffeinate -dims -w <pid de TermIA>`. Si TermIA termina o se cae, el `caffeinate` se apaga solo.
 - **Quién más la mantiene despierta:** lee `pmset -g assertions` y muestra cada proceso, qué impide y desde cuándo. Para los `caffeinate` dice quién los lanzó. Solo los huérfanos (su padre es launchd) tienen el botón **Terminar**, con confirmación: así no se toca el de Claude Code ni el de otros programas.
-- **Servicios propios**, definidos en `config.json`: estado (se consulta cada 30 s), encender, apagar y un botón Detalle que muestra lo que imprime el comando. Cada acción tiene un tiempo límite y, si vence, se mata el grupo de procesos completo.
+- **Servicios propios**, definidos en `config.json`: estado (se consulta cada 30 s mientras la ventana tiene el foco, y se vuelve a leer `config.json` al abrir la vista), encender, apagar y un botón Detalle que muestra lo que imprime el comando. Cada acción tiene un tiempo límite y, si vence, se mata el grupo de procesos completo.
 
 El **ícono de la barra de menú** de macOS muestra el porcentaje de la ventana de 5 h de Claude. Su menú tiene los límites de Claude, el interruptor de la Mac despierta, cuántos otros programas la mantienen despierta, los servicios con su estado y las opciones Abrir TermIA y Salir. El ícono vive mientras vive la app: cerrar la ventana no la deja en segundo plano.
 
 ## Puertos
 
-La vista lista los puertos TCP que escuchan (`lsof`, cada 5 s mientras está abierta), con el proceso y su PID, **dónde escuchan** (todas las interfaces, solo esta Mac o una dirección concreta) y **en qué consola** corren, si descienden de la shell de alguna pestaña. Por cada puerto puedes abrir `http://localhost:<puerto>`, copiar la URL o terminar el proceso (con confirmación; solo ves los procesos de tu usuario).
+La vista lista los puertos TCP que escuchan (`lsof`, cada 5 s mientras la vista está abierta y la ventana tiene el foco), con el proceso y su PID, **dónde escuchan** (todas las interfaces, solo esta Mac o una dirección concreta) y **en qué consola** corren, si descienden de la shell de alguna pestaña. Por cada puerto puedes abrir `http://localhost:<puerto>`, copiar la URL o terminar el proceso (con confirmación; solo ves los procesos de tu usuario).
 
 **Reenvío en el router (opcional).** Si configuras `puertos.reenvio` en `config.json`, aparecen:
 
@@ -147,11 +147,11 @@ La vista lista los puertos TCP que escuchan (`lsof`, cada 5 s mientras está abi
 - **Abrir en el router**, que pide confirmación: "Esto expone el puerto N a internet". Si el puerto solo escucha en esta Mac, la confirmación avisa que el router no le va a llegar sin un relé.
 - **Cerrar**, en cada regla leída que no sea protegida. A las protegidas TermIA nunca les ofrece cerrar.
 
-A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre.
+A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Tampoco se abre un puerto que cubra una regla protegida del último listado. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
 
 ## Merge requests y pipelines
 
-La vista es del repo de la consola activa, que se reconoce por su remota `origin`. Muestra el MR o PR abierto de la rama actual (borrador, aprobado), el último pipeline de la rama con sus jobs fallidos y los errores del YAML, y los MR o PR abiertos del repo (hasta 30). Un clic abre el MR, el pipeline o el job en el navegador, solo si la URL es HTTPS y del mismo host de la remota. Se actualiza al abrir la vista, al cambiar de repo, cada 60 s y con un botón. TermIA no guarda nada de lo que lee.
+La vista es del repo de la consola activa, que se reconoce por su remota `origin`. Muestra el MR o PR abierto de la rama actual (borrador, aprobado), el último pipeline de la rama con sus jobs fallidos y los errores del YAML, y los MR o PR abiertos del repo (hasta 30). Un clic abre el MR, el pipeline o el job en el navegador, solo si la URL es HTTPS y del mismo host de la remota. Se actualiza al abrir la vista, al cambiar de repo y cada 60 s mientras la ventana tiene el foco. El botón **Actualizar** salta el caché de 15 s y deja a la vista como está mientras consulta. Si el host de la remota parece de GitLab pero no está en `gitlab.hosts` y `config.json` tiene un error en `gitlab`, el mensaje lo menciona. TermIA no guarda nada de lo que lee.
 
 - **GitHub:** usa `gh`, con su propio inicio de sesión. TermIA no toca ningún token.
 - **GitLab:** usa la API REST v4 con un token guardado en el Llavero. Para guardarlo (basta el permiso `read_api`):
@@ -189,9 +189,9 @@ Lo que depende de tus herramientas personales (servicios propios, reenvío de pu
 ```
 
 - Cada comando es una lista: primero el ejecutable y después los argumentos. Nunca pasan por una shell. Si el ejecutable no trae ruta, se busca en el PATH de tu shell de login, porque una app abierta desde el Dock no tiene el de la terminal. Si no existe, el mensaje dice «No encontré "x" en el PATH».
-- `estado` sale con 0 si el servicio está encendido. Los tiempos límite son 5 s para `estado`, 15 s para `detalle`, 60 s para `encender` y `apagar` y 90 s para el reenvío de puertos.
+- `estado` sale con 0 si el servicio está encendido. Los tiempos límite son 5 s para `estado`, 15 s para `detalle`, 60 s para `encender` y `apagar`, 30 s para `listar` del reenvío de puertos y 90 s para `abrir` y `cerrar`.
 - `{puerto}` es el único reemplazo permitido, solo como argumento completo, y siempre vale un número de 1 a 65535.
-- Se admiten hasta 10 servicios y no se aceptan caracteres de control.
+- Se admiten hasta 10 servicios y no se aceptan caracteres de control. Un argumento puede ser un texto vacío (p. ej. `-T ''`), pero no el ejecutable.
 - `gitlab.secreto` es el nombre del ítem del Llavero (por omisión, `gitlab`) y `gitlab.hosts`, la lista de servidores GitLab propios que pueden recibir el token.
 - Las pruebas nunca llaman a `claude`, `gh`, GitLab ni al router reales: usan falsos.
 

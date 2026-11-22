@@ -26,7 +26,7 @@ function setup() {
   const spawnCaffeinate = vi.fn(() => handle)
   const run = vi.fn(async (file: string) => (file === '/usr/bin/pmset' ? ok(PMSET) : file === '/bin/ps' ? ok(PS) : ok()))
   const onChange = vi.fn()
-  const m = new CaffeinateManager({ spawnCaffeinate, run: run as never, selfPid: 4321, onChange })
+  const m = new CaffeinateManager({ spawnCaffeinate, run: run as never, env: async () => ({ PATH: '/x' }), selfPid: 4321, onChange })
   return { onChange, m, handle, spawnCaffeinate, run, exits }
 }
 
@@ -61,8 +61,8 @@ describe('CaffeinateManager', () => {
     const { m, run } = setup()
     m.setOn(true)
     const h = await m.holders()
-    expect(run).toHaveBeenCalledWith('/usr/bin/pmset', ['-g', 'assertions'], { timeoutMs: 5000 })
-    expect(run).toHaveBeenCalledWith('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { timeoutMs: 5000 })
+    expect(run).toHaveBeenCalledWith('/usr/bin/pmset', ['-g', 'assertions'], { timeoutMs: 5000, env: { PATH: '/x' } })
+    expect(run).toHaveBeenCalledWith('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { timeoutMs: 5000, env: { PATH: '/x' } })
     const by = (pid: number) => h.find((x) => x.pid === pid)!
     expect(by(100)).toMatchObject({ own: true, orphan: false })
     expect(by(200)).toMatchObject({ own: false, orphan: true, parent: 'launchd' })
@@ -100,5 +100,12 @@ describe('CaffeinateManager', () => {
     run.mockImplementation(async (file: string) => (file === '/usr/bin/pmset' ? ok(PMSET) : file === '/bin/ps' ? ok(PS) : ok()))
     await m.terminate(200)
     await expect(m.terminate(200)).rejects.toBeInstanceOf(InvalidInputError)
+  })
+  it('los programas externos reciben el entorno limpio, no el del proceso', async () => {
+    const { m, run } = setup()
+    await m.holders()
+    await m.terminate(200).catch(() => undefined)
+    expect(run.mock.calls.length).toBeGreaterThanOrEqual(2)
+    for (const c of run.mock.calls) expect((c as unknown[])[2]).toMatchObject({ env: { PATH: '/x' } })
   })
 })

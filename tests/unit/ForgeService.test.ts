@@ -103,4 +103,29 @@ describe('ForgeService', () => {
     await service.overview('/r', 'm')
     expect(run.mock.calls.filter((c) => c[0] === 'git')).toHaveLength(3)
   })
+  it('con fresh salta el caché de 15 s', async () => {
+    const { service, run } = make()
+    await service.overview('/r', 'm')
+    await service.overview('/r', 'm', { fresh: true })
+    expect(run.mock.calls.filter((c) => c[0] === 'git')).toHaveLength(2)
+  })
+  it('al guardar desaloja las entradas vencidas', async () => {
+    const { service, advance } = make()
+    await service.overview('/a', 'm')
+    await service.overview('/b', 'm')
+    advance(15_001)
+    await service.overview('/c', 'm')
+    expect((service as unknown as { cache: Map<string, unknown> }).cache.size).toBe(1)
+  })
+  it('host de GitLab sin listar: si config.json tiene un error en gitlab, lo menciona', async () => {
+    const remote = res({ stdout: 'git@code.gitlab.example:a/b.git' })
+    const { service } = make({ remote })
+    ;(service as unknown as { d: { loadConfig: unknown } }).d.loadConfig = async () => ({
+      error: 'gitlab: hosts debe ser una lista de nombres de host',
+      config: { services: [], portForward: null, gitlab: { secret: 'gitlab', hosts: [] } }
+    })
+    const o = await service.overview('/r', null)
+    expect(o).toMatchObject({ status: 'unsupported' })
+    expect((o as { message: string }).message).toContain('gitlab: hosts debe ser una lista de nombres de host')
+  })
 })
