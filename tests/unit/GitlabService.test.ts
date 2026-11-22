@@ -23,7 +23,7 @@ function freePort(): Promise<number> {
 }
 
 // Un GitLab falso: emite tokens numerados y solo acepta el último de acceso.
-function fakeGitlab(o: { refreshFails?: boolean; firstAccessRejected?: boolean } = {}) {
+function fakeGitlab(o: { refreshFails?: boolean; firstAccessRejected?: boolean; forbidden?: boolean; tokenGate?: Promise<void> } = {}) {
   let n = 0
   let current = ''
   let rejectedOnce = false
@@ -37,6 +37,7 @@ function fakeGitlab(o: { refreshFails?: boolean; firstAccessRejected?: boolean }
     const u = String(url)
     const body = Object.fromEntries(new URLSearchParams(String(init?.body ?? '')))
     if (u === `${BASE}/oauth/token`) {
+      await o.tokenGate
       if (body.grant_type === 'refresh_token' && o.refreshFails) return json({ error: 'invalid_grant' }, 400)
       return issue()
     }
@@ -51,6 +52,7 @@ function fakeGitlab(o: { refreshFails?: boolean; firstAccessRejected?: boolean }
       return json({}, 401)
     }
     if (!authorized) return json({}, 401)
+    if (o.forbidden) return json({}, 403)
     if (u.endsWith('/api/v4/user')) return json({ username: 'prueba' })
     return json([{ title: 'Uno', references: { full: 'g/p!1' }, web_url: 'https://gitlab.com/g/p/-/merge_requests/1', draft: true }])
   })
@@ -203,14 +205,51 @@ describe('GitlabService', () => {
     expect(await service.overview()).toEqual({ status: 'rejected' })
   })
 
-  it('disconnect revoca y borra la conexión OAuth y el token personal', async () => {
+  it('Desconectar con OAuth revoca y borra solo la conexión OAuth; el token personal queda', async () => {
     const { service, security, gitlab } = await make({
       items: { [REFRESH_KEY]: 'renovar-prueba-viejo-0123456789', [PAT_KEY]: PAT }
     })
+    expect(await service.overview()).toMatchObject({ status: 'ok', via: 'oauth' })
+    await service.disconnect()
+    expect(gitlab.revoked).toEqual(['renovar-prueba-1-0123456789'])
+    expect(security.items.has(REFRESH_KEY)).toBe(false)
+    expect(security.items.get(PAT_KEY)).toBe(PAT)
+    expect(await service.overview()).toMatchObject({ status: 'ok', via: 'pat' })
+  })
+
+  it('Desconectar con token personal lo borra', async () => {
+    const { service, security } = await make({ items: { [PAT_KEY]: PAT } })
     await service.overview()
     expect(await service.disconnect()).toEqual({ status: 'disconnected', canConnect: true })
-    expect(gitlab.revoked).toEqual(['renovar-prueba-1-0123456789'])
     expect(security.items.size).toBe(0)
-    expect(await service.overview()).toEqual({ status: 'disconnected', canConnect: true })
+  })
+
+  it('Desconectar durante una renovación revoca el refresh nuevo y no deja la conexión viva', async () => {
+    let release!: () => void
+    const tokenGate = new Promise<void>((r) => (release = r))
+    const { service, security, gitlab } = await make({
+      items: { [REFRESH_KEY]: 'renovar-prueba-viejo-0123456789' },
+      gitlab: { tokenGate }
+    })
+    const loading = service.overview()
+    await new Promise((r) => setTimeout(r, 20))
+    const disconnecting = service.disconnect()
+    release()
+    await loading
+    await disconnecting
+    expect(security.items.size).toBe(0)
+    expect(gitlab.revoked).toEqual(['renovar-prueba-1-0123456789'])
+    expect(await service.overview({ fresh: true })).toEqual({ status: 'disconnected', canConnect: true })
+  })
+
+  it('un error deja saber por qué vía se conectó y si se puede conectar', async () => {
+    const { service } = await make({ items: { [PAT_KEY]: PAT }, gitlab: { forbidden: true } })
+    expect(await service.overview()).toEqual({
+      status: 'error',
+      user: null,
+      via: 'pat',
+      canConnect: true,
+      message: 'El token no tiene permiso para leer GitLab'
+    })
   })
 })

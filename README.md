@@ -177,9 +177,9 @@ Copia el **Application ID** a `gitlab.aplicacion` de `config.json` (el secreto n
 - El token de acceso dura 2 horas y vive solo en memoria. TermIA lo renueva sola con el refresh token, que guarda en el Llavero (`termia:gitlab-oauth`) por la entrada estándar de `security`, nunca como argumento. Si GitLab deja de aceptarlo, la vista ofrece **Conectar** otra vez.
 - El servidor de retorno escucha solo en `127.0.0.1`, acepta solo la vuelta de esta conexión y se cierra al terminar o a los 5 minutos.
 - Los tokens solo se mandan a gitlab.com y las consultas no siguen redirecciones. Nunca llegan a la interfaz, a un archivo ni a un registro.
-- **Desconectar** revoca la conexión en GitLab y borra del Llavero los tokens de GitLab de TermIA.
+- **Desconectar** borra solo lo que la vista está usando: la conexión OAuth (que antes revoca en GitLab) o, si no hay, el token personal de respaldo. La confirmación dice cuál.
 
-**Respaldo con un token personal.** Sin conexión OAuth, si guardaste un token con `termia-secreto guardar gitlab GITLAB_TOKEN` (basta `read_api`), la vista lo usa.
+**Respaldo con un token personal.** Sin conexión OAuth, si guardaste un token con `termia-secreto guardar gitlab GITLAB_TOKEN` (basta `read_api`), la vista lo usa y ofrece **Conectar con OAuth**.
 
 ## config.json
 

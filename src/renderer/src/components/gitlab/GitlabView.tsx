@@ -44,7 +44,11 @@ export function GitlabView(): React.JSX.Element {
     window.termia.gitlab
       .overview({ fresh })
       .then((o) => alive.current && setOverview(o))
-      .catch(() => alive.current && setOverview({ status: 'error', user: null, message: 'No se pudo consultar GitLab' }))
+      .catch(
+        () =>
+          alive.current &&
+          setOverview({ status: 'error', user: null, via: null, canConnect: false, message: 'No se pudo consultar GitLab' })
+      )
       .finally(() => alive.current && setRefreshing(false))
   }, [])
 
@@ -85,12 +89,14 @@ export function GitlabView(): React.JSX.Element {
       .catch(() => alive.current && setConnectError('No se pudo desconectar'))
   }
 
-  const user = overview?.status === 'ok' ? overview.user : overview?.status === 'error' ? overview.user : null
-  const connected = overview?.status === 'ok' || (overview?.status === 'error' && overview.user !== null)
+  const user = overview?.status === 'ok' || overview?.status === 'error' ? overview.user : null
+  // La vía en uso: lo que Desconectar borraría.
+  const via = overview?.status === 'ok' || overview?.status === 'error' ? overview.via : null
+  const canRefresh = overview?.status === 'ok' || overview?.status === 'error'
 
-  const connectBlock = (text: string): React.JSX.Element => (
+  const connectBlock = (text: string | null, label = 'Conectar'): React.JSX.Element => (
     <div className="gitlab__connect">
-      <p className="routes__empty">{text}</p>
+      {text && <p className="routes__empty">{text}</p>}
       {connecting ? (
         <>
           <p className="routes__empty" data-testid="gitlab-waiting">
@@ -102,7 +108,7 @@ export function GitlabView(): React.JSX.Element {
         </>
       ) : (
         <button className="button button--small gitlab__action" onClick={connect}>
-          Conectar
+          {label}
         </button>
       )}
       {connectError && (
@@ -128,15 +134,23 @@ export function GitlabView(): React.JSX.Element {
     body = connectBlock('GitLab ya no acepta la conexión guardada. Vuelve a conectar.')
   } else if (overview.status === 'error') {
     body = (
-      <p className="routes__empty system__error" role="alert">
-        {overview.message}
-      </p>
+      <>
+        <p className="routes__empty system__error" role="alert">
+          {overview.message}
+        </p>
+        {overview.via === null && overview.canConnect && connectBlock(null)}
+      </>
     )
   } else {
     body = (
       <>
         <h3 className="ports__heading">Mis merge requests abiertos ({overview.mrs.length})</h3>
-        {overview.via === 'pat' && <p className="routes__empty">Conectado con un token personal.</p>}
+        {overview.via === 'pat' && (
+          <>
+            <p className="routes__empty">Conectado con un token personal.</p>
+            {overview.canConnect && connectBlock(null, 'Conectar con OAuth')}
+          </>
+        )}
         {overview.mrs.length === 0 ? (
           <p className="routes__empty">No tienes merge requests abiertos.</p>
         ) : (
@@ -154,14 +168,14 @@ export function GitlabView(): React.JSX.Element {
     <section className="consoles gitlab" data-testid="view-gitlab" aria-label="GitLab">
       <header className="routes__header">
         <h2 className="section-title">{user ? `GITLAB · @${user}` : 'GITLAB'}</h2>
-        {connected && (
+        {canRefresh && (
           <button className="button button--small" disabled={refreshing} onClick={() => load(true)}>
             Actualizar
           </button>
         )}
       </header>
       {body}
-      {connected && (
+      {via && (
         <div className="gitlab__footer">
           <button className="button button--small button--ghost" onClick={() => setAsking(true)}>
             Desconectar
@@ -170,7 +184,11 @@ export function GitlabView(): React.JSX.Element {
       )}
       {asking && (
         <ConfirmDialog
-          message="¿Desconectar GitLab? TermIA borra sus tokens de GitLab del Llavero."
+          message={
+            via === 'pat'
+              ? '¿Desconectar GitLab? TermIA borra del Llavero el token personal que guardaste con termia-secreto. GitLab no te lo vuelve a mostrar.'
+              : '¿Desconectar GitLab? TermIA revoca su conexión OAuth y la borra del Llavero.'
+          }
           confirmLabel="Desconectar"
           cancelLabel="Cancelar"
           onConfirm={disconnect}

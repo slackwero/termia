@@ -66,7 +66,16 @@ export function waitForCallback(o: {
   return new Promise((resolve, reject) => {
     let settled = false
     const server = createServer((req, res) => {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+      // Cualquier proceso local puede llegar a este puerto: una ruta rara no debe
+      // tumbar el proceso principal.
+      const target = req.url ?? '/'
+      if (!target.startsWith('/') || target.startsWith('//')) return send(res, 400, page(false))
+      let url: URL
+      try {
+        url = new URL(target, 'http://127.0.0.1')
+      } catch {
+        return send(res, 400, page(false))
+      }
       if (req.method !== 'GET' || url.pathname !== '/callback') return send(res, 404, page(false))
       if (settled || url.searchParams.get('state') !== o.state) return send(res, 400, page(false))
       const error = url.searchParams.get('error')
@@ -100,7 +109,7 @@ export function waitForCallback(o: {
     const onAbort = (): void => fail('Se canceló la conexión')
     const timer = setTimeout(() => fail('Nadie volvió de GitLab en 5 minutos'), o.timeoutMs)
     o.signal.addEventListener('abort', onAbort, { once: true })
-    server.once('error', (e: NodeJS.ErrnoException) =>
+    server.on('error', (e: NodeJS.ErrnoException) =>
       fail(e.code === 'EADDRINUSE' ? `El puerto ${o.port} está ocupado: cierra lo que lo usa y vuelve a intentar` : 'No se pudo esperar la vuelta de GitLab')
     )
     if (o.signal.aborted) return onAbort()

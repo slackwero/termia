@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { createServer, type Server } from 'node:net'
+import { connect, createServer, type Server } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
 import { GitlabAuthError } from '../../src/main/gitlab/api'
 import { authorizeUrl, exchangeCode, pkce, refreshTokens, revokeToken, waitForCallback } from '../../src/main/gitlab/oauth'
@@ -75,6 +75,26 @@ describe('waitForCallback', () => {
     expect(res.status).toBe(200)
     expect(await res.text()).toContain('TermIA')
     await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
+  })
+
+  it('una petición malformada se responde con 400 y no tumba nada', async () => {
+    const port = await freePort()
+    const waiting = waitForCallback(opts(port))
+    await new Promise((r) => setTimeout(r, 50))
+    for (const target of ['//[', 'http://[::1', '//evil.example/callback?state=bueno&code=x']) {
+      const status = await new Promise<string>((ok) => {
+        const sock = connect(port, '127.0.0.1', () => sock.write(`GET ${target} HTTP/1.1\r\nHost: x\r\n\r\n`))
+        let raw = ''
+        sock.on('data', (d) => (raw += d))
+        sock.on('close', () => ok(raw.split('\r\n')[0] ?? ''))
+        sock.on('error', () => ok('error'))
+      })
+      expect(status).toMatch(/ 400 /)
+    }
+    const good = fetch(`http://127.0.0.1:${port}/callback?code=c&state=bueno`)
+    const r = await waiting
+    r.finish(true)
+    expect((await good).status).toBe(200)
   })
 
   it('si el usuario no autoriza, rechaza con un mensaje fijo', async () => {

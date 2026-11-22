@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, type Server } from 'node:http'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -40,7 +40,8 @@ async function fakeGitlab(): Promise<{ base: string; revoked: string[]; server: 
         revoked.push(new URLSearchParams(raw).get('token') ?? '')
         return send(200, {})
       }
-      if (req.headers.authorization !== `Bearer ${current}`) return send(401, { message: '401 Unauthorized' })
+      const pat = req.headers['private-token'] === 'glpat-prueba-e2e-1234567890'
+      if (!pat && req.headers.authorization !== `Bearer ${current}`) return send(401, { message: '401 Unauthorized' })
       if (url.pathname === '/api/v4/user') return send(200, { username: 'prueba' })
       if (url.pathname === '/api/v4/merge_requests') {
         return send(200, [
@@ -133,5 +134,27 @@ test('GitLab: sin Application ID explica qué falta', async () => {
   await win.getByRole('button', { name: 'GitLab' }).click()
   await expect(win.locator('[data-testid="view-gitlab"]')).toContainText('gitlab.aplicacion')
   await expect(win.locator('[data-testid="view-gitlab"]').getByRole('button', { name: 'Conectar' })).toHaveCount(0)
+  await closeApp(app)
+})
+
+test('GitLab: con un token personal ofrece OAuth y Desconectar avisa qué borra', async () => {
+  const gitlab = await fakeGitlab()
+  const { app, win } = await launchApp({
+    env: { TERMIA_GITLAB_BASE: gitlab.base, TERMIA_SECURITY_BIN: FAKE_SECURITY },
+    prepare: ({ home, userData }) => {
+      writeFileSync(join(userData, 'config.json'), JSON.stringify({ gitlab: { aplicacion: 'appprueba0123456789' } }))
+      mkdirSync(join(home, '.llavero-falso'))
+      writeFileSync(join(home, '.llavero-falso', 'termia_gitlab__GITLAB_TOKEN'), 'glpat-prueba-e2e-1234567890')
+    }
+  })
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  const view = win.locator('[data-testid="view-gitlab"]')
+  await expect(view).toContainText('Conectado con un token personal')
+  await expect(view.getByRole('button', { name: 'Conectar con OAuth' })).toBeVisible()
+  await view.getByRole('button', { name: 'Desconectar' }).click()
+  await expect(win.locator('dialog.confirm')).toContainText('termia-secreto')
+  await win.locator('dialog.confirm').getByRole('button', { name: 'Desconectar' }).click()
+  await expect(view).toContainText('Conecta TermIA con tu cuenta de gitlab.com')
+  gitlab.server.close()
   await closeApp(app)
 })

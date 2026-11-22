@@ -52,7 +52,7 @@ Mis merge requests abiertos (3)
 - El servidor de retorno escucha solo en `127.0.0.1`, acepta solo `GET /callback` con el `state` de esta conexión y se cierra al terminar.
 - Los tokens solo se mandan a `https://gitlab.com`, sin seguir redirecciones. Los enlaces que llegan a la interfaz son `https` de `gitlab.com`.
 - Los mensajes de error son fijos: nunca se muestra el cuerpo de una respuesta de GitLab.
-- **Desconectar** revoca el token en GitLab (si falla, no importa) y borra del Llavero la conexión OAuth y el token personal de respaldo.
+- **Desconectar** borra solo la vía en uso: con OAuth, revoca en GitLab (si falla, no importa) y borra la conexión; con el token personal, lo borra, y la confirmación avisa que GitLab no lo vuelve a mostrar. Con el token personal en uso, la vista ofrece también **Conectar con OAuth**. (Decidido tras la revisión final: antes borraba ambos, incluido un token de `termia-secreto` que no se estaba usando.)
 
 ## Lo que se va
 
