@@ -227,6 +227,21 @@ describe('GitlabService', () => {
     expect(security.items.has(REFRESH_KEY)).toBe(false)
   })
 
+  it('si otra instancia ya rotó el refresh, un rechazo no lo borra del Llavero', async () => {
+    let release!: () => void
+    const tokenGate = new Promise<void>((r) => (release = r))
+    const { service, security } = await make({
+      items: { [REFRESH_KEY]: 'renovar-prueba-viejo-0123456789' },
+      gitlab: { refreshFails: true, tokenGate }
+    })
+    const loading = service.overview()
+    await new Promise((r) => setTimeout(r, 20))
+    security.items.set(REFRESH_KEY, 'renovar-otra-instancia-0123456789')
+    release()
+    expect(await loading).toEqual({ status: 'rejected' })
+    expect(security.items.get(REFRESH_KEY)).toBe('renovar-otra-instancia-0123456789')
+  })
+
   it('sin OAuth usa el token personal de respaldo', async () => {
     const { service } = await make({ items: { [PAT_KEY]: PAT } })
     expect(await service.overview()).toMatchObject({ status: 'ok', via: 'pat', user: 'prueba' })

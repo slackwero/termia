@@ -43,6 +43,8 @@ export class GitlabService {
   private readonly fetch: typeof fetch
   private access: { token: string; expiresAt: number } | null = null
   private user: string | null = null
+  // El último refresh token que esta instancia leyó o guardó: lo único que puede borrar.
+  private knownRefresh: string | null = null
   private cache: { until: number; value: GitlabOverview } | null = null
   private inflight: Promise<GitlabOverview> | null = null
   private connecting: { abort: AbortController; done: Promise<GitlabConnectResult> } | null = null
@@ -115,7 +117,7 @@ export class GitlabService {
           if (!(e instanceof GitlabAuthError)) throw e
           // Un 401 con OAuth: se renueva una vez y se reintenta. Con token personal, no hay arreglo.
           if (auth.via === 'pat' || attempt > 0) {
-            if (auth.via === 'oauth') await this.forgetOAuth()
+            if (auth.via === 'oauth') await this.forgetOAuth(this.knownRefresh)
             return { status: 'rejected' }
           }
           auth = await this.auth(config.gitlab.appId, config.gitlab.secret, true)
@@ -148,11 +150,12 @@ export class GitlabService {
         tokens = await refreshTokens(this.fetch, { base: this.base, appId, refreshToken: refresh, redirectUri: this.redirectUri })
       } catch (e) {
         if (!(e instanceof GitlabAuthError)) throw e
-        await this.forgetOAuth()
+        await this.forgetOAuth(refresh)
         return 'rejected'
       }
       // GitLab ya invalidó el refresh anterior: el nuevo se guarda antes de usar el acceso.
       await saveSecret(this.d.run, this.security, OAUTH_ITEM, tokens.refreshToken)
+      this.knownRefresh = tokens.refreshToken
       this.access = { token: tokens.accessToken, expiresAt: this.now() + tokens.expiresIn * 1000 }
       return { kind: 'oauth', via: 'oauth', token: tokens.accessToken }
     }
@@ -160,10 +163,14 @@ export class GitlabService {
     return pat ? { kind: 'pat', via: 'pat', token: pat } : 'none'
   }
 
-  private async forgetOAuth(): Promise<void> {
+  // La app de desarrollo y la instalada comparten el ítem: si otra instancia ya
+  // rotó el refresh token, ese ítem es suyo y no se borra.
+  private async forgetOAuth(known: string | null): Promise<void> {
     this.access = null
     this.user = null
-    await deleteSecret(this.d.run, this.security, OAUTH_ITEM)
+    this.knownRefresh = null
+    const current = await readSecret(this.d.run, this.security, OAUTH_ITEM, await this.d.tools.env())
+    if (current !== null && current === known) await deleteSecret(this.d.run, this.security, OAUTH_ITEM)
   }
 
   // Abre GitLab en el navegador y espera la vuelta. Un Conectar nuevo cancela al
@@ -213,6 +220,7 @@ export class GitlabService {
         const tokens = await exchangeCode(this.fetch, { base: this.base, appId, code: callback.code, verifier, redirectUri: this.redirectUri })
         const user = await fetchUser({ fetch: this.fetch, apiBase: `${this.base}/api/v4`, auth: { kind: 'oauth', token: tokens.accessToken } })
         await saveSecret(this.d.run, this.security, OAUTH_ITEM, tokens.refreshToken)
+        this.knownRefresh = tokens.refreshToken
         this.access = { token: tokens.accessToken, expiresAt: this.now() + tokens.expiresIn * 1000 }
         this.user = user
         this.cache = null
