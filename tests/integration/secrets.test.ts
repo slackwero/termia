@@ -171,6 +171,18 @@ describe('termia-secreto', () => {
     })
   })
 
+  it('las funciones de TermIA no dejan MATCH, match ni mbegin en la consola', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [
+        'termia-secreto cargar demo',
+        'FOO=1 true',
+        'export OTRO_TOKEN=abc',
+        'print -r -- "M=${MATCH-nada}|${match[*]}|${MBEGIN-nada}|${MEND-nada}|${mbegin[*]}|${mend[*]}"'
+      ])
+      expect(out).toContain('M=nada||nada|nada||')
+    })
+  })
+
   it('lista muestra nombre → VARIABLE y marca los cargados', async () => {
     await withKeychain([DEMO, { name: 'otro', variable: 'OTRO_TOKEN', value: 'otro-valor' }], async (kc) => {
       const out = await run(kc, ['termia-secreto cargar demo', 'termia-secreto lista'])

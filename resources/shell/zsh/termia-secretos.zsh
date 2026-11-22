@@ -43,6 +43,9 @@ __termia_security() {
 __termia_nombre_valido() {
   emulate -L zsh
   setopt no_xtrace
+  # =~ deja MATCH, match, mbegin… en la shell del usuario si no son locales.
+  local MATCH MBEGIN MEND
+  local -a match mbegin mend
   [[ $1 =~ '^[a-z0-9][a-z0-9._-]{0,63}$' ]]
 }
 
@@ -51,6 +54,9 @@ __termia_nombre_valido() {
 __termia_variable_valida() {
   emulate -L zsh
   setopt no_xtrace
+  # =~ deja MATCH, match, mbegin… en la shell del usuario si no son locales.
+  local MATCH MBEGIN MEND
+  local -a match mbegin mend
   [[ $1 =~ '^[A-Z_][A-Z0-9_]{0,63}$' ]] || return 1
   case $1 in
     (PATH|HOME|SHELL|USER|LOGNAME|TMPDIR|PWD|OLDPWD|IFS|TERM|LANG|ZDOTDIR|HISTFILE|HISTSIZE|SAVEHIST|FPATH|CDPATH|MANPATH|SHLVL|TERMINFO|PS1|PS2|PS3|PS4|PROMPT*|LC_*|ZSH_*)
@@ -458,6 +464,9 @@ termia-secreto() {
 __termia_parece_secreto() {
   emulate -L zsh
   setopt no_xtrace no_case_match
+  # =~ deja MATCH, match, mbegin… en la shell del usuario si no son locales.
+  local MATCH MBEGIN MEND
+  local -a match mbegin mend
   local prefijos='(glpat|gldt|glrt|glptt|glft|glcbt|gloas|glsoat)-[A-Za-z0-9_-]|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|sk-ant-[A-Za-z0-9]|sk-proj-[A-Za-z0-9]|xox[abpr]-[A-Za-z0-9]|AKIA[A-Z0-9]{16}'
   # Estos prefijos son más cortos y chocan con nombres comunes (HF_HOME,
   # npm_config_…), así que piden un borde antes y la longitud de un token real.
@@ -535,6 +544,9 @@ typeset -g __termia_secretos_ocultos=
 __termia_lanza_protegido() {
   emulate -L zsh
   setopt no_xtrace
+  # =~ deja MATCH, match, mbegin… en la shell del usuario si no son locales.
+  local MATCH MBEGIN MEND
+  local -a match mbegin mend
   local palabra limpia programa interior abre buscando=1 previa=0 consume=0 duracion=0
   local -a palabras
   REPLY=
