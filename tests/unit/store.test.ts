@@ -105,6 +105,13 @@ describe('retomar una sesión', () => {
     expect(termia.pty.spawn).not.toHaveBeenCalled()
   })
 
+  it('rechaza ids con saltos de línea o comandos pegados y acepta mayúsculas', async () => {
+    const { isSessionId } = await import('../../src/shared/sessions')
+    expect(isSessionId(`${ID}\n`)).toBe(false)
+    expect(isSessionId(`${ID}; rm -rf ~`)).toBe(false)
+    expect(isSessionId(ID.toUpperCase())).toBe(true)
+  })
+
   it('abre la consola en la carpeta y escribe el comando solo en el primer prompt', async () => {
     const store = await loadStore()
     await store.resumeSession(session())
