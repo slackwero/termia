@@ -1,3 +1,5 @@
+import { readFileSync, rmSync, statSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildShellEnv, childBaseEnv, integrationDir } from '../../src/main/pty/shellEnv'
 
@@ -24,8 +26,22 @@ describe('buildShellEnv', () => {
       TERMIA_USER_ZDOTDIR: '/Users/ana'
     })
   })
-  it('pasa el nonce de la consola a la integración', () => {
-    expect(buildShellEnv({ ...o, nonce: 'abc123' }).env.TERMIA_NONCE).toBe('abc123')
+  it('pasa el nonce de la consola por un archivo de un solo uso, no por el entorno', () => {
+    const { env } = buildShellEnv({ ...o, nonce: 'abc123' })
+    const file = env.TERMIA_NONCE_FILE
+    expect(file).toBeTruthy()
+    try {
+      expect(readFileSync(file!, 'utf8')).toBe('abc123')
+      expect(statSync(file!).mode & 0o777).toBe(0o600)
+      expect(statSync(dirname(file!)).mode & 0o777).toBe(0o700)
+      expect(env.TERMIA_NONCE).toBeUndefined()
+      expect(Object.values(env).filter((v) => v.includes('abc123'))).toEqual([])
+    } finally {
+      rmSync(dirname(file!), { recursive: true, force: true })
+    }
+  })
+  it('sin nonce no crea ningún archivo', () => {
+    expect(buildShellEnv(o).env.TERMIA_NONCE_FILE).toBeUndefined()
   })
   it('no pisa un LANG existente', () => {
     expect(buildShellEnv({ ...o, baseEnv: { LANG: 'fr_FR.UTF-8' } }).env.LANG).toBe('fr_FR.UTF-8')

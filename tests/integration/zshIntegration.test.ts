@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decodeOsc7, parseOsc633 } from '../../src/shared/osc'
 import { quoteForCd } from '../../src/shared/shellQuote'
@@ -50,6 +50,29 @@ describe('integración de shell para zsh', () => {
   it('el nonce no llega a los programas que corren en la consola', async () => {
     const out = await runShell(makeFixtureHome(), ['echo "N=${TERMIA_NONCE:-ninguno} V=$(env | grep -c TERMIA_NONCE)"', 'exit'])
     expect(out).toContain('N=ninguno V=0')
+  })
+
+  // El entorno inicial del proceso lo lee cualquier programa del usuario con
+  // `ps -E`: el nonce no debe estar ahí, solo la ruta de un archivo ya borrado.
+  // `ps -E` muestra exactamente el entorno con que se lanzó la shell, que es el
+  // que captura `onLaunch`.
+  it('el nonce no está en el entorno con que arranca zsh y su archivo se borra al arrancar', async () => {
+    let env: Record<string, string> = {}
+    const out = await runShell(makeFixtureHome(), ['exit'], undefined, [], (e) => (env = e))
+    expect(Object.values(env).filter((v) => v.includes(NONCE))).toEqual([])
+    expect(Object.keys(env)).not.toContain('TERMIA_NONCE')
+    const ruta = env.TERMIA_NONCE_FILE
+    expect(ruta).toBeTruthy()
+    expect(existsSync(ruta!)).toBe(false)
+    expect(existsSync(dirname(ruta!))).toBe(false)
+    // Las marcas siguen llevando el nonce, así que la shell sí lo recibió.
+    expect(out).toContain(A)
+  })
+
+  it('con setopt allexport del usuario, el nonce tampoco llega a los programas', async () => {
+    const home = makeFixtureHome({ '.zshrc': 'setopt allexport\n' })
+    const out = await runShell(home, [`echo "V=$(env | grep -c ${NONCE})"`, 'exit'])
+    expect(out).toContain('V=0')
   })
 
   it('funciona con setopt nounset en la configuración del usuario', async () => {

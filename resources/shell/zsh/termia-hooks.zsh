@@ -12,6 +12,8 @@
 
 typeset -g __termia_ran=
 typeset -g __termia_nonce=${__termia_nonce-}
+# Con setopt allexport del usuario, el typeset de arriba la exportaría.
+typeset +x __termia_nonce
 typeset -ga precmd_functions preexec_functions
 
 __termia_osc() {

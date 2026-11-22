@@ -59,7 +59,7 @@ TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline
 
 ## Integración de shell
 
-Para saber en qué carpeta está cada consola y qué comando corre, TermIA arranca zsh con su propia carpeta de configuración (`resources/shell/zsh`). Esa carpeta carga tus archivos (`.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`) sin modificarlos y agrega marcas estándar (OSC 133, OSC 7) al prompt. Tu historial sigue en `~/.zsh_history`.
+Para saber en qué carpeta está cada consola y qué comando corre, TermIA arranca zsh con su propia carpeta de configuración (`resources/shell/zsh`). Esa carpeta carga tus archivos (`.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`) sin modificarlos y agrega marcas estándar (OSC 133, OSC 7) al prompt. Tu historial sigue en `~/.zsh_history`. Las marcas llevan un código propio de cada consola (nonce) para que un programa no pueda imitarlas; ese código llega a la shell por un archivo de un solo uso que ella borra al arrancar, no por el entorno, así que `ps -E` no lo muestra.
 
 Con otra shell, TermIA funciona igual, pero las pestañas usan el nombre del proceso en vez del proyecto.
 

@@ -45,7 +45,14 @@ export interface ShellAnswer {
 // Lanza zsh con la integración de TermIA, escribe cada línea cuando aparece un
 // prompt nuevo y devuelve toda la salida cuando la shell termina. Las
 // respuestas se usan una vez cada una, en orden.
-export function runShell(home: string, lines: string[], cwd = home, answers: ShellAnswer[] = []): Promise<string> {
+export function runShell(
+  home: string,
+  lines: string[],
+  cwd = home,
+  answers: ShellAnswer[] = [],
+  // Recibe el entorno con que se lanza la shell (lo que vería `ps -E`).
+  onLaunch?: (env: Record<string, string>) => void
+): Promise<string> {
   const { file, args, env } = buildShellEnv({
     baseEnv: { HOME: home, USER: process.env.USER, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
     shell: '/bin/zsh',
@@ -54,6 +61,7 @@ export function runShell(home: string, lines: string[], cwd = home, answers: She
     home,
     nonce: NONCE
   })
+  onLaunch?.(env)
   return new Promise((resolvePromise, reject) => {
     const proc = pty.spawn(file, args, { name: 'xterm-256color', cols: 120, rows: 30, cwd, env })
     let out = ''

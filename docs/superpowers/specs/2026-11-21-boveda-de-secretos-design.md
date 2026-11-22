@@ -150,7 +150,7 @@ Con la lista vacía es `OSC 633;S;;<nonce>`. Solo lleva nombres, nunca valores. 
 - El valor recorre solo dos caminos: del teclado a `security` (al guardar) y de `security` a la shell (al cargar). Nunca pasa por el JavaScript de TermIA, por el IPC ni por la salida de la consola. La interfaz solo recibe nombres.
 - `termia-secreto` llama a `security` con un arreglo de argumentos, sin armar texto que la shell vuelva a interpretar.
 - El botón de descargar escribe un texto fijo. No mete en la consola nada que venga de la marca ni de otro lado.
-- La marca `633;S` exige el nonce: un programa que imprima una marca falsa sin el nonce no puede hacer aparecer ni desaparecer la llave. **Deuda conocida, anterior a esta iteración:** el nonce llega a zsh por su entorno inicial, y un programa de la consola puede leerlo con `ps -E` y falsificar marcas. Así podría ocultar la llave o habilitar "Descargar" mientras corre, aunque no obtendría valores que no tuviera ya en su propio entorno. Se corrige pasando el nonce por un archivo de un solo uso.
+- La marca `633;S` exige el nonce: un programa que imprima una marca falsa sin el nonce no puede hacer aparecer ni desaparecer la llave. **Resuelto:** el nonce ya no viaja en el entorno de la shell. TermIA lo deja en un archivo de un solo uso (0600, en una carpeta 0700 propia de la consola) y pasa solo su ruta en `TERMIA_NONCE_FILE`; la zsh lo lee y lo borra al arrancar, antes de cargar cualquier archivo del usuario, y lo guarda en una variable sin exportar. Un programa de la consola que lea el entorno con `ps -E` solo ve la ruta de un archivo que ya no existe, así que no puede falsificar marcas.
 
 ### Pruebas
 

@@ -1,5 +1,6 @@
 import { basename, join } from 'node:path'
 import { deriveLang } from '../../shared/locale'
+import { writeNonceFile } from './nonceFile'
 
 export interface ShellEnvOptions {
   baseEnv: NodeJS.ProcessEnv
@@ -7,7 +8,8 @@ export interface ShellEnvOptions {
   integrationDir: string
   systemLocale: string | undefined
   home: string
-  // Identifica las marcas de esta consola: una salida ajena no lo conoce.
+  // Identifica las marcas de esta consola: una salida ajena no lo conoce. No
+  // viaja en el entorno: se deja en un archivo de un solo uso (ver nonceFile.ts).
   nonce?: string
 }
 
@@ -33,7 +35,7 @@ export function buildShellEnv(o: ShellEnvOptions): ShellLaunch {
   if (basename(o.shell) === 'zsh') {
     env.TERMIA_USER_ZDOTDIR = env.ZDOTDIR ?? o.home
     env.ZDOTDIR = o.integrationDir
-    if (o.nonce) env.TERMIA_NONCE = o.nonce
+    if (o.nonce) env.TERMIA_NONCE_FILE = writeNonceFile(o.nonce)
   }
   return { file: o.shell, args: ['-l'], env }
 }

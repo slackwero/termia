@@ -7,11 +7,22 @@
 
 __termia_zdotdir=$ZDOTDIR
 
-# El nonce identifica las marcas de esta consola. Queda en una variable de la
-# shell, sin exportar: los programas que corren en la consola no lo ven y no
-# pueden imitar las marcas.
-typeset -g __termia_nonce=${TERMIA_NONCE-}
-builtin unset TERMIA_NONCE
+# El nonce identifica las marcas de esta consola. Llega en un archivo de un solo
+# uso (TERMIA_NONCE_FILE): se lee y se borra antes de que corra cualquier
+# archivo del usuario. Queda en una variable de la shell, sin exportar. El
+# entorno de la shell solo conserva la ruta de un archivo que ya no existe: ni
+# los programas de la consola ni `ps -E` pueden obtener el nonce.
+typeset -g __termia_nonce=
+typeset +x __termia_nonce
+if [[ -n "${TERMIA_NONCE_FILE-}" ]]; then
+  if [[ -f "$TERMIA_NONCE_FILE" && ! -L "$TERMIA_NONCE_FILE" ]]; then
+    __termia_nonce=$(<"$TERMIA_NONCE_FILE")
+  fi
+  # Rutas absolutas: un rm o rmdir puesto antes en el PATH no debe recibir esto.
+  /bin/rm -f -- "$TERMIA_NONCE_FILE" 2>/dev/null
+  /bin/rmdir -- "${TERMIA_NONCE_FILE:h}" 2>/dev/null
+  builtin unset TERMIA_NONCE_FILE
+fi
 
 if [[ -n "$TERMIA_USER_ZDOTDIR" && "$TERMIA_USER_ZDOTDIR" != "$__termia_zdotdir" && -f "$TERMIA_USER_ZDOTDIR/.zshenv" ]]; then
   ZDOTDIR=$TERMIA_USER_ZDOTDIR
