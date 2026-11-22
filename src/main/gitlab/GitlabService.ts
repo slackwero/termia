@@ -109,7 +109,7 @@ export class GitlabService {
       let auth = await this.auth(config.gitlab.appId, config.gitlab.secret, false)
       for (let attempt = 0; ; attempt++) {
         if (auth === 'none') return { status: 'disconnected', canConnect }
-        if (auth === 'rejected') return { status: 'rejected' }
+        if (auth === 'rejected') return { status: 'rejected', canConnect }
         via = auth.via
         try {
           return await this.list(auth, canConnect)
@@ -118,7 +118,7 @@ export class GitlabService {
           // Un 401 con OAuth: se renueva una vez y se reintenta. Con token personal, no hay arreglo.
           if (auth.via === 'pat' || attempt > 0) {
             if (auth.via === 'oauth') await this.forgetOAuth(this.knownRefresh)
-            return { status: 'rejected' }
+            return { status: 'rejected', canConnect }
           }
           auth = await this.auth(config.gitlab.appId, config.gitlab.secret, true)
         }

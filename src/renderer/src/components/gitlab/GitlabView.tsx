@@ -122,17 +122,19 @@ export function GitlabView(): React.JSX.Element {
 
   let body: React.JSX.Element | null = null
   if (overview === null) body = <p className="routes__empty">Consultando GitLab…</p>
-  else if (overview.status === 'disconnected') {
+  else if (overview.status === 'disconnected' || overview.status === 'rejected') {
     body = overview.canConnect ? (
-      connectBlock('Conecta TermIA con tu cuenta de gitlab.com para ver tus merge requests.')
+      connectBlock(
+        overview.status === 'rejected'
+          ? 'GitLab ya no acepta la conexión guardada. Vuelve a conectar.'
+          : 'Conecta TermIA con tu cuenta de gitlab.com para ver tus merge requests.'
+      )
     ) : (
       <p className="routes__empty">
         Para conectar, agrega en config.json el Application ID de tu aplicación OAuth de gitlab.com (gitlab.aplicacion). El README
         explica cómo crearla.
       </p>
     )
-  } else if (overview.status === 'rejected') {
-    body = connectBlock('GitLab ya no acepta la conexión guardada. Vuelve a conectar.')
   } else if (overview.status === 'error') {
     body = (
       <>

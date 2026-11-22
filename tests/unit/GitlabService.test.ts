@@ -223,7 +223,7 @@ describe('GitlabService', () => {
       items: { [REFRESH_KEY]: 'renovar-prueba-viejo-0123456789' },
       gitlab: { refreshFails: true }
     })
-    expect(await service.overview()).toEqual({ status: 'rejected' })
+    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: true })
     expect(security.items.has(REFRESH_KEY)).toBe(false)
   })
 
@@ -238,7 +238,7 @@ describe('GitlabService', () => {
     await new Promise((r) => setTimeout(r, 20))
     security.items.set(REFRESH_KEY, 'renovar-otra-instancia-0123456789')
     release()
-    expect(await loading).toEqual({ status: 'rejected' })
+    expect(await loading).toEqual({ status: 'rejected', canConnect: true })
     expect(security.items.get(REFRESH_KEY)).toBe('renovar-otra-instancia-0123456789')
   })
 
@@ -249,7 +249,12 @@ describe('GitlabService', () => {
 
   it('un token personal rechazado da rejected', async () => {
     const { service } = await make({ items: { [PAT_KEY]: 'glpat-prueba-vencido-123456789' } })
-    expect(await service.overview()).toEqual({ status: 'rejected' })
+    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: true })
+  })
+
+  it('un rechazo sin Application ID en la configuración dice que no se puede conectar', async () => {
+    const { service } = await make({ appId: null, items: { [PAT_KEY]: 'glpat-prueba-vencido-123456789' } })
+    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: false })
   })
 
   it('Desconectar con OAuth revoca y borra solo la conexión OAuth; el token personal queda', async () => {

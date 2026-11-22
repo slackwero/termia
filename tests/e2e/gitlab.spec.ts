@@ -216,3 +216,20 @@ test('GitLab: un usuario y una ruta largos no se salen de la barra ni esconden d
   gitlab.server.close()
   await closeApp(app)
 })
+
+test('GitLab: un token rechazado sin Application ID no ofrece Conectar', async () => {
+  const gitlab = await fakeGitlab()
+  const { app, win } = await launchApp({
+    env: { TERMIA_GITLAB_BASE: gitlab.base, TERMIA_SECURITY_BIN: FAKE_SECURITY },
+    prepare: ({ home }) => {
+      mkdirSync(join(home, '.llavero-falso'))
+      writeFileSync(join(home, '.llavero-falso', 'termia_gitlab__GITLAB_TOKEN'), 'glpat-prueba-vencido-123456789')
+    }
+  })
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  const view = win.locator('[data-testid="view-gitlab"]')
+  await expect(view).toContainText('gitlab.aplicacion')
+  await expect(view.getByRole('button', { name: 'Conectar' })).toHaveCount(0)
+  gitlab.server.close()
+  await closeApp(app)
+})
