@@ -692,7 +692,7 @@ app.copyText(text: string): void                                                
   - `exposureOf` cubre los tres casos.
   - `consoleForPid` encuentra al nieto de una shell y da `null` para un proceso ajeno o para un ciclo.
   - `parseRouterList`:
-    - `'ON   TCP            8080 -> 192.168.0.5:8080  dev-8080'` da `{ active: true, proto: 'TCP', external: '8080', target: '192.168.0.5:8080', name: 'dev-8080', protected: false, externalPort: 8080 }`;
+    - `'ON   TCP            8080 -> 192.0.2.5:8080  dev-8080'` da `{ active: true, proto: 'TCP', external: '8080', target: '192.0.2.5:8080', name: 'dev-8080', protected: false, externalPort: 8080 }`;
     - con `[protegida]` da `protected: true`;
     - un rango `8000:8010` da `externalPort: null`;
     - `(sin reglas)` y las líneas raras van a `other`.
@@ -726,7 +726,7 @@ app.copyText(text: string): void                                                
 - [ ] **Paso 1: escribir la prueba que falla** (`ports.spec.ts`)
   - La prueba levanta un servidor `node:http` en `127.0.0.1` con puerto 0 y lee el puerto asignado.
   - En `prepare`, el `config.json` apunta `reenvio` a `fake-router.sh` (`listar`, `abrir {puerto}` y `cerrar {puerto}`):
-    - `listar` imprime una regla `ON TCP 9999 -> 192.168.0.5:9999 dev-9999` y una protegida `ON TCP 7547 -> 192.168.0.1:7547 SISTEMA_X  [protegida]`;
+    - `listar` imprime una regla `ON TCP 9999 -> 192.0.2.5:9999 dev-9999` y una protegida `ON TCP 7547 -> 192.0.2.1:7547 SISTEMA_X  [protegida]`;
     - `abrir` y `cerrar` registran la llamada en un archivo.
   - En la vista Puertos:
     - `[data-testid="port"]` con el puerto del servidor muestra "solo esta Mac";
@@ -848,7 +848,7 @@ app.copyText(text: string): void                                                
 **Archivos:**
 - Modificar: `README.md`. Reemplazar "Lo que viene" por las secciones nuevas: Barra de estado y git, Explicar con Claude, Sesiones, Sistema y barra de menú, Puertos, Merge requests y pipelines, y `config.json`. Usar el mismo JSON de ejemplo de la spec, con nombres genéricos.
 
-- [ ] **Paso 1:** escribir el README. Revisar el diff completo de la rama (`git diff main`) con la lista de nombres prohibidos que está en el registro privado de esta iteración, `docs/privado/2026-11-22-funciones-registro.md`. No debe aparecer ninguno. `192.168.0.x` en las pruebas está permitido, porque es un ejemplo genérico.
+- [ ] **Paso 1:** escribir el README. Revisar el diff completo de la rama (`git diff main`) con la lista de nombres prohibidos que está en el registro privado de esta iteración, `docs/privado/2026-11-22-funciones-registro.md`. No debe aparecer ninguno. `192.0.2.x` en las pruebas está permitido, porque es un ejemplo genérico.
 - [ ] **Paso 2:** `npm run typecheck`, `npm test`, `npm run test:integration` y `npm run test:e2e` completos, en verde.
 - [ ] **Paso 3:** compilar la app instalable en `release-next/`, sin tocar `release/`, que es decisión del usuario: `npx electron-vite build && npx electron-builder --mac --arm64 -c.directories.output=release-next`. Después, `TERMIA_RELEASE_DIR=release-next npm run test:packaged` en verde.
 - [ ] **Paso 4: commit** `docs: README con las funciones nuevas`.
