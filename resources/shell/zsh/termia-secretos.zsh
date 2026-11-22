@@ -21,7 +21,13 @@ typeset -gA __termia_secretos_nombre __termia_secretos_valor
 
 # Un llavero alternativo, solo para las pruebas. Vale únicamente si se definió
 # en esta shell: si llega exportado (heredado del entorno), no se usa.
-typeset -g __termia_llavero=${__termia_llavero-}
+# Si llegó exportada se deja así, para que `termia-secreto` se niegue. Si no,
+# se declara sin exportar aunque el usuario tenga `setopt allexport` (con ese
+# modo, `typeset +x nombre=valor` la exporta igual: por eso van en dos pasos).
+if [[ ${(t)__termia_llavero-} != *export* ]]; then
+  typeset -g __termia_llavero=${__termia_llavero-}
+  typeset +x __termia_llavero
+fi
 
 # Llama a security con el llavero alternativo, si hay uno, como último argumento.
 __termia_security() {
@@ -178,7 +184,7 @@ __termia_secreto_cargar_uno() {
   if [[ -z ${__termia_secretos_nombre[$cuenta]-} && -n ${(P)cuenta-} ]]; then
     print -r -- "$cuenta ya tenía un valor; lo reemplacé. Al descargar quedará sin valor."
   fi
-  export -- "$cuenta=$valor"
+  builtin export -- "$cuenta=$valor"
   __termia_secretos_nombre[$cuenta]=$nombre
   __termia_secretos_valor[$cuenta]=$valor
   print -r -- "Cargué $cuenta ($nombre) en esta consola."
@@ -450,7 +456,7 @@ __termia_secretos_precmd() {
   local -a lista
   if [[ -n $__termia_secretos_ocultos ]]; then
     for variable in ${(k)__termia_secretos_nombre}; do
-      export -- "$variable=${__termia_secretos_valor[$variable]}"
+      builtin export -- "$variable=${__termia_secretos_valor[$variable]}"
     done
     __termia_secretos_ocultos=
   fi

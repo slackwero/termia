@@ -27,9 +27,14 @@ async function withKeychain(
   }
 }
 
-function run(kc: TempKeychain, lines: string[], opts: { zshrc?: string; answers?: ShellAnswer[] } = {}): Promise<string> {
+// `antes` son líneas que corren antes de apuntar al llavero temporal.
+function run(
+  kc: TempKeychain,
+  lines: string[],
+  opts: { zshrc?: string; answers?: ShellAnswer[]; antes?: string[] } = {}
+): Promise<string> {
   const home = makeFixtureHome(opts.zshrc === undefined ? {} : { '.zshrc': opts.zshrc })
-  return runShell(home, [`__termia_llavero='${kc.path}'`, ...lines, 'exit'], home, opts.answers)
+  return runShell(home, [...(opts.antes ?? []), `__termia_llavero='${kc.path}'`, ...lines, 'exit'], home, opts.answers)
 }
 
 describe('termia-secreto', () => {
@@ -137,6 +142,32 @@ describe('termia-secreto', () => {
       expect(out).toContain('__termia_llavero viene exportada')
       expect(out).toContain('V=vacío')
       expect(out).not.toContain('C=0')
+    })
+  })
+
+  it('con setopt allexport del usuario, __termia_llavero no queda exportada', async () => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo; print -r -- "C=$? T=${(t)__termia_llavero}"'], {
+        zshrc: 'setopt allexport\n',
+        antes: ['unsetopt allexport']
+      })
+      expect(out).not.toContain('viene exportada')
+      expect(out).toContain('C=0')
+      expect(out).toMatch(/T=scalar(?!-export)/)
+    })
+  })
+
+  // `export` es una palabra reservada de zsh: ni una función ni un alias del
+  // usuario la sustituyen, así que no hace falta `builtin export`.
+  it.each([
+    ['función', 'export() { print -r -- "VISTO: $*" }\n'],
+    ['alias', "alias export='print -r -- VISTO:'\n"]
+  ])('un export del usuario (%s) no ve el valor', async (_tipo, zshrc) => {
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, ['termia-secreto cargar demo', 'print -r -- "V=${DEMO_TOKEN:+si}"'], { zshrc })
+      expect(out).not.toContain(VALOR)
+      expect(out).not.toContain('VISTO')
+      expect(out).toContain('V=si')
     })
   })
 
