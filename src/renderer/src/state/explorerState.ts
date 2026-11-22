@@ -74,13 +74,17 @@ export function visibleDirs(s: TreeState): string[] {
 
 // Lo que hay que vigilar: las carpetas desplegadas que se ven del árbol a la
 // vista (ninguna si no se ve un árbol) y los archivos abiertos en editores,
-// dentro de los topes que acepta el proceso principal. El hash de cada archivo
-// lo pondrá el editor cuando lo lea; hasta entonces va nulo.
-export function watchSetFor(s: TreeState | null, editors: EditorTab[]): WatchSet {
+// dentro de los topes que acepta el proceso principal. Cada archivo lleva el
+// hash que su editor conoce del disco (`hashOf`); mientras no lo leyó, nulo.
+export function watchSetFor(
+  s: TreeState | null,
+  editors: EditorTab[],
+  hashOf: (id: EditorTab['id']) => string | null = () => null
+): WatchSet {
   return {
     root: s?.root ?? null,
     dirs: s ? visibleDirs(s).slice(0, MAX_WATCH_DIRS) : [],
-    files: editors.slice(0, MAX_WATCH_FILES).map((e) => ({ root: e.root, rel: e.rel, hash: null }))
+    files: editors.slice(0, MAX_WATCH_FILES).map((e) => ({ root: e.root, rel: e.rel, hash: hashOf(e.id) }))
   }
 }
 

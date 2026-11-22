@@ -10,7 +10,8 @@ import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { ToolsPanel } from './components/tools/ToolsPanel'
 import { TopBar } from './components/TopBar'
-import { FileIcon } from './components/tools/fileIcons'
+import { EditorView } from './editor/EditorView'
+import { focusEditor, saveEditor } from './editor/registry'
 import { startExplorerSync } from './state/explorerSync'
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
@@ -19,6 +20,14 @@ import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
 
 let bootstrapped = false
+
+// Ir a una pestaña de editor con el teclado le da el foco, aunque estuviera en
+// el panel de herramientas. Se espera a que la pestaña se vea: un editor oculto
+// no recibe el foco. Las consolas se enfocan solas al activarse.
+function focusActiveEditor(): void {
+  const id = appStore.getState().activeEditorId
+  if (id !== null) requestAnimationFrame(() => focusEditor(id))
+}
 
 // Las acciones propias de TermIA se deciden por la pestaña activa. Las nativas
 // del menú Editar (copiar, pegar, deshacer…) son roles del sistema y no pasan por aquí.
@@ -37,12 +46,15 @@ function handleMenu(action: MenuAction): void {
       break
     case 'goToTab':
       appStore.activateTabAt(action.index)
+      focusActiveEditor()
       break
     case 'prevTab':
       appStore.cycleTab(-1)
+      focusActiveEditor()
       break
     case 'nextTab':
       appStore.cycleTab(1)
+      focusActiveEditor()
       break
     case 'clear':
       getTerminal(consoleId)?.clear()
@@ -94,16 +106,31 @@ function CloseConfirmation(): React.JSX.Element | null {
   )
 }
 
-// Con un editor activo, el área principal muestra su archivo. Por ahora es solo
-// su ruta: el contenido lo dibuja el editor, que todavía no está.
-function EditorPlaceholder(): React.JSX.Element | null {
-  const editor = useAppState((s) => s.editors.find((e) => e.id === s.activeEditorId))
+// Cerrar un editor con cambios sin guardar: Guardar (y cerrar si se guardó),
+// No guardar o Cancelar. Si guardar falla, el editor queda abierto con el aviso.
+function EditorCloseConfirmation(): React.JSX.Element | null {
+  const editor = useAppState((s) => s.editors.find((e) => e.id === s.confirmCloseEditorId) ?? null)
   if (!editor) return null
+  const name = editor.rel.split('/').pop() || editor.rel
   return (
-    <div className="editor-placeholder" data-testid="editor-placeholder">
-      <FileIcon name={editor.rel} />
-      <span>{editor.rel}</span>
-    </div>
+    <ConfirmDialog
+      message={`«${name}» tiene cambios sin guardar. ¿Guardarlos antes de cerrar?`}
+      confirmLabel="Guardar"
+      confirmKind="primary"
+      cancelLabel="Cancelar"
+      alt={{ label: 'No guardar', onClick: () => appStore.closeEditor(editor.id) }}
+      onConfirm={() => {
+        void appStore.saveEditor(editor.id).then((saved) => {
+          if (saved) appStore.closeEditor(editor.id)
+          else appStore.cancelCloseEditor()
+        })
+      }}
+      onCancel={() => {
+        appStore.cancelCloseEditor()
+        // Cuando el diálogo ya se cerró: mientras está abierto, nada fuera de él recibe el foco.
+        requestAnimationFrame(() => focusEditor(editor.id))
+      }}
+    />
   )
 }
 
@@ -128,6 +155,7 @@ export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
   const activeEditorId = useAppState((s) => s.activeEditorId)
+  const editors = useAppState((s) => s.editors)
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
   const toolsVisible = useAppState((s) => s.toolsPanel.visible)
   const widths = usePaneWidths(sidebarVisible, toolsVisible)
@@ -137,6 +165,8 @@ export function App(): React.JSX.Element {
     startProcessPolling()
     startGitPolling()
     startExplorerSync()
+    // ⌘S y el Guardar de la confirmación de cierre guardan por el registro de editores.
+    appStore.setEditorSaver(saveEditor)
     const offMenu = window.termia.onMenu(handleMenu)
     // Un clic en una notificación de Claude Code activa su consola.
     const offActivate = window.termia.onActivateConsole((id) => appStore.activate(id))
@@ -201,13 +231,16 @@ export function App(): React.JSX.Element {
             {consoles.map((c) => (
               <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={activeEditorId === null && c.id === activeId} />
             ))}
-            {activeEditorId !== null && <EditorPlaceholder />}
+            {editors.map((e) => (
+              <EditorView key={e.id} editor={e} active={e.id === activeEditorId} />
+            ))}
           </div>
           <ExplainPanel />
           <StatusBar />
         </main>
       </div>
       <CloseConfirmation />
+      <EditorCloseConfirmation />
     </div>
   )
 }

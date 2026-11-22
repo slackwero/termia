@@ -1,0 +1,356 @@
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
+
+const ROW = '[data-testid="explorer-row"]'
+const EDITOR_TABS = '[data-testid="tab"][data-kind="editor"]'
+const CONSOLE_TABS = '[data-testid="tab"][data-kind="console"]'
+const EDITOR = '[data-testid="editor"][data-active="true"]'
+const LINES = `${EDITOR} .cm-line`
+
+const A_TS = 'export const a = 1\nexport const b = 2\nexport const c = 3\n'
+// BOM, CRLF y sin salto final: todo lo que el editor no muestra y debe devolver igual.
+const CRLF = '﻿uno\r\ndos\r\ntres'
+
+// Un proyecto temporal dentro de la carpeta personal de la prueba.
+function makeProject(home: string, name = 'demo'): string {
+  const dir = join(home, 'proyectos', name)
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'a.ts'), A_TS)
+  writeFileSync(join(dir, 'crlf.txt'), CRLF)
+  writeFileSync(join(dir, 'script.sh'), 'echo hola\n')
+  chmodSync(join(dir, 'script.sh'), 0o755)
+  writeFileSync(join(dir, 'largo.ts'), Array.from({ length: 400 }, (_, i) => `const linea${i + 1} = ${i + 1}`).join('\n') + '\n')
+  writeFileSync(join(dir, 'grande.txt'), 'x'.repeat(3 * 1024 * 1024))
+  writeFileSync(join(dir, 'imagen.bin'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x01, 0x02]))
+  return dir
+}
+
+const row = (win: Page, rel: string) => win.locator(`${ROW}[data-rel="${rel}"]`)
+
+// Entra al proyecto desde la consola activa y abre el panel en el Explorador.
+async function openExplorer(win: Page, name = 'demo'): Promise<void> {
+  await typeInConsole(win, `cd ~/proyectos/${name}\n`)
+  await win.getByTestId('toggle-tools').click()
+  await expect(row(win, '')).toContainText(name)
+}
+
+// Abre un archivo desde el árbol, desplegando sus carpetas.
+async function openFile(win: Page, rel: string): Promise<void> {
+  const parts = rel.split('/')
+  for (let i = 1; i < parts.length; i++) {
+    const dir = parts.slice(0, i).join('/')
+    if ((await row(win, dir).getAttribute('aria-expanded')) !== 'true') await row(win, dir).click()
+  }
+  await row(win, rel).click()
+  await expect(win.locator(EDITOR_TABS).filter({ hasText: parts.at(-1)! }).first()).toHaveAttribute('data-active', 'true')
+}
+
+// Pone el cursor al principio del archivo del editor activo.
+async function focusEditorStart(win: Page): Promise<void> {
+  await expect(win.locator(LINES).first()).toBeVisible()
+  await win.locator(`${EDITOR} .cm-content`).click()
+  await win.keyboard.press('Meta+ArrowUp')
+}
+
+const editorTab = (win: Page) => win.locator(EDITOR_TABS)
+
+// Lo que hace el ítem "Deshacer" del menú Editar: su rol nativo le pide
+// deshacer al contenido que tiene el foco.
+async function nativeUndo(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.undo())
+}
+
+test('abrir, escribir y guardar con ⌘S: la pestaña se marca sucia, la barra muestra el archivo y el cursor, y el disco queda con lo nuevo', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3'])
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+
+    await focusEditorStart(win)
+    await win.keyboard.type('const x = 1')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    await expect(win.getByTestId('statusbar-file')).toHaveText('src/a.ts')
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 1, Col 12')
+    // Con un editor activo, la barra no muestra lo de la consola.
+    await expect(win.getByTestId('statusbar-cwd')).toHaveCount(0)
+
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(dir, 'src', 'a.ts'), 'utf8')).toBe('const x = 1' + A_TS)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('guardar conserva el formato: sin cambios no se toca el archivo; con cambios quedan el BOM, CRLF, la falta de salto final y el modo 755', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const crlf = join(dir, 'crlf.txt')
+    const before = statSync(crlf).mtimeMs
+    await openExplorer(win)
+    await openFile(win, 'crlf.txt')
+    await expect(win.locator(LINES)).toHaveText(['uno', 'dos', 'tres'])
+
+    // ⌘S sin cambios no escribe nada.
+    await clickMenu(app, 'save')
+    await win.waitForTimeout(500)
+    expect(readFileSync(crlf)).toEqual(Buffer.from(CRLF, 'utf8'))
+    expect(statSync(crlf).mtimeMs).toBe(before)
+
+    await focusEditorStart(win)
+    await win.keyboard.type('x')
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(crlf)).toEqual(Buffer.from('﻿xuno\r\ndos\r\ntres', 'utf8'))
+
+    await openFile(win, 'script.sh')
+    await focusEditorStart(win)
+    await win.keyboard.type('# ')
+    await clickMenu(app, 'save')
+    await expect(win.locator(`${EDITOR_TABS}[data-active="true"]`)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(dir, 'script.sh'), 'utf8')).toBe('# echo hola\n')
+    expect(statSync(join(dir, 'script.sh')).mode & 0o777).toBe(0o755)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('"Deshacer" del menú Editar deshace lo escrito en el editor', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('abc')
+    await expect(win.locator(LINES).first()).toHaveText('abcexport const a = 1')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+
+    await nativeUndo(app)
+    await expect(win.locator(LINES).first()).toHaveText('export const a = 1')
+    // Volver al texto del disco deja la pestaña limpia.
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('pasar a la consola y volver conserva el cursor, lo escrito sin guardar y el desplazamiento', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.press('ArrowDown')
+    await win.keyboard.press('ArrowDown')
+    await win.keyboard.type('X')
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 3, Col 2')
+
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await expect(win.locator('[data-testid="terminal"][data-active="true"]')).toHaveCount(1)
+    await expect(win.locator(EDITOR)).toHaveCount(0)
+    await expect(win.getByTestId('statusbar-cursor')).toHaveCount(0)
+
+    await editorTab(win).locator('.tab__label').click()
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 3, Col 2')
+    await expect(win.locator(LINES).nth(2)).toHaveText('Xexport const c = 3')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    // Activar la pestaña le devuelve el foco al editor, en el mismo lugar.
+    await expect(win.locator(`${EDITOR} .cm-content`)).toBeFocused()
+    await win.keyboard.type('Y')
+    await expect(win.locator(LINES).nth(2)).toHaveText('XYexport const c = 3')
+
+    // El desplazamiento de un archivo largo también se conserva.
+    await openFile(win, 'largo.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    const scroller = win.locator(`${EDITOR} .cm-scroller`)
+    await scroller.evaluate((el) => (el.scrollTop = 3000))
+    await expect.poll(() => win.locator(`${EDITOR} .cm-line`, { hasText: 'const linea200 ' }).count()).toBe(1)
+    const top = await scroller.evaluate((el) => el.scrollTop)
+    expect(top).toBeGreaterThan(1000)
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await win.locator(EDITOR_TABS, { hasText: 'largo.ts' }).locator('.tab__label').click()
+    await expect
+      .poll(() => win.locator(`${EDITOR} .cm-scroller`).evaluate((el, before) => Math.abs(el.scrollTop - before) <= 2, top))
+      .toBe(true)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('⌘W sobre un editor sucio pide confirmación: Cancelar lo deja abierto, Guardar guarda y cierra, No guardar cierra sin guardar; las consolas no se tocan', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const file = join(dir, 'src', 'a.ts')
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('uno ')
+
+    await clickMenu(app, 'close-console')
+    const dialog = win.getByRole('dialog')
+    await expect(dialog).toContainText('a.ts')
+    await expect(dialog.getByRole('button')).toHaveText(['Cancelar', 'No guardar', 'Guardar'])
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(editorTab(win)).toHaveCount(1)
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(1)
+    expect(readFileSync(file, 'utf8')).toBe(A_TS)
+
+    await clickMenu(app, 'close-console')
+    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await expect(editorTab(win)).toHaveCount(0)
+    expect(readFileSync(file, 'utf8')).toBe('uno ' + A_TS)
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(1)
+    await expect(win.locator(CONSOLE_TABS)).toHaveAttribute('data-active', 'true')
+
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('dos ')
+    await clickMenu(app, 'close-console')
+    await dialog.getByRole('button', { name: 'No guardar', exact: true }).click()
+    await expect(editorTab(win)).toHaveCount(0)
+    expect(readFileSync(file, 'utf8')).toBe('uno ' + A_TS)
+
+    // Un editor sin cambios se cierra sin preguntar.
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await clickMenu(app, 'close-console')
+    await expect(editorTab(win)).toHaveCount(0)
+    await expect(dialog).toHaveCount(0)
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(1)
+    await typeInConsole(win, 'echo sigue-$((2+3))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('sigue-5')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un archivo de más de 2 MB o binario no se edita: la pestaña dice por qué y ofrece Mostrar en Finder', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    await app.evaluate(({ shell }) => {
+      const revealed: string[] = []
+      ;(globalThis as unknown as { __revealed: string[] }).__revealed = revealed
+      shell.showItemInFolder = (p: string) => {
+        revealed.push(p)
+      }
+    })
+    await openExplorer(win)
+    await openFile(win, 'grande.txt')
+    const editor = win.locator(EDITOR)
+    await expect(editor).toContainText('Este archivo pesa más de 2 MB y no se edita en TermIA.')
+    await expect(editor.locator('.cm-editor')).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Mostrar en Finder' }).click()
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as unknown as { __revealed: string[] }).__revealed))
+      .toEqual([join(dir, 'grande.txt')])
+
+    await openFile(win, 'imagen.bin')
+    await expect(win.locator(EDITOR)).toContainText('Este archivo es binario o no es texto UTF-8, y no se edita en TermIA.')
+    await expect(win.locator(EDITOR).getByRole('button', { name: 'Mostrar en Finder' })).toBeVisible()
+    // ⌘S sobre un archivo que no se edita no hace nada.
+    await clickMenu(app, 'save')
+    await expect(win.locator(`${EDITOR_TABS}[data-active="true"]`)).toHaveAttribute('data-dirty', 'false')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('⌘F busca dentro del editor, pero con la consola activa no abre nada y lo escrito llega a la consola', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.press('Meta+f')
+    const search = win.locator(`${EDITOR} .cm-search`)
+    await expect(search).toBeVisible()
+    await expect(search.getByPlaceholder('Buscar', { exact: true })).toBeFocused()
+    await win.keyboard.press('Escape')
+    await expect(search).toHaveCount(0)
+
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await expect(win.locator('[data-testid="terminal"][data-active="true"] .xterm-helper-textarea')).toBeFocused()
+    await win.keyboard.press('Meta+f')
+    await expect(win.locator('.cm-search')).toHaveCount(0)
+    await win.keyboard.type('echo llega-$((20+1))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('llega-21')
+
+    await editorTab(win).locator('.tab__label').click()
+    await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3'])
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('con un editor activo, Explicar y Limpiar no hacen nada; con la consola activa vuelven a funcionar', async () => {
+  const { app, win, home } = await launchApp({ env: { TERMIA_CLAUDE_BIN: resolve(__dirname, 'fixtures/fake-claude.sh') } })
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await typeInConsole(win, 'echo marca-limpiar; false\n')
+    await expect(win.getByTestId('statusbar-explain')).toBeVisible()
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await expect(win.getByTestId('statusbar-explain')).toHaveCount(0)
+
+    await clickMenu(app, 'explain-error')
+    await clickMenu(app, 'clear')
+    await win.waitForTimeout(500)
+    await expect(win.getByTestId('explain-panel')).toHaveCount(0)
+    await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3'])
+
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('marca-limpiar')
+    await clickMenu(app, 'clear')
+    await expect(win.locator(ACTIVE_ROWS)).not.toContainText('marca-limpiar')
+    await clickMenu(app, 'explain-error')
+    await expect(win.getByTestId('explain-panel')).toContainText('EXPLICACIÓN FALSA')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un editor sigue guardando aunque se cierre la consola de su proyecto', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    await clickMenu(app, 'new-console')
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(2)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+
+    // Se cierra la segunda consola, la del proyecto, y se vuelve a la primera, en ~.
+    await win.locator(CONSOLE_TABS).nth(1).locator('.tab__label').click()
+    await clickMenu(app, 'close-console')
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(1)
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await typeInConsole(win, 'pwd\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText(home)
+    // Pasa el tiempo en que el proceso principal recuerda las carpetas de las shells.
+    await win.waitForTimeout(2500)
+
+    await editorTab(win).locator('.tab__label').click()
+    await focusEditorStart(win)
+    await win.keyboard.type('huerfano ')
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(dir, 'src', 'a.ts'), 'utf8')).toBe('huerfano ' + A_TS)
+  } finally {
+    await closeApp(app)
+  }
+})

@@ -1,5 +1,6 @@
 import type { DirListing } from '../../../shared/files'
 import { isTooBroad } from '../../../shared/rootRules'
+import { diskHashOf, editorsVersion, subscribeEditors } from '../editor/registry'
 import { subscribeTrees, treeFor, updateTree, visibleDirs, watchSetFor, withEntries, type TreeState } from './explorerState'
 import { appStore, panelRootOf, type AppState, type EditorTab } from './store'
 
@@ -25,6 +26,7 @@ let shown = new Set<string>()
 const requests = new Map<string, number>()
 let lastTree: TreeState | null = null
 let lastEditors: EditorTab[] | null = null
+let lastEditorsVersion = -1
 let lastSent = ''
 let started = false
 
@@ -57,15 +59,18 @@ function sync(): void {
   const s = appStore.getState()
   const root = explorerRootOf(s, window.termia.config.home)
   const tree = root === null ? null : treeFor(root)
-  if (tree === lastTree && s.editors === lastEditors) return
+  // Los hashes de los editores viven en su registro: leer o guardar los cambia.
+  const version = editorsVersion()
+  if (tree === lastTree && s.editors === lastEditors && version === lastEditorsVersion) return
   lastTree = tree
   lastEditors = s.editors
+  lastEditorsVersion = version
   const dirs = tree ? visibleDirs(tree) : []
   const now = new Set(dirs.map((rel) => key(tree!.root, rel)))
   const appeared = tree ? dirs.filter((rel) => !shown.has(key(tree.root, rel))) : []
   shown = now
   for (const rel of appeared) void loadDir(tree!.root, rel)
-  const set = watchSetFor(tree, s.editors)
+  const set = watchSetFor(tree, s.editors, diskHashOf)
   const json = JSON.stringify(set)
   if (json === lastSent) return
   lastSent = json
@@ -79,13 +84,16 @@ function resendWatch(): void {
 }
 
 // Mantiene el árbol a la vista cargado y vigilado, y los archivos de los
-// editores vigilados aunque el panel esté cerrado. Un cambio en una carpeta
-// a la vista la vuelve a listar entera.
+// editores vigilados aunque el panel esté cerrado, con el hash que conoce cada
+// editor (si cambia, se reenvía). Un cambio en una carpeta a la vista la
+// vuelve a listar entera. Es el único que llama a files.watch: cada envío
+// reemplaza el conjunto entero.
 export function startExplorerSync(): void {
   if (started) return
   started = true
   appStore.subscribe(sync)
   subscribeTrees(sync)
+  subscribeEditors(sync)
   window.termia.files.onChange((e) => {
     if (e.kind === 'dir' && shown.has(key(e.root, e.rel))) void loadDir(e.root, e.rel)
   })

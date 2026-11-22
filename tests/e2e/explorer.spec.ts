@@ -76,7 +76,7 @@ test('la raíz va en orden, lo ignorado en cursiva, el enlace marcado, y un clic
     await expect(editor).toContainText('a.ts')
     await expect(editor.locator('.tab__label')).toHaveAttribute('title', 'src/a.ts')
     await expect(win.locator(CONSOLE_TABS)).toHaveAttribute('data-active', 'false')
-    await expect(win.getByTestId('editor-placeholder')).toContainText('src/a.ts')
+    await expect(win.locator('[data-testid="editor"][data-active="true"] .cm-line')).toHaveText(['export const a = 1'])
     await expect(win.locator('[data-testid="terminal"][data-active="true"]')).toHaveCount(0)
     await expect(row(win, 'src/a.ts')).toHaveAttribute('data-active', 'true')
 

@@ -811,6 +811,17 @@ button {
   background: #ff9e7a;
 }
 
+.button--primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--bg-chrome);
+  font-weight: 500;
+}
+
+.button--primary:hover {
+  background: #7fe3da;
+}
+
 /* Barra de estado, bajo la consola activa */
 .statusbar {
   flex: 0 0 auto;
@@ -1733,18 +1744,90 @@ button {
   text-overflow: ellipsis;
 }
 
-/* Con un editor activo, mientras no está el editor, el área principal muestra
-   la ruta del archivo. */
-.editor-placeholder {
+/* Cambios sin guardar: un punto en el lugar de la ✕, que vuelve al pasar el
+   mouse o con el foco del teclado. */
+.tab__dirty {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+.tab--dirty .tab__close-x,
+.tab--dirty .tab__close:hover .tab__dirty,
+.tab--dirty .tab__close:focus-visible .tab__dirty {
+  display: none;
+}
+
+.tab--dirty .tab__close:hover .tab__close-x,
+.tab--dirty .tab__close:focus-visible .tab__close-x {
+  display: block;
+}
+
+/* El editor de un archivo, en el área de las consolas. */
+.editor {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 16px 20px;
-  box-sizing: border-box;
+  flex-direction: column;
   background: var(--bg);
+}
+
+.editor__host {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.editor__notice {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(245, 135, 107, 0.12);
+  color: var(--fail);
+  font-size: 12.5px;
+}
+
+.editor__notice span {
+  flex: 1 1 auto;
+}
+
+.editor__notice-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--muted);
-  font-family: var(--font-mono);
+}
+
+.editor__notice-close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* Un archivo que no se abre para editar: por qué, y Mostrar en Finder. */
+.editor__blocked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px;
+  color: var(--text-2);
   font-size: 13px;
+}
+
+.editor__blocked p {
+  margin: 0;
+}
+
+.statusbar__file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
 }

@@ -701,6 +701,16 @@ describe('pestañas de consola y de editor', () => {
     expect(saver).toHaveBeenCalledTimes(1)
   })
 
+  it('saveEditor no deja escapar el fallo de quien guarda: devuelve false', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const ed = store.openFile('/p', 'a.ts')
+    store.setEditorSaver(async () => {
+      throw new Error('IPC caído')
+    })
+    await expect(store.saveEditor(ed)).resolves.toBe(false)
+  })
+
   it('con un editor activo, descargar secretos no le da el foco a la consola oculta', async () => {
     const store = await loadStore()
     const registry = await import('../../src/renderer/src/terminal/registry')

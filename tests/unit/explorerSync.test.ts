@@ -103,6 +103,32 @@ describe('explorerSync', () => {
     expect(lastWatch()).toEqual({ root: ROOT, dirs: [''], files: [] })
   })
 
+  it('la vigilancia lleva el hash que conoce cada editor y se reenvía cuando cambia (al leer o al guardar)', async () => {
+    vi.useFakeTimers()
+    const { store, start } = await load()
+    const registry = await import('../../src/renderer/src/editor/registry')
+    start()
+    await flush()
+    const id = store.openFile(ROOT, 'a.ts')
+    expect(lastWatch()?.files).toEqual([{ root: ROOT, rel: 'a.ts', hash: null }])
+
+    // El editor leyó el archivo: su hash entra en la vigilancia.
+    const view = {} as Parameters<typeof registry.registerEditor>[1]['view']
+    const format = { eol: 'lf', finalNewline: true, bom: false } as const
+    registry.registerEditor(id, { view, format, diskHash: 'a'.repeat(64), keepMine: false }, async () => true)
+    expect(lastWatch()?.files).toEqual([{ root: ROOT, rel: 'a.ts', hash: 'a'.repeat(64) }])
+
+    // Guardó: se reenvía con el hash nuevo.
+    termia.files.watch.mockClear()
+    registry.setDiskHash(id, 'b'.repeat(64))
+    expect(termia.files.watch).toHaveBeenCalledTimes(1)
+    expect(lastWatch()?.files).toEqual([{ root: ROOT, rel: 'a.ts', hash: 'b'.repeat(64) }])
+
+    // El mismo hash no reenvía nada.
+    registry.setDiskHash(id, 'b'.repeat(64))
+    expect(termia.files.watch).toHaveBeenCalledTimes(1)
+  })
+
   it('una respuesta vieja no pisa a una más nueva de la misma carpeta', async () => {
     vi.useFakeTimers()
     const { state, start } = await load()

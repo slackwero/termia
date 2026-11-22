@@ -100,6 +100,14 @@ describe('watchSetFor', () => {
     })
   })
 
+  it('cada archivo lleva el hash que su editor conoce del disco', () => {
+    const hashes: Record<string, string> = { 'editor-2': 'a'.repeat(64) }
+    expect(watchSetFor(null, editors, (id) => hashes[id] ?? null).files).toEqual([
+      { root: '/p/proyecto', rel: 'src/a.ts', hash: null },
+      { root: '/q/otro', rel: 'notas.md', hash: 'a'.repeat(64) }
+    ])
+  })
+
   it('no vigila lo que quedó dentro de una carpeta plegada', () => {
     const s = withExpanded(withExpanded(withExpanded(tree(), 'src', true), 'src/lib', true), 'src', false)
     expect(watchSetFor(s, []).dirs).toEqual([''])

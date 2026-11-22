@@ -647,10 +647,15 @@ export const appStore = {
     editorSaver = saver
   },
 
-  // Guarda un editor abierto. Devuelve si se guardó.
+  // Guarda un editor abierto. Devuelve si se guardó. Nunca falla: quien guarda
+  // muestra él mismo por qué no pudo, y aquí un error es un guardado que no se hizo.
   async saveEditor(id: EditorId): Promise<boolean> {
     if (!editorSaver || !state.editors.some((e) => e.id === id)) return false
-    return editorSaver(id)
+    try {
+      return await editorSaver(id)
+    } catch {
+      return false
+    }
   },
 
   panelRoot(): string | null {

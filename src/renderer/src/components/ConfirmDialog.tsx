@@ -6,6 +6,10 @@ interface ConfirmDialogProps {
   cancelLabel: string
   onConfirm: () => void
   onCancel: () => void
+  // Una tercera salida, entre cancelar y confirmar (por ejemplo, "No guardar").
+  alt?: { label: string; onClick: () => void }
+  // Confirmar puede perder algo (rojo, por omisión) o ser lo esperable (acento).
+  confirmKind?: 'danger' | 'primary'
 }
 
 // Diálogo modal nativo (<dialog>): atrapa el foco y Escape lo cancela.
@@ -38,7 +42,12 @@ export function ConfirmDialog(p: ConfirmDialogProps): React.JSX.Element {
         <button ref={cancelRef} className="button" onClick={p.onCancel}>
           {p.cancelLabel}
         </button>
-        <button className="button button--danger" onClick={p.onConfirm}>
+        {p.alt && (
+          <button className="button" onClick={p.alt.onClick}>
+            {p.alt.label}
+          </button>
+        )}
+        <button className={p.confirmKind === 'primary' ? 'button button--primary' : 'button button--danger'} onClick={p.onConfirm}>
           {p.confirmLabel}
         </button>
       </div>

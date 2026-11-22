@@ -1,12 +1,34 @@
+import { useSyncExternalStore } from 'react'
+import { cursorOf, subscribeCursor } from '../editor/registry'
 import { canExplain, formatDuration } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { formatGitSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
   const c = useAppState((s) => s.consoles.find((x) => x.id === s.activeId) ?? null)
+  const editor = useAppState((s) => (s.activeEditorId === null ? null : (s.editors.find((e) => e.id === s.activeEditorId) ?? null)))
+  const cursor = useSyncExternalStore(subscribeCursor, () => (editor ? cursorOf(editor.id) : null))
   const git = c?.git ? formatGitSummary(c.git) : null
   const last = c?.lastCommand ?? null
   const home = window.termia.config.home
+
+  // Con un editor activo: su archivo y el cursor, en vez de lo de la consola
+  // (git, carpeta, último comando y Explicar).
+  if (editor) {
+    return (
+      <footer className="statusbar" data-testid="statusbar">
+        <span className="statusbar__file" data-testid="statusbar-file" title={shortenHome(`${editor.root}/${editor.rel}`, home)}>
+          {editor.rel}
+        </span>
+        <span className="statusbar__spacer" />
+        {cursor && (
+          <span className="statusbar__num" data-testid="statusbar-cursor">
+            Ln {cursor.line}, Col {cursor.col}
+          </span>
+        )}
+      </footer>
+    )
+  }
 
   return (
     <footer className="statusbar" data-testid="statusbar">
