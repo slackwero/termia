@@ -41,6 +41,9 @@ test('la llave aparece al cargar un secreto, solo en esa consola, y Descargar lo
     await expect(win.getByTestId('secrets-menu')).toContainText('DEMO_TOKEN (demo)')
     await win.getByRole('button', UNLOAD).click()
     await expect(first.locator(KEY)).toHaveCount(0)
+    // Lo que se escribe después va a la consola visible, no a la que se descargó.
+    await win.keyboard.type('echo foco-en-la-visible\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('foco-en-la-visible')
 
     await first.locator('.tab__label').click()
     await typeInConsole(win, 'echo "V=${DEMO_TOKEN:-vacío}"\n')

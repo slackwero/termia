@@ -121,6 +121,8 @@ Si Claude Code se abre en una consola con secretos, cualquier comando que ejecut
 
 **Límites conocidos:** es una protección de buena fe, no una barrera. No ve a Claude Code si lo lanza un script o una función del usuario, ni a otros agentes que no estén en la lista. Mientras un programa con el secreto en su entorno está corriendo, otro proceso del mismo usuario puede leer ese entorno con `ps -E`. Esto último vale para cualquier variable de entorno.
 
+**El Llavero no pide permiso a `security`** (hallazgo de la revisión final, 2026-11-21). El ítem queda con el acceso por defecto, que confía en `/usr/bin/security`, la app que lo creó. Por eso cualquier programa del usuario, incluido Claude Code desde su herramienta de comandos, puede leer un ítem `termia:<nombre>` con `security find-generic-password`, en cualquier consola y sin diálogo. La protección evita que Claude Code herede los secretos por el entorno, no que los lea del Llavero. Crear el ítem con `-T ''` haría que cada lectura pidiera confirmación, a costa de un diálogo por cada `cargar`; queda a decisión del usuario.
+
 ### Marca nueva: secretos cargados
 
 En cada `precmd`, justo antes de `133;A`, la integración emite:
@@ -148,7 +150,7 @@ Con la lista vacía es `OSC 633;S;;<nonce>`. Solo lleva nombres, nunca valores. 
 - El valor recorre solo dos caminos: del teclado a `security` (al guardar) y de `security` a la shell (al cargar). Nunca pasa por el JavaScript de TermIA, por el IPC ni por la salida de la consola. La interfaz solo recibe nombres.
 - `termia-secreto` llama a `security` con un arreglo de argumentos, sin armar texto que la shell vuelva a interpretar.
 - El botón de descargar escribe un texto fijo. No mete en la consola nada que venga de la marca ni de otro lado.
-- La marca `633;S` exige el nonce: un programa que imprima una marca falsa no puede hacer aparecer ni desaparecer la llave.
+- La marca `633;S` exige el nonce: un programa que imprima una marca falsa sin el nonce no puede hacer aparecer ni desaparecer la llave. **Deuda conocida, anterior a esta iteración:** el nonce llega a zsh por su entorno inicial, y un programa de la consola puede leerlo con `ps -E` y falsificar marcas. Así podría ocultar la llave o habilitar "Descargar" mientras corre, aunque no obtendría valores que no tuviera ya en su propio entorno. Se corrige pasando el nonce por un archivo de un solo uso.
 
 ### Pruebas
 

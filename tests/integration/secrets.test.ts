@@ -96,6 +96,26 @@ describe('termia-secreto', () => {
     })
   })
 
+  it('rechaza variables especiales de zsh (HOST, SECONDS, RPROMPT, REPLY)', async () => {
+    const items = [
+      { name: 'host', variable: 'HOST', value: 'secreto-host' },
+      { name: 'seg', variable: 'SECONDS', value: 'abc-def' },
+      { name: 'rp', variable: 'RPROMPT', value: 'x' },
+      { name: 'rep', variable: 'REPLY', value: 'x' }
+    ]
+    await withKeychain(items, async (kc) => {
+      const out = await run(kc, [
+        'h=$HOST',
+        'termia-secreto cargar host seg rp rep; print -r -- "C=$? H=${${HOST:#$h}:-igual}"',
+        'termia-secreto guardar otro HOST; print -r -- "C=$?"'
+      ])
+      expect(out.match(/no es una variable que TermIA pueda cargar/g)?.length).toBe(5)
+      expect(out).toContain('C=1 H=igual')
+      expect(out).not.toContain('Cargué')
+      expect(out).not.toContain('bad math expression')
+    })
+  })
+
   it('rechaza nombres inválidos', async () => {
     await withKeychain([DEMO], async (kc) => {
       const out = await run(kc, [
@@ -199,7 +219,8 @@ describe('historial sin secretos', () => {
     'x sk-ant-xx',
     'aws AKIAABCDEFGHIJKLMNOP',
     'export S=xoxb-1',
-    'echo uno\nexport DB_PASSWORD=x'
+    'echo uno\nexport DB_PASSWORD=x',
+    'termia-secreto guardar api API_KEY s3cr3t-sin-prefijo'
   ])('parece secreto: %s', (linea) => {
     expect(pareceSecreto(linea)).toBe('si')
   })
@@ -210,6 +231,8 @@ describe('historial sin secretos', () => {
     'export GITLAB_TOKEN=',
     'echo hola',
     'termia-secreto cargar gitlab',
+    'termia-secreto guardar gitlab GITLAB_TOKEN',
+    'termia-secreto guardar gitlab GITLAB_TOKEN\n',
     'git log --grep token',
     'unset GITLAB_TOKEN'
   ])('no parece secreto: %s', (linea) => {
@@ -304,7 +327,18 @@ describe('Claude Code corre sin secretos', () => {
     'time claude',
     "'claude'",
     '(claude)',
-    'if claude; then :; fi'
+    'if claude; then :; fi',
+    'x=$(claude)',
+    `git commit -m "$(claude -p 'resume el diff')"`,
+    'echo `claude`',
+    'diff <(claude a) b',
+    '/usr/bin/env claude',
+    'nice claude',
+    'nice -n 5 claude',
+    'caffeinate claude',
+    'timeout 60 claude',
+    'xargs claude',
+    'npx @anthropic-ai/claude-code'
   ])('lo detecta: %s', (texto) => {
     expect(lanza(texto)).toBe('si:claude')
   })
@@ -359,6 +393,16 @@ describe('Claude Code corre sin secretos', () => {
         aviso: 4
       })
       expect(out).toContain('VER=si')
+    })
+  })
+
+  it('claude dentro de una sustitución tampoco ve el secreto', async () => {
+    const dir = fakes()
+    await withKeychain([DEMO], async (kc) => {
+      const out = await run(kc, [...conFalso(dir), 'termia-secreto cargar demo', 'x=$(claude); print -r -- "SUB=$x"', 'print -r -- "REP=${DEMO_TOKEN:+si}"'])
+      expect(out).toContain('SUB=VE=no')
+      expect(out).toContain(AVISO)
+      expect(out).toContain('REP=si')
     })
   })
 

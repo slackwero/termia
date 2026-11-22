@@ -156,7 +156,9 @@ export const appStore = {
     if (!c || !canUnloadSecrets(c)) return
     window.termia.pty.write(id, 'termia-secreto descargar\r')
     appStore.dispatch(id, { type: 'userInput' })
-    getTerminal(id)?.focus()
+    // El foco vuelve a la consola visible: si se descargó desde la llave de una
+    // pestaña inactiva, lo que se escriba después no debe ir a una consola oculta.
+    if (state.activeId) getTerminal(state.activeId)?.focus()
   },
 
   setRoutes(routes: RoutesSnapshot): void {

@@ -55,7 +55,15 @@ __termia_variable_valida() {
       return 1 ;;
     (TERMIA_*|ELECTRON_*|CLAUDE*)
       return 1 ;;
+    # Las que usa la propia shell: HOST viaja en OSC 7 a la interfaz, REPLY y
+    # MATCH las pisan las funciones de TermIA, y RPROMPT o SPROMPT se ejecutan
+    # con prompt_subst.
+    (HOST|HOSTNAME|REPLY|MATCH|MBEGIN|MEND|RPROMPT*|RPS*|SPROMPT|TMOUT|FCEDIT|NULLCMD|READNULLCMD|HISTCHARS|MODULE_PATH|KEYTIMEOUT|LISTMAX|WORDCHARS|POSTEDIT|ZLE_*)
+      return 1 ;;
   esac
+  # Ni las especiales, de solo lectura, numéricas o arreglos: zsh evalúa el
+  # valor de una entera como aritmética y su error muestra un trozo en pantalla.
+  [[ ${(tP)1} == *(special|readonly|integer|float|array|association|tied)* ]] && return 1
   return 0
 }
 
@@ -406,6 +414,13 @@ __termia_parece_secreto() {
   setopt no_xtrace no_case_match
   local prefijos='(glpat|gldt|glrt|glptt|glft|glcbt|gloas|glsoat)-[A-Za-z0-9_-]|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|sk-ant-[A-Za-z0-9]|xox[abpr]-[A-Za-z0-9]|AKIA[A-Z0-9]{16}'
   local asignacion="(^|[^A-Za-z0-9_])[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|APIKEY|API_KEY)[A-Za-z0-9_]*=([^\$\"'[:space:]]|[\"'][^\$\"'])"
+  local -a palabras
+  # `termia-secreto guardar` se niega a recibir el valor como argumento, pero
+  # la línea ya entró al historial: es el error más probable con el comando.
+  palabras=(${${(z)1}:#\;})
+  if [[ ${palabras[1]-} == termia-secreto && ${palabras[2]-} == guardar ]] && (( ${#palabras} > 4 )); then
+    return 0
+  fi
   [[ $1 =~ $prefijos || $1 =~ $asignacion ]]
 }
 
@@ -466,15 +481,28 @@ typeset -g __termia_secretos_ocultos=
 __termia_lanza_protegido() {
   emulate -L zsh
   setopt no_xtrace
-  local palabra limpia buscando=1 previa=0 consume=0
+  local palabra limpia programa interior abre buscando=1 previa=0 consume=0 duracion=0
   local -a palabras
   REPLY=
   (( ${#termia_sin_secretos} )) || return 1
   palabras=(${(z)1})
   for palabra in $palabras; do
+    # $(…), `…`, <(…), >(…) y =(…) corren comandos desde cualquier posición,
+    # también dentro de una asignación o de un argumento entre comillas: se
+    # analiza lo de adentro. Un falso positivo solo deja la línea sin secretos.
+    for abre in '$(' '`' '<(' '>(' '=('; do
+      [[ $palabra == *"$abre"* ]] || continue
+      interior=${palabra#*"$abre"}
+      while [[ $interior == *[\)\`\"\'] ]]; do
+        interior=${interior%?}
+      done
+      if [[ -n $interior ]] && __termia_lanza_protegido "$interior"; then
+        return 0
+      fi
+    done
     case $palabra in
       ('|'|'|&'|'||'|'&&'|';'|';;'|'&'|'&|'|'&!'|$'\n'|'('|')'|'{'|'}'|'!'|if|then|else|elif|do|while|until|time|coproc)
-        buscando=1 previa=0 consume=0
+        buscando=1 previa=0 consume=0 duracion=0
         continue ;;
     esac
     (( buscando )) || continue
@@ -487,19 +515,31 @@ __termia_lanza_protegido() {
     if [[ $limpia =~ '^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=' ]]; then
       continue
     fi
-    # Palabras que solo anteponen algo, y las opciones que van tras ellas.
-    case $limpia in
-      (command|builtin|exec|noglob|nocorrect|nohup|env)
+    # Palabras que solo anteponen algo (también por ruta, como /usr/bin/env),
+    # y las opciones que van tras ellas.
+    case ${limpia:t} in
+      (command|builtin|exec|noglob|nocorrect|nohup|env|nice|caffeinate|xargs|npx|bunx|pnpx)
         previa=1
+        continue ;;
+      (timeout)
+        previa=1 duracion=1
         continue ;;
     esac
     if (( previa )) && [[ $limpia == -* ]]; then
-      [[ $limpia == (-u|-P|-S|-C|-a) ]] && consume=1
+      [[ $limpia == (-u|-P|-S|-C|-a|-n|-I|-L|-s|-E|-J|-k) ]] && consume=1
+      continue
+    fi
+    # timeout 60 claude: la duración va antes del comando.
+    if (( duracion )); then
+      duracion=0
       continue
     fi
     buscando=0 previa=0
-    if (( ${termia_sin_secretos[(Ie)${limpia:t}]} )); then
-      REPLY=${limpia:t}
+    # npx @anthropic-ai/claude-code@latest cuenta como claude.
+    programa=${${limpia:t}%%@*}
+    [[ $programa == claude-code ]] && programa=claude
+    if (( ${termia_sin_secretos[(Ie)$programa]} )); then
+      REPLY=$programa
       return 0
     fi
   done
