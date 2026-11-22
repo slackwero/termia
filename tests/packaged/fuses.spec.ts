@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { extractFile } from '@electron/asar'
 import { FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 // Por defecto, la app de npm run dist. TERMIA_RELEASE_DIR permite revisar otra salida.
@@ -28,4 +28,15 @@ test('la app instalable no lee las variables de prueba', () => {
   ) as Record<string, unknown>
   expect(pkg.productName).toBe('TermIA')
   expect(pkg.termiaTestBuild).toBeUndefined()
+})
+
+// El ícono de la app (Dock, Finder, ⌘Tab y notificaciones) es el de TermIA,
+// no el de Electron: build/icon.icns, que electron-builder toma por omisión.
+test('la app instalable usa el ícono de TermIA y no el de Electron', () => {
+  const plist = readFileSync(resolve(APP, 'Contents/Info.plist'), 'utf8')
+  const icon = /<key>CFBundleIconFile<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1]
+  expect(icon, 'Info.plist no declara CFBundleIconFile').toBeDefined()
+  expect(icon).not.toBe('electron.icns')
+  const bundled = readFileSync(resolve(APP, 'Contents/Resources', icon!))
+  expect(bundled.equals(readFileSync(resolve(__dirname, '../../build/icon.icns')))).toBe(true)
 })
