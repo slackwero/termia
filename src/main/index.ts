@@ -17,6 +17,7 @@ import { ClaudeSessions } from './claude/sessions'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
+import { AppTray, trayIconPath } from './tray/AppTray'
 import { ClaudeNotifier } from './notify/ClaudeNotifier'
 import { DockBadge } from './notify/DockBadge'
 import { retainNotification, revealWindow, type NotificationLike } from './notify/native'
@@ -135,6 +136,8 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => explainer.disposeAll())
   registerExplainIpc(explainer, isTrusted)
   registerSessionsIpc(new ClaudeSessions({ projectsDir: join(homedir(), '.claude', 'projects') }), isTrusted)
+  // El ícono de la barra de menú se crea más abajo, cuando ya hay límites y ventana.
+  let tray: AppTray | null = null
   // Sistema: el caffeinate propio, quién mantiene despierta la Mac y los servicios
   // de config.json. Al salir se matan el caffeinate y las acciones en curso.
   const system: SystemService = new SystemService({
@@ -145,7 +148,9 @@ void app.whenReady().then(() => {
       loadConfig: () => loadLocalConfig(app.getPath('userData')),
       onChange: () => void system.notify()
     }),
+    dataDir: app.getPath('userData'),
     emit: (s) => {
+      tray?.setSystem(s)
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('system:changed', s)
     }
   })
@@ -182,11 +187,27 @@ void app.whenReady().then(() => {
   const limits = new ClaudeLimitsWatcher(
     limitsFile({ appData: app.getPath('appData'), override: userDataOverride }),
     (snapshot) => {
+      tray?.setLimits(snapshot)
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('limits:changed', snapshot)
     }
   )
   limits.start()
   app.on('will-quit', () => limits.stop())
+  // Ícono de la barra de menú: vive mientras vive la app.
+  tray = new AppTray({
+    iconPath: trayIconPath({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
+    actions: {
+      toggleAwake: () => void system.snapshot().then((s) => system.setAwake(!s.awake)),
+      service: (index, action) => void system.service(index, action).catch(() => {}),
+      open: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)
+      },
+      quit: () => app.quit()
+    }
+  })
+  tray.start(limits.current())
+  void system.notify()
+  app.on('will-quit', () => tray?.dispose())
   registerLimitsIpc(limits, isTrusted)
   registerAppIpc(isTrusted, {
     closeWindow: () => {

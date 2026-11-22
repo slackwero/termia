@@ -2,6 +2,7 @@ import { useAppState, type SidebarView } from '../state/store'
 import { ConsolesView } from './consoles/ConsolesView'
 import { RoutesView } from './routes/RoutesView'
 import { SessionsView } from './sessions/SessionsView'
+import { SystemView } from './system/SystemView'
 
 const TITLES: Record<SidebarView, string> = {
   consoles: 'Consolas abiertas',
@@ -40,6 +41,9 @@ export function Sidebar(): React.JSX.Element {
       break
     case 'sessions':
       content = <SessionsView />
+      break
+    case 'system':
+      content = <SystemView />
       break
     default:
       content = <Soon view={view} />

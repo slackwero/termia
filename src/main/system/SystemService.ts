@@ -12,6 +12,7 @@ export class SystemService {
     private readonly d: {
       caffeinate: CaffeinateManager
       services: ServicesManager
+      dataDir: string
       emit: (s: SystemSnapshot) => void
     }
   ) {}
@@ -21,7 +22,8 @@ export class SystemService {
       awake: this.d.caffeinate.isOn(),
       holders: await this.d.caffeinate.holders(),
       services: this.d.services.statuses(),
-      configError: this.d.services.configError()
+      configError: this.d.services.configError(),
+      dataDir: this.d.dataDir
     }
   }
 

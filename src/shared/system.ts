@@ -31,4 +31,5 @@ export interface SystemSnapshot {
   holders: AwakeHolder[]
   services: ServiceStatus[]
   configError: string | null
+  dataDir: string // carpeta de datos de TermIA, donde vive config.json
 }

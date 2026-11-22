@@ -13,6 +13,9 @@ extraResources:
     filter:
       - '**/*'
       - '**/.*'
+  # El ícono de la barra de menú.
+  - from: resources/tray
+    to: tray
 # node-pty es nativo y lanza spawn-helper: tiene que quedar fuera del asar.
 asarUnpack:
   - node_modules/node-pty/**
