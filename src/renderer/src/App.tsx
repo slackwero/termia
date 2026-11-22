@@ -16,32 +16,48 @@ import { TerminalView } from './terminal/TerminalView'
 
 let bootstrapped = false
 
+// Las acciones propias de TermIA se deciden por la pestaña activa. Las nativas
+// del menú Editar (copiar, pegar, deshacer…) son roles del sistema y no pasan por aquí.
 function handleMenu(action: MenuAction): void {
-  const { activeId } = appStore.getState()
+  const { activeId, activeEditorId } = appStore.getState()
+  // La consola activa, solo si es la pestaña activa: con un editor activo, las
+  // acciones de la consola no hacen nada.
+  const consoleId = activeEditorId === null ? activeId : null
   switch (action.type) {
     case 'newConsole':
       void appStore.addConsoleNextToActive()
       break
     case 'closeConsole':
-      if (activeId) void appStore.requestClose(activeId)
+      if (activeEditorId !== null) appStore.requestCloseEditor(activeEditorId)
+      else if (activeId) void appStore.requestClose(activeId)
       break
     case 'goToTab':
-      appStore.activateIndex(action.index)
+      appStore.activateTabAt(action.index)
       break
     case 'prevTab':
-      appStore.activateRelative(-1)
+      appStore.cycleTab(-1)
       break
     case 'nextTab':
-      appStore.activateRelative(1)
+      appStore.cycleTab(1)
       break
     case 'clear':
-      getTerminal(activeId)?.clear()
+      getTerminal(consoleId)?.clear()
       break
     case 'toggleSidebar':
       appStore.toggleSidebar()
       break
     case 'explainError':
-      if (activeId) void appStore.explainLast(activeId)
+      if (consoleId) void appStore.explainLast(consoleId)
+      break
+    case 'toggleToolsPanel':
+      appStore.toggleToolsPanel()
+      break
+    case 'globalSearch':
+      appStore.showToolsView('search')
+      break
+    case 'save':
+      // Solo un editor guarda: con una consola activa, ⌘S no hace nada.
+      if (activeEditorId !== null) void appStore.saveEditor(activeEditorId)
       break
   }
 }

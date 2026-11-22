@@ -63,6 +63,7 @@ export function registerAppIpc(
   deps: {
     closeWindow: () => void
     setBusyCount: (n: number) => void
+    setDirtyCount: (n: number) => void
     notifyClaude: (n: ClaudeNoticeRequest) => void
     setAttentionCount: (n: number) => void
   }
@@ -73,6 +74,7 @@ export function registerAppIpc(
   onChannel(isTrusted, 'app:copyText', (text) => clipboard.writeText(asClipboardText(text)))
   onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
   onChannel(isTrusted, 'app:setBusyCount', (n) => deps.setBusyCount(asNonNegativeInt(n)))
+  onChannel(isTrusted, 'app:setDirtyCount', (n) => deps.setDirtyCount(asNonNegativeInt(n)))
   onChannel(isTrusted, 'app:notifyClaude', (n) => deps.notifyClaude(asClaudeNotice(n)))
   onChannel(isTrusted, 'app:setAttentionCount', (n) => deps.setAttentionCount(asNonNegativeInt(n)))
 }

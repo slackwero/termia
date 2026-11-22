@@ -53,9 +53,11 @@ export interface RoutesSnapshot {
   recents: RecentRoute[]
 }
 
-// Acciones del menú de la app. Los atajos de teclado pasan por el menú.
+// Acciones del menú de la app. Los atajos de teclado pasan por el menú. Las que
+// tocan una pestaña actúan sobre la activa, sea consola o editor.
 export type MenuAction =
   | { type: 'newConsole' }
+  // Cierra la pestaña activa: la consola o el editor.
   | { type: 'closeConsole' }
   | { type: 'goToTab'; index: number }
   | { type: 'prevTab' }
@@ -63,5 +65,8 @@ export type MenuAction =
   | { type: 'clear' }
   | { type: 'toggleSidebar' }
   | { type: 'explainError' }
+  | { type: 'toggleToolsPanel' }
+  | { type: 'globalSearch' }
+  | { type: 'save' }
 
 export type RendererKind = 'webgl' | 'dom'

@@ -43,6 +43,38 @@ test('⌘T abre otra pestaña y ⌘W la cierra', async () => {
   await closeApp(app)
 })
 
+test('⌘W es "Cerrar pestaña" y el menú suma Guardar, el panel de herramientas y la búsqueda', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(ACTIVE_ROWS)).toBeVisible()
+  const items = await app.evaluate(({ Menu }) => {
+    const menu = Menu.getApplicationMenu()
+    const inMenu = (label: string) => menu?.items.find((i) => i.label === label)?.submenu?.items.map((i) => i.id) ?? []
+    const describe = (id: string) => {
+      const i = menu?.getMenuItemById(id)
+      return [id, i?.label ?? null, i?.accelerator ?? null]
+    }
+    return {
+      archivo: inMenu('Archivo'),
+      ver: inMenu('Ver'),
+      items: ['close-console', 'save', 'toggle-tools-panel', 'global-search'].map(describe)
+    }
+  })
+  expect(items.archivo).toContain('save')
+  expect(items.ver).toEqual(expect.arrayContaining(['toggle-tools-panel', 'global-search']))
+  expect(items.items).toEqual([
+    ['close-console', 'Cerrar pestaña', 'CmdOrCtrl+W'],
+    ['save', 'Guardar', 'CmdOrCtrl+S'],
+    ['toggle-tools-panel', 'Panel de herramientas', 'Alt+CmdOrCtrl+B'],
+    ['global-search', 'Buscar en el proyecto', 'Shift+CmdOrCtrl+F']
+  ])
+  // Con una consola activa, Guardar no hace nada y la consola sigue respondiendo.
+  await clickMenu(app, 'save')
+  await typeInConsole(win, 'echo sigue-$((5+5))\n')
+  await expect(win.locator(ACTIVE_ROWS)).toContainText('sigue-10')
+  await expect(win.locator(tabs)).toHaveCount(1)
+  await closeApp(app)
+})
+
 test('exit cierra la pestaña y la app sigue viva', async () => {
   const { app, win } = await launchApp()
   await clickMenu(app, 'new-console')

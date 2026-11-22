@@ -93,6 +93,7 @@ const api: TermiaApi = {
   app: {
     closeWindow: () => ipcRenderer.send('app:closeWindow'),
     setBusyCount: (n) => ipcRenderer.send('app:setBusyCount', n),
+    setDirtyCount: (n) => ipcRenderer.send('app:setDirtyCount', n),
     notifyClaude: (n) => ipcRenderer.send('app:notifyClaude', n),
     setAttentionCount: (n) => ipcRenderer.send('app:setAttentionCount', n),
     copyText: (text) => ipcRenderer.send('app:copyText', text)

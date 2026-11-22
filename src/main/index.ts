@@ -29,6 +29,7 @@ import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
 import { MenuQueue } from './menuQueue'
+import { quitMessage } from './quitDialog'
 import { AppTray, trayIconPath } from './tray/AppTray'
 import { ClaudeNotifier } from './notify/ClaudeNotifier'
 import { DockBadge } from './notify/DockBadge'
@@ -69,6 +70,8 @@ function watchRendererCrash(win: BrowserWindow): void {
     disposeConsoles: () => ptyManager.disposeAll(),
     resetBusy: () => {
       busyCount = 0
+      // Los editores de la interfaz caída también se perdieron.
+      dirtyCount = 0
     },
     resetBadge: () => dockBadge.set(0),
     reload: () => {
@@ -82,7 +85,9 @@ function watchRendererCrash(win: BrowserWindow): void {
 const dockBadge = new DockBadge((n) => app.setBadgeCount(n))
 // Consolas con un comando en curso, según la interfaz.
 let busyCount = 0
-// La interfaz pidió cerrar porque se quedó sin consolas.
+// Editores con cambios sin guardar, según la interfaz.
+let dirtyCount = 0
+// La interfaz pidió cerrar porque se quedó sin pestañas (ni consolas ni editores).
 let closingWithoutConsoles = false
 
 // IPv4 de esta Mac (sin loopback): las reglas del router que apuntan aquí.
@@ -323,12 +328,15 @@ void app.whenReady().then(() => {
   registerLimitsIpc(limits, isTrusted)
   registerAppIpc(isTrusted, {
     closeWindow: () => {
-      // La interfaz la cierra al quedar sin consolas: no hay nada que confirmar.
+      // La interfaz la cierra al quedar sin pestañas: no hay nada que confirmar.
       closingWithoutConsoles = true
       mainWindow?.close()
     },
     setBusyCount: (n) => {
       busyCount = n
+    },
+    setDirtyCount: (n) => {
+      dirtyCount = n
     },
     notifyClaude: (n) => claudeNotifier.notify(n),
     setAttentionCount: (n) => dockBadge.set(n)
@@ -354,14 +362,15 @@ void app.whenReady().then(() => {
     // Lo que informa la interfaz, más los procesos en primer plano que ve el
     // proceso principal: esto último vale aunque falten las marcas.
     const busy = Math.max(busyCount, ptyManager.foregroundBusyCount())
-    if (busy === 0) return
+    const ask = quitMessage(busy, dirtyCount)
+    if (!ask) return
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'warning',
-      buttons: ['Salir', 'Cancelar'],
+      buttons: ask.buttons,
       defaultId: 1,
       cancelId: 1,
-      message: busy === 1 ? 'Hay 1 comando en curso.' : `Hay ${busy} comandos en curso.`,
-      detail: '¿Salir igual?'
+      message: ask.message,
+      detail: ask.detail
     })
     if (choice !== 0) event.preventDefault()
   })

@@ -31,9 +31,54 @@ export interface ExplainState {
 
 export type SidebarView = 'consoles' | 'routes' | 'gitlab' | 'sessions' | 'ports' | 'system'
 
+export type EditorId = string
+
+// Un archivo abierto en una pestaña de editor: `rel` es relativa a `root`, la
+// raíz del proyecto desde el que se abrió.
+export interface EditorTab {
+  id: EditorId
+  root: string
+  rel: string
+  dirty: boolean
+}
+
+// Una pestaña de la tira: consola o editor.
+export type TabRef = { kind: 'console'; id: ConsoleId } | { kind: 'editor'; id: EditorId }
+
+export type ToolsView = 'explorer' | 'search'
+
+// Dónde poner el cursor en un archivo: la línea (desde 1) y, si se conocen, las
+// columnas de lo que queda seleccionado, en unidades de JS (UTF-16).
+export interface EditorPosition {
+  line: number
+  from?: number
+  to?: number
+}
+
+// Un pedido de mostrar una posición en un editor (por ejemplo, una coincidencia
+// de la búsqueda). Cada pedido lleva un número nuevo: el editor aplica cada uno
+// una sola vez, aunque se repita la misma posición.
+export interface EditorReveal {
+  id: EditorId
+  at: EditorPosition
+  seq: number
+}
+
 export interface AppState {
   consoles: ConsoleState[]
+  // La última consola activa. Con un editor activo sigue apuntando a ella, para
+  // todo lo que necesita una consola (abrir otra a su lado, retomar sesiones…).
   activeId: ConsoleId | null
+  editors: EditorTab[]
+  // Todas las pestañas, consolas y editores, en el orden de la tira.
+  tabOrder: TabRef[]
+  // Con un editor activo, la pestaña activa es ese editor y ninguna consola
+  // está a la vista.
+  activeEditorId: EditorId | null
+  // Editor con cambios sin guardar que pidió cerrarse: espera confirmación.
+  confirmCloseEditorId: EditorId | null
+  editorReveal: EditorReveal | null
+  toolsPanel: { visible: boolean; view: ToolsView }
   sidebarVisible: boolean
   sidebarView: SidebarView
   // Consola que pidió cerrarse con un comando en curso: espera confirmación.
@@ -65,6 +110,12 @@ const UNKNOWN_POLL_MS = 2000
 let state: AppState = {
   consoles: [],
   activeId: null,
+  editors: [],
+  tabOrder: [],
+  activeEditorId: null,
+  confirmCloseEditorId: null,
+  editorReveal: null,
+  toolsPanel: { visible: false, view: 'explorer' },
   sidebarVisible: true,
   sidebarView: 'routes',
   confirmCloseId: null,
@@ -89,15 +140,48 @@ const pendingCommands = new Map<ConsoleId, string>()
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
 let lastAttentionCount = 0
+let lastDirtyCount = 0
+let editorSeq = 0
+let revealSeq = 0
+
+// Guardar lo hace la vista del editor, que conoce el texto y su formato. Se
+// registra aquí para que el menú (⌘S) y la confirmación de cierre la encuentren.
+// Devuelve si guardó.
+export type EditorSaver = (id: EditorId) => Promise<boolean>
+let editorSaver: EditorSaver | null = null
+
+// La consola que el usuario tiene a la vista: la activa, si la pestaña activa
+// no es un editor y la ventana tiene el foco.
+function consoleInView(s: AppState): ConsoleId | null {
+  return s.windowFocused && s.activeEditorId === null ? s.activeId : null
+}
 
 // Lo que Claude terminó en la consola que el usuario tiene a la vista ya está
 // visto: no debe quedar el punto verde ni sumar al Dock.
 function withActiveSeen(s: AppState): AppState {
-  if (!s.windowFocused || !s.activeId) return s
-  const c = s.consoles.find((x) => x.id === s.activeId)
+  const id = consoleInView(s)
+  if (!id) return s
+  const c = s.consoles.find((x) => x.id === id)
   if (!c?.claude || c.claude.seen) return s
   const seen = consoleReducer(c, { type: 'claudeSeen' })
   return { ...s, consoles: s.consoles.map((x) => (x.id === c.id ? seen : x)) }
+}
+
+// La posición de la pestaña activa en la tira, o -1.
+function activeTabIndex(s: AppState): number {
+  return s.activeEditorId !== null
+    ? s.tabOrder.findIndex((t) => t.kind === 'editor' && t.id === s.activeEditorId)
+    : s.tabOrder.findIndex((t) => t.kind === 'console' && t.id === s.activeId)
+}
+
+// La carpeta que muestra el panel de herramientas: la raíz del archivo del
+// editor activo o, con una consola activa, la raíz de su proyecto (la del repo
+// git, o su carpeta fuera de un repo), o su carpeta mientras no se resuelve.
+// null si la consola todavía no informó su carpeta.
+export function panelRootOf(s: AppState): string | null {
+  if (s.activeEditorId !== null) return s.editors.find((e) => e.id === s.activeEditorId)?.root ?? null
+  const c = s.activeId ? s.consoles.find((x) => x.id === s.activeId) : undefined
+  return c?.project?.root ?? c?.cwd ?? null
 }
 
 function setState(next: Partial<AppState>): void {
@@ -106,6 +190,11 @@ function setState(next: Partial<AppState>): void {
   if (busy !== lastBusyCount) {
     lastBusyCount = busy
     window.termia.app.setBusyCount(busy)
+  }
+  const dirty = state.editors.filter((e) => e.dirty).length
+  if (dirty !== lastDirtyCount) {
+    lastDirtyCount = dirty
+    window.termia.app.setDirtyCount(dirty)
   }
   const attention = state.consoles.filter((c) => needsAttention(c.claude)).length
   if (attention !== lastAttentionCount) {
@@ -162,7 +251,14 @@ export const appStore = {
       const { id, shellName, nonce } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
       // Antes de que la consola exista en el estado: su primer prompt no se puede perder.
       if (opts.initialCommand) pendingCommands.set(id, opts.initialCommand)
-      setState({ consoles: [...state.consoles, initialConsoleState(id, shellName, nonce)], activeId: id, spawnError: null })
+      // Una consola nueva va al final de la tira y queda activa.
+      setState({
+        consoles: [...state.consoles, initialConsoleState(id, shellName, nonce)],
+        tabOrder: [...state.tabOrder, { kind: 'console', id }],
+        activeId: id,
+        activeEditorId: null,
+        spawnError: null
+      })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       setState({ spawnError: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })
@@ -205,7 +301,7 @@ export const appStore = {
     if (next === current) return
     setState({ consoles: state.consoles.map((c) => (c.id === id ? next : c)) })
     if (e.type === 'claudeStatus') {
-      const visible = id === state.activeId && state.windowFocused
+      const visible = id === consoleInView(state)
       const alert = claudeAlert(current.claude, next.claude, visible)
       if (alert && next.claude) {
         window.termia.app.notifyClaude({ consoleId: id, alert, ...claudeNotice(alert, next.claude, placeOf(next)) })
@@ -270,6 +366,8 @@ export const appStore = {
         // La línea ya no está limpia hasta el próximo prompt: un segundo clic
         // abre otra consola en vez de mandar otro cd encima.
         appStore.dispatch(active.id, { type: 'userInput' })
+        // Con un editor activo, el cd va a la última consola activa: se muestra.
+        if (state.activeEditorId !== null) appStore.activate(active.id)
         getTerminal(active.id)?.focus()
         return
       }
@@ -286,7 +384,8 @@ export const appStore = {
     appStore.dispatch(id, { type: 'userInput' })
     // El foco vuelve a la consola visible: si se descargó desde la llave de una
     // pestaña inactiva, lo que se escriba después no debe ir a una consola oculta.
-    if (state.activeId) getTerminal(state.activeId)?.focus()
+    // Con un editor activo no hay consola visible: el foco no se mueve.
+    if (state.activeId && state.activeEditorId === null) getTerminal(state.activeId)?.focus()
   },
 
   setRoutes(routes: RoutesSnapshot): void {
@@ -408,19 +507,115 @@ export const appStore = {
     appStore.removeConsole(id)
   },
 
-  // Saca la pestaña. Sin pestañas, se cierra la ventana y con ella la app.
+  // Saca la pestaña. Sin pestañas (ni consolas ni editores), se cierra la
+  // ventana y con ella la app.
   removeConsole(id: ConsoleId): void {
     const index = state.consoles.findIndex((c) => c.id === id)
     if (index === -1) return
     const consoles = state.consoles.filter((c) => c.id !== id)
+    const tabIndex = state.tabOrder.findIndex((t) => t.kind === 'console' && t.id === id)
+    const tabOrder = state.tabOrder.filter((t) => !(t.kind === 'console' && t.id === id))
     let activeId = state.activeId
-    if (activeId === id) activeId = consoles[Math.min(index, consoles.length - 1)]?.id ?? null
+    let activeEditorId = state.activeEditorId
+    if (activeId === id) {
+      // La última consola activa pasa a ser una vecina entre las consolas.
+      activeId = consoles[Math.min(index, consoles.length - 1)]?.id ?? null
+      // Si era la pestaña activa, se activa la que queda en su lugar en la tira.
+      if (activeEditorId === null) {
+        const next = tabOrder[Math.min(tabIndex, tabOrder.length - 1)]
+        if (next?.kind === 'editor') activeEditorId = next.id
+        else if (next) activeId = next.id
+      }
+    }
     const confirmCloseId = state.confirmCloseId === id ? null : state.confirmCloseId
     dropLastOutput(id)
     pendingCommands.delete(id)
     if (state.explain?.consoleId === id) appStore.closeExplain()
-    setState({ consoles, activeId, confirmCloseId })
-    if (consoles.length === 0) window.termia.app.closeWindow()
+    setState({ consoles, tabOrder, activeId, activeEditorId, confirmCloseId })
+    if (tabOrder.length === 0) window.termia.app.closeWindow()
+  },
+
+  // Abre un archivo en una pestaña de editor, a la derecha de la activa, y la
+  // activa. Si ya está abierto, activa su pestaña. `at` pide mostrar esa
+  // posición (lo usa la búsqueda).
+  openFile(root: string, rel: string, at?: EditorPosition): EditorId {
+    const existing = state.editors.find((e) => e.root === root && e.rel === rel)
+    const id = existing?.id ?? `editor-${++editorSeq}`
+    const reveal = at ? { editorReveal: { id, at: { ...at }, seq: ++revealSeq } } : {}
+    if (existing) {
+      setState({ activeEditorId: id, ...reveal })
+      return id
+    }
+    const tabOrder = [...state.tabOrder]
+    const index = activeTabIndex(state)
+    tabOrder.splice(index === -1 ? tabOrder.length : index + 1, 0, { kind: 'editor', id })
+    setState({ editors: [...state.editors, { id, root, rel, dirty: false }], tabOrder, activeEditorId: id, ...reveal })
+    return id
+  },
+
+  activateEditor(id: EditorId): void {
+    if (!state.editors.some((e) => e.id === id)) return
+    setState({ activeEditorId: id })
+  },
+
+  // Pide cerrar un editor. Con cambios sin guardar, primero pide confirmación.
+  requestCloseEditor(id: EditorId): void {
+    const editor = state.editors.find((e) => e.id === id)
+    if (!editor) return
+    if (editor.dirty) setState({ confirmCloseEditorId: id })
+    else appStore.closeEditor(id)
+  },
+
+  cancelCloseEditor(): void {
+    setState({ confirmCloseEditorId: null })
+  },
+
+  // Cierra el editor sin guardar. Si era la pestaña activa, se activa la que
+  // queda en su lugar en la tira. Sin pestañas, se cierra la ventana.
+  closeEditor(id: EditorId): void {
+    if (!state.editors.some((e) => e.id === id)) return
+    const tabIndex = state.tabOrder.findIndex((t) => t.kind === 'editor' && t.id === id)
+    const tabOrder = state.tabOrder.filter((t) => !(t.kind === 'editor' && t.id === id))
+    let activeId = state.activeId
+    let activeEditorId = state.activeEditorId
+    // La consola que pasa a verse, si el editor cerrado era el activo y le sigue una consola.
+    let shown: ConsoleId | null = null
+    if (activeEditorId === id) {
+      const next = tabOrder[Math.min(tabIndex, tabOrder.length - 1)]
+      activeEditorId = next?.kind === 'editor' ? next.id : null
+      if (next?.kind === 'console') shown = activeId = next.id
+    }
+    setState({
+      editors: state.editors.filter((e) => e.id !== id),
+      tabOrder,
+      activeId,
+      activeEditorId,
+      confirmCloseEditorId: state.confirmCloseEditorId === id ? null : state.confirmCloseEditorId,
+      editorReveal: state.editorReveal?.id === id ? null : state.editorReveal
+    })
+    // Como al activarla con un clic: su estado de git se pide fresco.
+    if (shown) void appStore.refreshGit(shown, { fresh: true })
+    if (tabOrder.length === 0) window.termia.app.closeWindow()
+  },
+
+  setEditorDirty(id: EditorId, dirty: boolean): void {
+    const editor = state.editors.find((e) => e.id === id)
+    if (!editor || editor.dirty === dirty) return
+    setState({ editors: state.editors.map((e) => (e.id === id ? { ...e, dirty } : e)) })
+  },
+
+  setEditorSaver(saver: EditorSaver | null): void {
+    editorSaver = saver
+  },
+
+  // Guarda un editor abierto. Devuelve si se guardó.
+  async saveEditor(id: EditorId): Promise<boolean> {
+    if (!editorSaver || !state.editors.some((e) => e.id === id)) return false
+    return editorSaver(id)
+  },
+
+  panelRoot(): string | null {
+    return panelRootOf(state)
   },
 
   // Lee el foco real de la ventana. Al arrancar, el evento focus puede llegar
@@ -435,27 +630,30 @@ export const appStore = {
     if (focused && state.activeId) void appStore.refreshGit(state.activeId, { fresh: true })
   },
 
+  // Activa una consola: deja de haber un editor activo.
   activate(id: ConsoleId): void {
     if (!state.consoles.some((c) => c.id === id)) return
-    setState({ activeId: id })
+    setState({ activeId: id, activeEditorId: null })
     void appStore.refreshGit(id, { fresh: true })
   },
 
-  activateIndex(index: number): void {
-    const target = state.consoles[index]
-    if (!target) return
-    setState({ activeId: target.id })
-    void appStore.refreshGit(target.id, { fresh: true })
+  activateTab(tab: TabRef): void {
+    if (tab.kind === 'console') appStore.activate(tab.id)
+    else appStore.activateEditor(tab.id)
   },
 
-  activateRelative(step: number): void {
-    const count = state.consoles.length
+  // ⌘1…⌘9: la pestaña en esa posición de la tira, sea consola o editor.
+  activateTabAt(index: number): void {
+    const target = state.tabOrder[index]
+    if (target) appStore.activateTab(target)
+  },
+
+  // ⇧⌘[ y ⇧⌘]: la pestaña anterior o la siguiente, dando la vuelta.
+  cycleTab(delta: 1 | -1): void {
+    const count = state.tabOrder.length
     if (count === 0) return
-    const index = state.consoles.findIndex((c) => c.id === state.activeId)
-    const target = state.consoles[(index + step + count) % count]
-    if (!target) return
-    setState({ activeId: target.id })
-    void appStore.refreshGit(target.id, { fresh: true })
+    const target = state.tabOrder[(activeTabIndex(state) + delta + count) % count]
+    if (target) appStore.activateTab(target)
   },
 
   toggleSidebar(): void {
@@ -466,6 +664,16 @@ export const appStore = {
   showView(v: SidebarView): void {
     if (state.sidebarVisible && state.sidebarView === v) setState({ sidebarVisible: false })
     else setState({ sidebarVisible: true, sidebarView: v })
+  },
+
+  toggleToolsPanel(): void {
+    setState({ toolsPanel: { ...state.toolsPanel, visible: !state.toolsPanel.visible } })
+  },
+
+  // Abre el panel de herramientas en esa vista. A diferencia de la barra
+  // lateral, pedir la vista que ya se ve no lo oculta: ⇧⌘F siempre lo deja abierto.
+  showToolsView(v: ToolsView): void {
+    setState({ toolsPanel: { visible: true, view: v } })
   }
 }
 

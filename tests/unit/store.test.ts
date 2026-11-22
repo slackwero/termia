@@ -17,7 +17,13 @@ function fakeTermia() {
       onData: vi.fn(),
       onExit: vi.fn()
     },
-    app: { closeWindow: vi.fn(), setBusyCount: vi.fn(), notifyClaude: vi.fn(), setAttentionCount: vi.fn() },
+    app: {
+      closeWindow: vi.fn(),
+      setBusyCount: vi.fn(),
+      setDirtyCount: vi.fn(),
+      notifyClaude: vi.fn(),
+      setAttentionCount: vi.fn()
+    },
     explain: {
       start: vi.fn(async (_r: unknown) => 'req-1'),
       cancel: vi.fn(),
@@ -481,5 +487,242 @@ describe('Explicar el último error', () => {
     expect(store.getState().sidebarVisible).toBe(false)
     store.toggleSidebar()
     expect(store.getState()).toMatchObject({ sidebarVisible: true, sidebarView: 'consoles' })
+  })
+})
+
+describe('pestañas de consola y de editor', () => {
+  const done = { type: 'claudeStatus' as const, status: { state: 'done' as const, msg: 'Listo' } }
+  type Store = Awaited<ReturnType<typeof loadStore>>
+  const order = (store: Store) => store.getState().tabOrder.map((t) => `${t.kind}:${t.id}`)
+  // La pestaña activa: el editor, si hay uno activo; si no, la consola.
+  const active = (store: Store) => {
+    const s = store.getState()
+    return s.activeEditorId !== null ? `editor:${s.activeEditorId}` : `console:${s.activeId}`
+  }
+
+  // Dos consolas y, con la primera activa, un editor entre ambas: [id-1, editor, id-2].
+  async function mixedTabs() {
+    const store = await loadStore()
+    await store.addConsole()
+    await store.addConsole()
+    store.activate('id-1')
+    const ed = store.openFile('/p', 'src/a.ts')
+    return { store, ed }
+  }
+
+  it('openFile agrega la pestaña a la derecha de la activa en tabOrder y la activa', async () => {
+    const { store, ed } = await mixedTabs()
+    expect(order(store)).toEqual(['console:id-1', `editor:${ed}`, 'console:id-2'])
+    expect(store.getState().activeEditorId).toBe(ed)
+    // activeId sigue siendo la última consola activa.
+    expect(store.getState().activeId).toBe('id-1')
+    expect(store.getState().editors).toEqual([{ id: ed, root: '/p', rel: 'src/a.ts', dirty: false }])
+    // Con el editor activo, el siguiente archivo va a su derecha.
+    const ed2 = store.openFile('/p', 'b.ts')
+    expect(order(store)).toEqual(['console:id-1', `editor:${ed}`, `editor:${ed2}`, 'console:id-2'])
+    expect(active(store)).toBe(`editor:${ed2}`)
+  })
+
+  it('abrir otra vez el mismo archivo no duplica: activa su pestaña', async () => {
+    const { store, ed } = await mixedTabs()
+    store.activate('id-2')
+    expect(store.getState().activeEditorId).toBeNull()
+    expect(store.openFile('/p', 'src/a.ts')).toBe(ed)
+    expect(store.getState().editors).toHaveLength(1)
+    expect(order(store)).toEqual(['console:id-1', `editor:${ed}`, 'console:id-2'])
+    expect(active(store)).toBe(`editor:${ed}`)
+    // El mismo nombre en otro proyecto es otro archivo.
+    expect(store.openFile('/otro', 'src/a.ts')).not.toBe(ed)
+    expect(store.getState().editors).toHaveLength(2)
+  })
+
+  it('openFile con una posición la deja pedida para el editor, también si ya estaba abierto', async () => {
+    const { store, ed } = await mixedTabs()
+    expect(store.getState().editorReveal).toBeNull()
+    store.openFile('/p', 'src/a.ts', { line: 3, from: 4, to: 7 })
+    const first = store.getState().editorReveal
+    expect(first).toMatchObject({ id: ed, at: { line: 3, from: 4, to: 7 } })
+    store.openFile('/p', 'src/a.ts', { line: 3, from: 4, to: 7 })
+    // Un pedido repetido es otro pedido: el editor vuelve a mostrar la coincidencia.
+    expect(store.getState().editorReveal?.seq).toBeGreaterThan(first?.seq ?? Infinity)
+    store.closeEditor(ed)
+    expect(store.getState().editorReveal).toBeNull()
+  })
+
+  it('activateTabAt recorre el orden mixto', async () => {
+    const { store, ed } = await mixedTabs()
+    store.activateTabAt(2)
+    expect(active(store)).toBe('console:id-2')
+    store.activateTabAt(1)
+    expect(active(store)).toBe(`editor:${ed}`)
+    expect(store.getState().activeId).toBe('id-2')
+    store.activateTabAt(0)
+    expect(active(store)).toBe('console:id-1')
+    // Una posición sin pestaña no cambia nada.
+    store.activateTabAt(8)
+    expect(active(store)).toBe('console:id-1')
+  })
+
+  it('cycleTab recorre las pestañas en su orden y da la vuelta', async () => {
+    const { store, ed } = await mixedTabs()
+    store.activate('id-1')
+    store.cycleTab(-1)
+    expect(active(store)).toBe('console:id-2')
+    store.cycleTab(-1)
+    expect(active(store)).toBe(`editor:${ed}`)
+    store.cycleTab(1)
+    expect(active(store)).toBe('console:id-2')
+    store.cycleTab(1)
+    expect(active(store)).toBe('console:id-1')
+  })
+
+  it('con un editor activo, una consola que termina su Claude cuenta como no vista', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.setWindowFocused(true)
+    store.openFile('/p', 'a.ts')
+    store.dispatch('id-1', done)
+    expect(termia.app.notifyClaude).toHaveBeenCalledWith(expect.objectContaining({ consoleId: 'id-1', alert: 'done' }))
+    expect(store.getState().consoles[0]?.claude?.seen).toBe(false)
+    expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(1)
+    // Al volver a la consola, queda visto.
+    store.activate('id-1')
+    expect(store.getState().consoles[0]?.claude?.seen).toBe(true)
+    expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(0)
+  })
+
+  it('cerrar la consola activa con un editor a la derecha activa la vecina según tabOrder', async () => {
+    const { store, ed } = await mixedTabs()
+    store.activate('id-1')
+    store.closeConsole('id-1')
+    expect(termia.pty.kill).toHaveBeenCalledWith('id-1')
+    expect(order(store)).toEqual([`editor:${ed}`, 'console:id-2'])
+    expect(active(store)).toBe(`editor:${ed}`)
+    // La última consola activa pasa a ser la que queda.
+    expect(store.getState().activeId).toBe('id-2')
+  })
+
+  it('cerrar el editor activo activa la vecina según tabOrder', async () => {
+    const { store, ed } = await mixedTabs()
+    store.closeEditor(ed)
+    expect(order(store)).toEqual(['console:id-1', 'console:id-2'])
+    expect(active(store)).toBe('console:id-2')
+  })
+
+  it('requestCloseEditor de un editor sucio no lo cierra y deja la confirmación', async () => {
+    const { store, ed } = await mixedTabs()
+    store.setEditorDirty(ed, true)
+    store.requestCloseEditor(ed)
+    expect(store.getState().editors).toHaveLength(1)
+    expect(store.getState().confirmCloseEditorId).toBe(ed)
+    store.cancelCloseEditor()
+    expect(store.getState().confirmCloseEditorId).toBeNull()
+    expect(store.getState().editors).toHaveLength(1)
+    // Uno limpio se cierra sin preguntar.
+    store.setEditorDirty(ed, false)
+    store.requestCloseEditor(ed)
+    expect(store.getState().editors).toHaveLength(0)
+    expect(store.getState().confirmCloseEditorId).toBeNull()
+  })
+
+  it('setDirtyCount se informa al proceso principal cuando cambia', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const a = store.openFile('/p', 'a.ts')
+    const b = store.openFile('/p', 'b.ts')
+    expect(termia.app.setDirtyCount).not.toHaveBeenCalled()
+    store.setEditorDirty(a, true)
+    store.setEditorDirty(a, true)
+    store.setEditorDirty(b, true)
+    store.closeEditor(a)
+    store.setEditorDirty(b, false)
+    expect(termia.app.setDirtyCount.mock.calls).toEqual([[1], [2], [1], [0]])
+  })
+
+  it('sin pestañas se cierra la ventana; un editor abierto la mantiene', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const ed = store.openFile('/p', 'a.ts')
+    store.closeConsole('id-1')
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
+    expect(store.getState().activeId).toBeNull()
+    expect(active(store)).toBe(`editor:${ed}`)
+    store.closeEditor(ed)
+    expect(termia.app.closeWindow).toHaveBeenCalled()
+  })
+
+  it('una consola nueva va al final de tabOrder y queda activa', async () => {
+    const { store, ed } = await mixedTabs()
+    await store.addConsole()
+    expect(order(store)).toEqual(['console:id-1', `editor:${ed}`, 'console:id-2', 'console:id-3'])
+    expect(active(store)).toBe('console:id-3')
+  })
+
+  it('panelRoot: la raíz del proyecto de la consola, su carpeta o la raíz del editor', async () => {
+    const store = await loadStore()
+    expect(store.panelRoot()).toBeNull()
+    await store.addConsole()
+    // La consola todavía no informó su carpeta.
+    expect(store.panelRoot()).toBeNull()
+    termia.projects.resolve.mockResolvedValueOnce({ root: '/r', name: 'r', inRepo: false })
+    store.dispatch('id-1', { type: 'cwd', cwd: '/r/sub' })
+    expect(store.panelRoot()).toBe('/r/sub')
+    await vi.waitFor(() => expect(store.panelRoot()).toBe('/r'))
+    store.openFile('/otro', 'a.ts')
+    expect(store.panelRoot()).toBe('/otro')
+    store.activate('id-1')
+    expect(store.panelRoot()).toBe('/r')
+  })
+
+  it('toggleToolsPanel muestra y oculta el panel; showToolsView lo abre en esa vista', async () => {
+    const store = await loadStore()
+    expect(store.getState().toolsPanel).toEqual({ visible: false, view: 'explorer' })
+    store.toggleToolsPanel()
+    expect(store.getState().toolsPanel).toEqual({ visible: true, view: 'explorer' })
+    store.showToolsView('search')
+    expect(store.getState().toolsPanel).toEqual({ visible: true, view: 'search' })
+    // Pedir la vista que ya se ve no oculta el panel: ⇧⌘F siempre lo deja abierto.
+    store.showToolsView('search')
+    expect(store.getState().toolsPanel).toEqual({ visible: true, view: 'search' })
+    store.toggleToolsPanel()
+    expect(store.getState().toolsPanel).toEqual({ visible: false, view: 'search' })
+  })
+
+  it('saveEditor le pide guardar a quien sabe hacerlo, solo para un editor abierto', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const ed = store.openFile('/p', 'a.ts')
+    expect(await store.saveEditor(ed)).toBe(false)
+    const saver = vi.fn(async (_id: string) => true)
+    store.setEditorSaver(saver)
+    expect(await store.saveEditor(ed)).toBe(true)
+    expect(saver).toHaveBeenCalledWith(ed)
+    expect(await store.saveEditor('no-existe')).toBe(false)
+    expect(saver).toHaveBeenCalledTimes(1)
+  })
+
+  it('con un editor activo, descargar secretos no le da el foco a la consola oculta', async () => {
+    const store = await loadStore()
+    const registry = await import('../../src/renderer/src/terminal/registry')
+    await store.addConsole()
+    const focus = vi.fn()
+    registry.attachTerminal('id-1', { focus } as unknown as Parameters<typeof registry.attachTerminal>[1], () => {})
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', { type: 'secrets', secrets: [{ variable: 'DEMO_TOKEN', name: 'demo' }] })
+    store.openFile('/p', 'a.ts')
+    store.unloadSecrets('id-1')
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', 'termia-secreto descargar\r')
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it('con un editor activo, abrir una ruta hace cd en la última consola y la muestra', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.openFile('/p', 'a.ts')
+    store.openRoute('/a', false)
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', "cd -- '/a'\r")
+    expect(store.getState().activeEditorId).toBeNull()
+    expect(store.getState().activeId).toBe('id-1')
   })
 })

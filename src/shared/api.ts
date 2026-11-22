@@ -68,6 +68,8 @@ export interface TermiaAppApi {
   closeWindow(): void
   // Cuántas consolas tienen un comando en curso: ⌘Q pide confirmación si hay alguna.
   setBusyCount(n: number): void
+  // Cuántos editores tienen cambios sin guardar: cerrar o salir también lo avisa.
+  setDirtyCount(n: number): void
   // Notificación de macOS para un aviso de Claude Code.
   notifyClaude(n: ClaudeNoticeRequest): void
   // El número del Dock: consolas que esperan al usuario.
