@@ -184,6 +184,8 @@ Copia el **Application ID** a `gitlab.aplicacion` de `config.json` (el secreto n
 - Los tokens solo se mandan a gitlab.com y las consultas no siguen redirecciones. Nunca llegan a la interfaz, a un archivo ni a un registro.
 - **Desconectar** borra solo lo que la vista está usando: la conexión OAuth (que antes revoca en GitLab) o, si no hay, el token personal de respaldo. La confirmación dice cuál.
 
+Si te cambias de vista mientras esperas la autorización en el navegador, al volver el aviso y **Cancelar** siguen ahí. Un error en la sección `gitlab` de `config.json` (un Application ID mal escrito, por ejemplo) se muestra en la propia vista.
+
 **Respaldo con un token personal.** Sin conexión OAuth, si guardaste un token con `termia-secreto guardar gitlab GITLAB_TOKEN` (basta `read_api`), la vista lo usa y ofrece **Conectar con OAuth**.
 
 ## config.json

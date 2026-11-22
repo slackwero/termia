@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GitlabMr, GitlabOverview } from '../../../../shared/gitlab'
 import { relativeTime } from '../../../../shared/time'
+import { cancelConnect, setConnectionError, setConnectionSink, startConnect, useGitlabConnection } from '../../state/gitlabConnection'
 import { startPolling } from '../../state/polling'
 import { ConfirmDialog } from '../ConfirmDialog'
 
 const REFRESH_MS = 60_000
-const CANCELED = 'Se canceló la conexión'
 
 function MrRow({ mr }: { mr: GitlabMr }): React.JSX.Element {
   const when = mr.updatedAt ? relativeTime(Date.parse(mr.updatedAt), Date.now()) : null
@@ -33,12 +33,10 @@ function MrRow({ mr }: { mr: GitlabMr }): React.JSX.Element {
 // navegador y muestra tus merge requests abiertos.
 export function GitlabView(): React.JSX.Element {
   const [overview, setOverview] = useState<GitlabOverview | null>(null)
-  const [connecting, setConnecting] = useState(false)
-  const [connectError, setConnectError] = useState<string | null>(null)
+  const { connecting, error: connectError } = useGitlabConnection()
   const [refreshing, setRefreshing] = useState(false)
   const [asking, setAsking] = useState(false)
   const alive = useRef(true)
-  const canceled = useRef(false)
 
   const load = useCallback((fresh = false): void => {
     if (fresh) setRefreshing(true)
@@ -55,39 +53,21 @@ export function GitlabView(): React.JSX.Element {
 
   useEffect(() => {
     alive.current = true
+    setConnectionSink((o) => alive.current && setOverview(o))
     const stop = startPolling(() => load(), REFRESH_MS)
     return () => {
       alive.current = false
+      setConnectionSink(null)
       stop()
     }
   }, [load])
-
-  const connect = (): void => {
-    canceled.current = false
-    setConnectError(null)
-    setConnecting(true)
-    window.termia.gitlab
-      .connect()
-      .then((r) => {
-        if (!alive.current) return
-        if (r.ok) setOverview(r.overview)
-        else if (!(canceled.current && r.message === CANCELED)) setConnectError(r.message)
-      })
-      .catch(() => alive.current && setConnectError('No se pudo conectar con GitLab'))
-      .finally(() => alive.current && setConnecting(false))
-  }
-
-  const cancel = (): void => {
-    canceled.current = true
-    window.termia.gitlab.cancelConnect()
-  }
 
   const disconnect = (): void => {
     setAsking(false)
     window.termia.gitlab
       .disconnect()
       .then((o) => alive.current && setOverview(o))
-      .catch(() => alive.current && setConnectError('No se pudo desconectar'))
+      .catch(() => alive.current && setConnectionError('No se pudo desconectar'))
   }
 
   const user = overview?.status === 'ok' || overview?.status === 'error' ? overview.user : null
@@ -103,12 +83,12 @@ export function GitlabView(): React.JSX.Element {
           <p className="routes__empty" data-testid="gitlab-waiting">
             Autoriza a TermIA en la página de GitLab que se abrió en tu navegador.
           </p>
-          <button className="button button--small gitlab__action" onClick={cancel}>
+          <button className="button button--small gitlab__action" onClick={cancelConnect}>
             Cancelar
           </button>
         </>
       ) : (
-        <button className="button button--small gitlab__action" onClick={connect}>
+        <button className="button button--small gitlab__action" onClick={startConnect}>
           {label}
         </button>
       )}

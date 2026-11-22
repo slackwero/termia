@@ -245,3 +245,37 @@ test('GitLab: un error en la sección gitlab de config.json se muestra en la vis
   await expect(win.getByTestId('gitlab-config-error')).toContainText('aplicacion debe ser el Application ID')
   await closeApp(app)
 })
+
+test('GitLab: al salir de la vista y volver mientras se espera la autorización, el aviso y Cancelar siguen', async () => {
+  const gitlab = await fakeGitlab()
+  const callbackPort = await freePort()
+  const { app, win } = await launchApp({
+    env: {
+      TERMIA_GITLAB_BASE: gitlab.base,
+      TERMIA_GITLAB_CALLBACK_PORT: String(callbackPort),
+      TERMIA_SECURITY_BIN: FAKE_SECURITY
+    },
+    prepare: ({ userData }) => {
+      writeFileSync(join(userData, 'config.json'), JSON.stringify({ gitlab: { aplicacion: 'appprueba0123456789' } }))
+    }
+  })
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async () => {}
+  })
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  const view = win.locator('[data-testid="view-gitlab"]')
+  await view.getByRole('button', { name: 'Conectar' }).click()
+  await expect(view.getByTestId('gitlab-waiting')).toBeVisible()
+
+  await win.getByRole('button', { name: 'Rutas' }).click()
+  await expect(view).toHaveCount(0)
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  await expect(view.getByTestId('gitlab-waiting')).toBeVisible()
+
+  await view.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(view.getByTestId('gitlab-waiting')).toHaveCount(0)
+  await expect(view.getByRole('button', { name: 'Conectar' })).toBeVisible()
+  await expect(view.getByRole('alert')).toHaveCount(0)
+  gitlab.server.close()
+  await closeApp(app)
+})
