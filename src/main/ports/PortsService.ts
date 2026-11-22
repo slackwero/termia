@@ -34,7 +34,7 @@ export interface PortsServiceDeps {
 // Puertos que escuchan en esta Mac y reenvío de puertos del router, que es un
 // comando del usuario (config.json): solo se le pasan números ya validados.
 export class PortsService {
-  private lastKillable = new Set<number>()
+  private lastKillable = new Map<string, string>() // `pid:puerto` → nombre del proceso que se mostró
   private lastContainers = new Set<string>()
   private lastRules: RouterRule[] = []
   private lastRead: RouterResult | null = null
@@ -84,7 +84,7 @@ export class PortsService {
         action: c.action
       }
     })
-    this.lastKillable = new Set(ports.filter((p) => p.action === 'terminar').map((p) => p.pid))
+    this.lastKillable = killableOf(ports)
     this.lastContainers = new Set(ports.flatMap((p) => (p.action === 'detener' && p.container ? [p.container.name] : [])))
     return ports
   }
@@ -119,10 +119,17 @@ export class PortsService {
     }
   }
 
-  // Solo termina procesos del último listado que admiten Terminar: nunca el
+  // Solo termina el proceso que la interfaz mostró: el pid, su puerto y su nombre
+  // tienen que seguir coincidiendo en una lectura nueva, porque el sistema reutiliza
+  // los pid y entre el listado y el clic pudo morir uno y nacer otro. Nunca el
   // backend de Docker ni procesos de macOS.
-  async kill(pid: number): Promise<void> {
-    if (!this.lastKillable.has(pid)) throw new InvalidInputError('ese proceso no se puede terminar desde aquí')
+  async kill(pid: number, port: number): Promise<void> {
+    const shown = this.lastKillable.get(`${pid}:${port}`)
+    if (shown === undefined) throw new InvalidInputError('ese proceso no se puede terminar desde aquí')
+    await this.list()
+    if (this.lastKillable.get(`${pid}:${port}`) !== shown) {
+      throw new InvalidInputError('ese puerto ya lo usa otro proceso: actualiza la lista')
+    }
     const r = await this.d.run(KILL, ['-TERM', String(pid)], {
       env: await this.d.tools.env(),
       timeoutMs: SHORT_TIMEOUT_MS,
@@ -279,6 +286,10 @@ export class PortsService {
     this.lastRead = { ok: true, rules, other: parsed.other.map((l) => cleanText(l, 200)), output: r.output, error: null, readAt: this.d.now() }
     return this.lastRead
   }
+}
+
+function killableOf(ports: ListeningPort[]): Map<string, string> {
+  return new Map(ports.filter((p) => p.action === 'terminar').map((p) => [`${p.pid}:${p.port}`, p.process]))
 }
 
 // Destino de una regla: `ip:puerto` o `ip:ini:fin` (rango, sin puerto único).

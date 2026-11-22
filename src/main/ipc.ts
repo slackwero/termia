@@ -141,7 +141,7 @@ export function registerSystemIpc(system: SystemService, isTrusted: SenderCheck)
 
 export function registerPortsIpc(ports: PortsService, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'ports:list', () => ports.list())
-  handleChannel(isTrusted, 'ports:kill', (pid) => ports.kill(asPid(pid)))
+  handleChannel(isTrusted, 'ports:kill', (pid, port) => ports.kill(asPid(pid), asPort(port)))
   handleChannel(isTrusted, 'ports:routerConfigured', () => ports.routerConfigured())
   handleChannel(isTrusted, 'ports:stopContainer', (name) => ports.stopContainer(asContainerName(name)))
   handleChannel(isTrusted, 'ports:routerLast', () => ports.routerLast())

@@ -118,7 +118,7 @@ export function PortsView(): React.JSX.Element {
     const fail = (err: unknown): void => {
       if (alive.current) setActionError(actionErrorMessage(err))
     }
-    if (a.kind === 'kill') window.termia.ports.kill(a.port.pid).then(refresh).catch(fail)
+    if (a.kind === 'kill') window.termia.ports.kill(a.port.pid, a.port.port).then(refresh).catch(fail)
     else if (a.kind === 'stop') window.termia.ports.stopContainer(a.port.container!.name).then(refresh).catch(fail)
     else if (a.kind === 'open') runRouter(() => window.termia.ports.routerOpen(a.port), 'action')
     else runRouter(() => window.termia.ports.routerClose(a.port), 'action')

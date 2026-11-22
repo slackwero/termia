@@ -39,8 +39,9 @@ function make(
     gate?: (args: string[]) => Promise<void> | undefined
   } = {}
 ) {
+  let lsofNow: string | null = null
   const run = vi.fn(async (file: string, args: string[], _o?: unknown): Promise<RunResult> => {
-    if (file === '/usr/sbin/lsof') return { ...ok(LSOF_OUT), ...opts.lsof }
+    if (file === '/usr/sbin/lsof') return { ...ok(LSOF_OUT), ...opts.lsof, ...(lsofNow === null ? {} : { stdout: lsofNow }) }
     if (file === '/bin/ps') return opts.psFails ? { ...ok(''), code: null, timedOut: true } : ok(opts.ps ?? PS_OUT)
     if (file === '/bin/kill') return ok()
     if (file === '/x/docker') return { ...ok(''), ...opts.docker }
@@ -63,7 +64,7 @@ function make(
     localAddresses: () => (typeof opts.localAddresses === 'function' ? opts.localAddresses() : (opts.localAddresses ?? [])),
     now: () => 1234
   })
-  return { service, run }
+  return { service, run, setLsof: (out: string) => (lsofNow = out) }
 }
 
 describe('PortsService', () => {
@@ -78,11 +79,25 @@ describe('PortsService', () => {
 
   it('kill rechaza un pid que no salió en el último list y termina el que sí', async () => {
     const { service, run } = make()
-    await expect(service.kill(300)).rejects.toBeInstanceOf(InvalidInputError)
+    await expect(service.kill(300, 3000)).rejects.toBeInstanceOf(InvalidInputError)
     await service.list()
-    await service.kill(300)
+    await service.kill(300, 3000)
     expect(run).toHaveBeenLastCalledWith('/bin/kill', ['-TERM', '300'], expect.anything())
-    await expect(service.kill(301)).rejects.toBeInstanceOf(InvalidInputError)
+    await expect(service.kill(301, 3000)).rejects.toBeInstanceOf(InvalidInputError)
+  })
+
+  it('kill exige que el pid siga siendo el proceso del puerto que mostró la lista', async () => {
+    const { service, run, setLsof } = make()
+    await service.list()
+    // El pid corresponde a otro puerto del listado: no es lo que vio el usuario.
+    await expect(service.kill(300, 8000)).rejects.toBeInstanceOf(InvalidInputError)
+    // El pid 300 ya es otro proceso (el sistema reutilizó el número) en el mismo puerto.
+    setLsof('p300\ncpython\nn*:3000\n')
+    await expect(service.kill(300, 3000)).rejects.toBeInstanceOf(InvalidInputError)
+    // Y si el proceso ya no escucha, tampoco.
+    setLsof('')
+    await expect(service.kill(300, 3000)).rejects.toBeInstanceOf(InvalidInputError)
+    expect(run.mock.calls.some((c) => c[0] === '/bin/kill')).toBe(false)
   })
 
   it('routerOpen llena {puerto}, usa 90 s y devuelve las reglas', async () => {
@@ -229,7 +244,7 @@ describe('PortsService', () => {
       expect(port).toMatchObject({ group: 'tuyo', label: 'db', action: 'detener', container: { name: 'db', image: 'mysql:8.0' } })
       const docker = run.mock.calls.find((c) => c[0] === '/x/docker')!
       expect(docker[1]).toEqual(['ps', '--format', '{{.Names}}\t{{.Image}}\t{{.Ports}}'])
-      await expect(service.kill(500)).rejects.toBeInstanceOf(InvalidInputError)
+      await expect(service.kill(500, 3307)).rejects.toBeInstanceOf(InvalidInputError)
       expect(run.mock.calls.some((c) => c[0] === '/bin/kill')).toBe(false)
       await service.stopContainer('db')
       expect(run).toHaveBeenLastCalledWith('/x/docker', ['stop', 'db'], expect.objectContaining({ timeoutMs: 30000 }))
@@ -240,7 +255,7 @@ describe('PortsService', () => {
       const { service } = make({ lsof: { stdout: LSOF_DOCKER }, ps: PS_DOCKER, docker: { code: 1, stderr: 'no daemon' } })
       const [port] = await service.list()
       expect(port).toMatchObject({ group: 'app', label: 'Docker', action: null, container: null })
-      await expect(service.kill(500)).rejects.toBeInstanceOf(InvalidInputError)
+      await expect(service.kill(500, 3307)).rejects.toBeInstanceOf(InvalidInputError)
       await expect(service.stopContainer('db')).rejects.toBeInstanceOf(InvalidInputError)
     })
   })
@@ -252,8 +267,8 @@ describe('PortsService', () => {
     })
     const ports = await service.list()
     expect(ports.map((p) => [p.port, p.group, p.action])).toEqual([[4000, 'tuyo', 'terminar'], [56130, 'sistema', null]])
-    await expect(service.kill(700)).rejects.toBeInstanceOf(InvalidInputError)
-    await service.kill(800)
+    await expect(service.kill(700, 56130)).rejects.toBeInstanceOf(InvalidInputError)
+    await service.kill(800, 4000)
     expect(run).toHaveBeenLastCalledWith('/bin/kill', ['-TERM', '800'], expect.anything())
   })
 
@@ -264,7 +279,7 @@ describe('PortsService', () => {
     })
     const ports = await service.list()
     expect(ports.map((p) => p.action)).toEqual([null, null])
-    await expect(service.kill(700)).rejects.toBeInstanceOf(InvalidInputError)
+    await expect(service.kill(700, 56130)).rejects.toBeInstanceOf(InvalidInputError)
     expect(run.mock.calls.some((c) => c[0] === '/bin/kill')).toBe(false)
   })
 
