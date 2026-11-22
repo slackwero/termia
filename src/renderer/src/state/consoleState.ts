@@ -1,5 +1,7 @@
 import type { ConsolePhase } from '../../../shared/naming'
 import type { ConsoleId, ProjectInfo } from '../../../shared/types'
+import type { ProgramStatus } from '../terminal/claudeStatus'
+import { nextClaude, type ClaudeState } from './claude'
 
 // Un secreto del Llavero cargado en la consola: la variable y el nombre del
 // secreto. Nunca el valor: la interfaz no lo conoce.
@@ -29,6 +31,8 @@ export interface ConsoleState {
   typedDuringCommand: boolean
   // Lo que avisa la integración con la marca 633;S en cada prompt.
   secrets: LoadedSecret[]
+  // Lo que informa el Claude Code que corre en la consola (OSC 7501).
+  claude: ClaudeState | null
 }
 
 export type ConsoleEvent =
@@ -43,6 +47,8 @@ export type ConsoleEvent =
   | { type: 'userInput' }
   | { type: 'exited'; exitCode: number }
   | { type: 'secrets'; secrets: LoadedSecret[] }
+  | { type: 'claudeStatus'; status: ProgramStatus }
+  | { type: 'claudeSeen' }
 
 export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''): ConsoleState {
   return {
@@ -59,7 +65,8 @@ export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''
     manualName: null,
     typedSincePrompt: false,
     typedDuringCommand: false,
-    secrets: []
+    secrets: [],
+    claude: null
   }
 }
 
@@ -76,7 +83,9 @@ export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
         commandStartedAt: null,
         processName: null,
         typedSincePrompt: s.typedDuringCommand,
-        typedDuringCommand: false
+        typedDuringCommand: false,
+        // La shell volvió al prompt: el Claude de esta consola terminó, avise o no.
+        claude: null
       }
     case 'commandStart':
       return { ...s, phase: 'running', commandStartedAt: e.at }
@@ -98,9 +107,15 @@ export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
       if (s.phase === 'running') return s.typedDuringCommand ? s : { ...s, typedDuringCommand: true }
       return s.typedSincePrompt ? s : { ...s, typedSincePrompt: true }
     case 'exited':
-      return { ...s, phase: 'exited', lastExitCode: e.exitCode, commandLine: null, processName: null, secrets: [] }
+      return { ...s, phase: 'exited', lastExitCode: e.exitCode, commandLine: null, processName: null, secrets: [], claude: null }
     case 'secrets':
       return sameSecrets(s.secrets, e.secrets) ? s : { ...s, secrets: e.secrets }
+    case 'claudeStatus': {
+      const claude = nextClaude(s.claude, e.status)
+      return claude === s.claude ? s : { ...s, claude }
+    }
+    case 'claudeSeen':
+      return s.claude && !s.claude.seen ? { ...s, claude: { ...s.claude, seen: true } } : s
   }
 }
 

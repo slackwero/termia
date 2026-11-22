@@ -162,3 +162,30 @@ describe('secretos cargados', () => {
     expect(canUnloadSecrets(s1)).toBe(false)
   })
 })
+
+describe('Claude Code en la consola', () => {
+  const blocked = { state: 'blocked' as const, kind: 'permission' as const, id: 'a' }
+
+  it('una consola nueva no tiene estado de Claude', () => {
+    expect(s0.claude).toBeNull()
+  })
+  it('claudeStatus guarda el estado y claudeSeen lo marca visto', () => {
+    const conDone = consoleReducer(s2, { type: 'claudeStatus', status: { state: 'done', msg: 'Listo' } })
+    expect(conDone.claude).toEqual({ state: 'done', msg: 'Listo', seen: false })
+    expect(consoleReducer(conDone, { type: 'claudeSeen' }).claude?.seen).toBe(true)
+  })
+  it('si claude sale sin avisar, el prompt de la shell limpia el estado', () => {
+    const esperando = consoleReducer(s2, { type: 'claudeStatus', status: blocked })
+    expect(consoleReducer(esperando, { type: 'promptStart' }).claude).toBeNull()
+  })
+  it('un clear de otra sesión no borra el estado', () => {
+    const esperando = consoleReducer(s2, { type: 'claudeStatus', status: blocked })
+    expect(consoleReducer(esperando, { type: 'claudeStatus', status: { state: 'clear', id: 'b' } }).claude).toEqual(esperando.claude)
+  })
+  it('la consola que termina queda sin estado y no revive', () => {
+    const esperando = consoleReducer(s2, { type: 'claudeStatus', status: blocked })
+    const terminada = consoleReducer(esperando, { type: 'exited', exitCode: 0 })
+    expect(terminada.claude).toBeNull()
+    expect(consoleReducer(terminada, { type: 'claudeStatus', status: blocked }).claude).toBeNull()
+  })
+})

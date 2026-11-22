@@ -19,6 +19,8 @@ export interface TabNameInput {
   shellName: string
   processName: string | null
   manualName: string | null
+  // El título de la sesión de Claude Code que corre en la consola, si informa uno.
+  claudeTitle?: string | null
 }
 
 export interface TabName {
@@ -37,7 +39,7 @@ export function composeTabName(i: TabNameInput): TabName {
 
 function activityOf(i: TabNameInput): string {
   if (i.phase === 'exited') return 'terminó'
-  if (i.phase === 'running') return i.commandLine ?? i.processName ?? i.shellName
+  if (i.phase === 'running') return i.claudeTitle || (i.commandLine ?? i.processName ?? i.shellName)
   if (i.phase === 'unknown') return i.processName ?? i.shellName
   return i.shellName
 }

@@ -40,3 +40,16 @@ describe('composeTabName', () => {
     expect(composeTabName({ ...base, project: null, phase: 'prompt', commandLine: null }).full).toBe('zsh')
   })
 })
+
+describe('composeTabName con Claude Code', () => {
+  const base = { project: 'termia', phase: 'running' as const, commandLine: 'claude', shellName: 'zsh', processName: 'claude', manualName: null }
+  it('usa el título de la sesión de Claude como actividad', () => {
+    expect(composeTabName({ ...base, claudeTitle: 'Secretos' }).full).toBe('termia · Secretos')
+  })
+  it('el nombre manual sigue mandando', () => {
+    expect(composeTabName({ ...base, claudeTitle: 'Secretos', manualName: 'mía' }).full).toBe('mía')
+  })
+  it('en el prompt no usa el título', () => {
+    expect(composeTabName({ ...base, phase: 'prompt', claudeTitle: 'Secretos' }).activity).toBe('zsh')
+  })
+})

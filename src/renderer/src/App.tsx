@@ -50,7 +50,8 @@ function CloseConfirmation(): React.JSX.Element | null {
     commandLine: c.commandLine,
     shellName: c.shellName,
     processName: c.processName,
-    manualName: c.manualName
+    manualName: c.manualName,
+    claudeTitle: c.claude?.title ?? null
   }).full
   return (
     <ConfirmDialog

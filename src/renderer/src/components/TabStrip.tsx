@@ -24,7 +24,8 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
     commandLine: c.commandLine,
     shellName: c.shellName,
     processName: c.processName,
-    manualName: c.manualName
+    manualName: c.manualName,
+    claudeTitle: c.claude?.title ?? null
   })
   const color = c.project ? colorForProject(c.project.root, overrides) : NO_PROJECT_COLOR
 
