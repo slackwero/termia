@@ -3,9 +3,15 @@ import {
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
+  TOOLS_DEFAULT,
+  TOOLS_MAX,
+  TOOLS_MIN,
+  clampPaneWidths,
   clampSidebarWidth,
   readSidebarWidth,
-  saveSidebarWidth
+  readToolsWidth,
+  saveSidebarWidth,
+  saveToolsWidth
 } from '../../src/renderer/src/state/sidebarWidth'
 
 const memory = (initial: Record<string, string> = {}) => {
@@ -67,5 +73,57 @@ describe('ancho guardado', () => {
   it('si el almacenamiento falla, no rompe', () => {
     expect(readSidebarWidth(broken)).toBe(SIDEBAR_DEFAULT)
     expect(() => saveSidebarWidth(broken, 300)).not.toThrow()
+  })
+})
+
+describe('clampPaneWidths', () => {
+  it('con lugar de sobra no toca nada', () => {
+    expect(clampPaneWidths(280, 320, 1600)).toEqual({ sidebar: 280, panel: 320 })
+  })
+
+  it('el panel cede primero para que la consola conserve 360', () => {
+    // 1100 de ventana: 48 de la barra de actividad y 360 de consola dejan 692.
+    // Barra 280 y panel 640 suman 920: al panel le sobran 228.
+    expect(clampPaneWidths(280, 640, 1100)).toEqual({ sidebar: 280, panel: 412 })
+  })
+
+  it('con la ventana muy angosta el panel baja a 240 y la barra a 220', () => {
+    // 700 de ventana dejan 292 para los dos. Ni así caben 240 + 220 sin pasarse
+    // de lo que sobra, y la consola queda por debajo de 360: no hay otra forma.
+    expect(clampPaneWidths(280, 640, 700)).toEqual({ sidebar: 220, panel: 240 })
+  })
+
+  it('la barra cede solo después de que el panel llegó a su mínimo', () => {
+    // 1000 de ventana dejan 592: el panel baja a 240 y la barra a 352.
+    expect(clampPaneWidths(400, 400, 1000)).toEqual({ sidebar: 352, panel: 240 })
+  })
+
+  it('un panel oculto (null) no ocupa lugar', () => {
+    expect(clampPaneWidths(640, null, 800)).toEqual({ sidebar: 392, panel: null })
+    expect(clampPaneWidths(null, 640, 800)).toEqual({ sidebar: null, panel: 392 })
+    expect(clampPaneWidths(null, null, 800)).toEqual({ sidebar: null, panel: null })
+  })
+
+  it('un ancho fuera de rango vuelve al rango', () => {
+    expect(clampPaneWidths(10, 9999, 3000)).toEqual({ sidebar: SIDEBAR_MIN, panel: TOOLS_MAX })
+  })
+})
+
+describe('ancho guardado del panel de herramientas', () => {
+  it('sin nada guardado, o con algo inválido, usa el ancho inicial', () => {
+    expect(TOOLS_DEFAULT).toBe(320)
+    expect(TOOLS_MIN).toBe(240)
+    expect(readToolsWidth(memory())).toBe(TOOLS_DEFAULT)
+    expect(readToolsWidth(memory({ 'termia.toolsWidth': '100' }))).toBe(TOOLS_DEFAULT)
+    expect(readToolsWidth(memory({ 'termia.toolsWidth': '9999' }))).toBe(TOOLS_DEFAULT)
+    expect(readToolsWidth(broken)).toBe(TOOLS_DEFAULT)
+  })
+
+  it('guarda y lee el ancho con su propia clave', () => {
+    const storage = memory()
+    saveToolsWidth(storage, 400)
+    expect(storage.data['termia.toolsWidth']).toBe('400')
+    expect(readToolsWidth(storage)).toBe(400)
+    expect(() => saveToolsWidth(broken, 300)).not.toThrow()
   })
 })

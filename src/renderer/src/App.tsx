@@ -5,10 +5,12 @@ import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExplainPanel } from './components/ExplainPanel'
 import { Sidebar } from './components/Sidebar'
-import { SidebarResizer, useSidebarWidth } from './components/SidebarResizer'
+import { PaneResizer, usePaneWidths } from './components/PaneResizer'
 import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
+import { ToolsPanel } from './components/tools/ToolsPanel'
 import { TopBar } from './components/TopBar'
+import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MAX, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
 import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
@@ -111,7 +113,8 @@ export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
   const activeId = useAppState((s) => s.activeId)
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth()
+  const toolsVisible = useAppState((s) => s.toolsPanel.visible)
+  const widths = usePaneWidths(sidebarVisible, toolsVisible)
 
   useEffect(() => {
     startPtyRouting((id, exitCode) => appStore.handleExit(id, exitCode))
@@ -150,8 +153,30 @@ export function App(): React.JSX.Element {
       <TopBar />
       <div className="workspace">
         <ActivityBar />
-        {sidebarVisible && <Sidebar width={sidebarWidth} />}
-        {sidebarVisible && <SidebarResizer width={sidebarWidth} onChange={setSidebarWidth} />}
+        {sidebarVisible && <Sidebar width={widths.sidebar} />}
+        {sidebarVisible && (
+          <PaneResizer
+            testId="sidebar-resizer"
+            label="Ancho de la barra lateral"
+            min={SIDEBAR_MIN}
+            max={SIDEBAR_MAX}
+            initial={SIDEBAR_DEFAULT}
+            width={widths.sidebar}
+            onChange={widths.setSidebar}
+          />
+        )}
+        {toolsVisible && <ToolsPanel width={widths.panel} />}
+        {toolsVisible && (
+          <PaneResizer
+            testId="tools-resizer"
+            label="Ancho del panel de herramientas"
+            min={TOOLS_MIN}
+            max={TOOLS_MAX}
+            initial={TOOLS_DEFAULT}
+            width={widths.panel}
+            onChange={widths.setPanel}
+          />
+        )}
         <main className="main">
           <TabStrip />
           <SpawnError />

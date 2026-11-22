@@ -107,6 +107,31 @@ function overridesFrom(snapshot: RoutesSnapshot): Record<string, PaletteColor> {
 const PROCESS_LOOKUP_DELAY_MS = 300
 const UNKNOWN_POLL_MS = 2000
 
+// El panel de herramientas se recuerda entre sesiones: si estaba abierto y en
+// qué pestaña. Sin almacenamiento (o con algo inválido), arranca cerrado.
+const TOOLS_KEY = 'termia.toolsView'
+
+function loadToolsPanel(): { visible: boolean; view: ToolsView } {
+  try {
+    const raw: unknown = JSON.parse(globalThis.localStorage.getItem(TOOLS_KEY) ?? 'null')
+    if (raw && typeof raw === 'object') {
+      const o = raw as { visible?: unknown; view?: unknown }
+      return { visible: o.visible === true, view: o.view === 'search' ? 'search' : 'explorer' }
+    }
+  } catch {
+    // Sin almacenamiento o con algo ilegible: se usa el estado inicial.
+  }
+  return { visible: false, view: 'explorer' }
+}
+
+function saveToolsPanel(v: { visible: boolean; view: ToolsView }): void {
+  try {
+    globalThis.localStorage.setItem(TOOLS_KEY, JSON.stringify(v))
+  } catch {
+    // Sin almacenamiento, dura lo que dure la ventana.
+  }
+}
+
 let state: AppState = {
   consoles: [],
   activeId: null,
@@ -115,7 +140,7 @@ let state: AppState = {
   activeEditorId: null,
   confirmCloseEditorId: null,
   editorReveal: null,
-  toolsPanel: { visible: false, view: 'explorer' },
+  toolsPanel: loadToolsPanel(),
   sidebarVisible: true,
   sidebarView: 'routes',
   confirmCloseId: null,
@@ -666,14 +691,25 @@ export const appStore = {
     else setState({ sidebarVisible: true, sidebarView: v })
   },
 
+  // Cierra el panel de herramientas (el ✕ del panel).
+  hideToolsPanel(): void {
+    const next = { ...state.toolsPanel, visible: false }
+    setState({ toolsPanel: next })
+    saveToolsPanel(next)
+  },
+
   toggleToolsPanel(): void {
-    setState({ toolsPanel: { ...state.toolsPanel, visible: !state.toolsPanel.visible } })
+    const next = { ...state.toolsPanel, visible: !state.toolsPanel.visible }
+    setState({ toolsPanel: next })
+    saveToolsPanel(next)
   },
 
   // Abre el panel de herramientas en esa vista. A diferencia de la barra
   // lateral, pedir la vista que ya se ve no lo oculta: ⇧⌘F siempre lo deja abierto.
   showToolsView(v: ToolsView): void {
-    setState({ toolsPanel: { visible: true, view: v } })
+    const next = { visible: true, view: v }
+    setState({ toolsPanel: next })
+    saveToolsPanel(next)
   }
 }
 

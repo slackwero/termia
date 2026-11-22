@@ -47,6 +47,38 @@ function SidebarToggle(): React.JSX.Element {
   )
 }
 
+// Muestra u oculta el panel de herramientas (explorador y búsqueda), igual que ⌥⌘B.
+function ToolsToggle(): React.JSX.Element {
+  const visible = useAppState((s) => s.toolsPanel.visible)
+  const label = visible ? 'Ocultar el panel de herramientas' : 'Mostrar el panel de herramientas'
+  return (
+    <button
+      className={visible ? 'topbar__icon topbar__icon--on' : 'topbar__icon'}
+      data-testid="toggle-tools"
+      aria-label={label}
+      aria-pressed={visible}
+      title={`${label} (⌥⌘B)`}
+      onClick={() => appStore.toggleToolsPanel()}
+    >
+      {/* Una llave y un destornillador cruzados. */}
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        <path d="M4 4l1.5.5L6 6M6 6l5 5M13 13l1.5-1.5 5 5a1.4 1.4 0 0 1-2 2l-5-5z" />
+      </svg>
+    </button>
+  )
+}
+
 export function TopBar(): React.JSX.Element {
   const [limits, setLimits] = useState<LimitsSnapshot>(NO_LIMITS)
   const [now, setNow] = useState(() => Date.now())
@@ -73,6 +105,7 @@ export function TopBar(): React.JSX.Element {
   return (
     <header className="topbar">
       <SidebarToggle />
+      <ToolsToggle />
       <span className="brand">
         Term<span className="brand__ia">IA</span>
       </span>

@@ -85,7 +85,7 @@ button {
   flex: 1 1 0;
 }
 
-/* Botón de ícono de la barra superior (hoy, solo mostrar u ocultar la barra lateral). */
+/* Botón de ícono de la barra superior (mostrar u ocultar la barra lateral y el panel de herramientas). */
 .topbar__icon {
   flex: 0 0 auto;
   width: 30px;
@@ -179,10 +179,10 @@ button {
   overflow-y: auto;
 }
 
-/* El borde de la barra lateral, que se arrastra para cambiar su ancho. Ocupa
+/* El borde de la barra lateral y del panel de herramientas, que se arrastra para cambiar su ancho. Ocupa
    6 px sobre el borde sin correr nada (márgenes negativos) y queda encima de
    la consola. */
-.sidebar-resizer {
+.pane-resizer {
   position: relative;
   z-index: 20;
   flex: 0 0 6px;
@@ -191,7 +191,7 @@ button {
   outline: none;
 }
 
-.sidebar-resizer::after {
+.pane-resizer::after {
   content: '';
   position: absolute;
   top: 0;
@@ -202,16 +202,16 @@ button {
   transition: background 0.12s;
 }
 
-.sidebar-resizer:hover::after,
-.sidebar-resizer:focus-visible::after,
-.is-resizing-sidebar .sidebar-resizer::after {
+.pane-resizer:hover::after,
+.pane-resizer:focus-visible::after,
+.is-resizing-pane .pane-resizer::after {
   background: var(--accent);
 }
 
 /* Mientras se arrastra, el cursor no cambia al pasar por la consola y no se
    selecciona texto. */
-.is-resizing-sidebar,
-.is-resizing-sidebar * {
+.is-resizing-pane,
+.is-resizing-pane * {
   cursor: col-resize !important;
   user-select: none !important;
 }
@@ -1504,4 +1504,79 @@ button {
 
 .gitlab__footer {
   padding: 12px 16px;
+}
+
+/* Panel de herramientas: explorador y búsqueda, entre la barra lateral y la consola. */
+.tools {
+  flex: 0 0 320px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+}
+
+.tools__header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tools__tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.tools__tab {
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+}
+
+.tools__tab:hover {
+  color: var(--text);
+}
+
+.tools__tab--on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tools__close {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tools__close:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.tools__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tools__message {
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
