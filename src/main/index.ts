@@ -1,12 +1,14 @@
 import { app, dialog, Menu, Notification, type BrowserWindow, type WebContents } from 'electron'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc } from './ipc'
+import { testOverrides } from './testOverrides'
 import { runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
+import { ClaudeExplainer } from './claude/ClaudeExplainer'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
@@ -113,6 +115,20 @@ void app.whenReady().then(() => {
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted, (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }))
   registerGitIpc(new GitStatusReader({ run: runCommand, env: () => toolEnv.env() }), isTrusted)
+  // Carpeta de trabajo vacía para `claude -p`: así no se cargan ajustes ni hooks de otro proyecto.
+  const explainDir = join(app.getPath('userData'), 'explicar')
+  mkdirSync(explainDir, { recursive: true })
+  const explainer = new ClaudeExplainer({
+    run: runCommand,
+    tools: toolEnv,
+    claudeBin: testOverrides(process.env, testHooks).claudeBin,
+    workDir: explainDir,
+    emit: (e) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('explain:event', e)
+    }
+  })
+  app.on('will-quit', () => explainer.disposeAll())
+  registerExplainIpc(explainer, isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)

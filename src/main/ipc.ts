@@ -2,6 +2,7 @@ import { ipcMain, shell, type WebContents } from 'electron'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
+import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { GitStatusReader } from './git/GitStatusReader'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
@@ -12,6 +13,8 @@ import {
   asAbsolutePath,
   asConsoleId,
   asDimension,
+  asExplainRequest,
+  asRequestId,
   asExternalUrl,
   asFavoritePatch,
   asPathList,
@@ -92,6 +95,11 @@ export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: Sender
 
 export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'git:status', (cwd) => reader.read(asAbsolutePath(cwd)))
+}
+
+export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'explain:start', (req) => explainer.start(asExplainRequest(req)))
+  onChannel(isTrusted, 'explain:cancel', (id) => explainer.cancel(asRequestId(id)))
 }
 
 export function registerPtyIpc(

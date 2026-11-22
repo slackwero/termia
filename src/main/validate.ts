@@ -1,5 +1,6 @@
 import { isPaletteColor } from '../shared/palette'
 import type { ClaudeNoticeRequest } from '../shared/api'
+import type { ExplainRequest } from '../shared/explain'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
@@ -123,4 +124,24 @@ export function asSpawnRequest(x: unknown): SpawnRequest {
   const req: SpawnRequest = { cols: asDimension(r.cols), rows: asDimension(r.rows) }
   if (r.cwd !== undefined) req.cwd = asAbsolutePath(r.cwd)
   return req
+}
+
+const MAX_EXPLAIN_COMMAND = 4000
+const MAX_EXPLAIN_OUTPUT = 20_000
+
+export function asExplainRequest(x: unknown): ExplainRequest {
+  const r = x as Partial<Record<keyof ExplainRequest, unknown>> | null
+  if (!r || typeof r !== 'object') throw new InvalidInputError('petición inválida')
+  if (typeof r.commandLine !== 'string' || r.commandLine.length > MAX_EXPLAIN_COMMAND) {
+    throw new InvalidInputError('comando inválido')
+  }
+  if (typeof r.exitCode !== 'number' || !Number.isInteger(r.exitCode)) throw new InvalidInputError('código inválido')
+  if (typeof r.output !== 'string' || r.output.length > MAX_EXPLAIN_OUTPUT) throw new InvalidInputError('salida inválida')
+  const cwd = r.cwd === null ? null : asAbsolutePath(r.cwd)
+  return { commandLine: r.commandLine, exitCode: r.exitCode, cwd, output: r.output }
+}
+
+export function asRequestId(x: unknown): string {
+  if (typeof x !== 'string' || x.length === 0 || x.length > 100) throw new InvalidInputError('id inválido')
+  return x
 }

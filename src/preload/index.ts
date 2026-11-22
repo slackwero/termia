@@ -31,6 +31,11 @@ const api: TermiaApi = {
   git: {
     status: (cwd) => ipcRenderer.invoke('git:status', cwd)
   },
+  explain: {
+    start: (r) => ipcRenderer.invoke('explain:start', r),
+    cancel: (id) => ipcRenderer.send('explain:cancel', id),
+    onEvent: (cb) => subscribe('explain:event', cb)
+  },
   projects: {
     resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
   },

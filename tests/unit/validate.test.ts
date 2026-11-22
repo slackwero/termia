@@ -4,6 +4,7 @@ import {
   asClaudeNotice,
   asConsoleId,
   asDimension,
+  asExplainRequest,
   asExternalUrl,
   asFavoritePatch,
   asPathList,
@@ -90,5 +91,17 @@ describe('asClaudeNotice', () => {
     expect(asClaudeNotice({ ...ok, body: 'a\x1bb' }).body).toBe('ab')
     expect(asClaudeNotice({ ...ok, title: 't'.repeat(500) }).title).toHaveLength(160)
     expect(asClaudeNotice({ ...ok, body: 'b'.repeat(900) }).body).toHaveLength(400)
+  })
+
+  it('asExplainRequest valida cada campo', () => {
+    const ok = { commandLine: 'ls', exitCode: 2, cwd: '/tmp', output: 'x' }
+    expect(asExplainRequest(ok)).toEqual(ok)
+    expect(asExplainRequest({ ...ok, cwd: null }).cwd).toBeNull()
+    expect(() => asExplainRequest({ ...ok, exitCode: 1.5 })).toThrow()
+    expect(() => asExplainRequest({ ...ok, exitCode: '1' })).toThrow()
+    expect(() => asExplainRequest({ ...ok, commandLine: 'a'.repeat(4001) })).toThrow()
+    expect(() => asExplainRequest({ ...ok, output: 'a'.repeat(20001) })).toThrow()
+    expect(() => asExplainRequest({ ...ok, cwd: 'relativa' })).toThrow()
+    expect(() => asExplainRequest(null)).toThrow()
   })
 })

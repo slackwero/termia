@@ -1,3 +1,4 @@
+import type { ExplainEvent, ExplainRequest } from './explain'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type {
@@ -70,6 +71,11 @@ export interface TermiaAppApi {
 export interface TermiaApi {
   pty: TermiaPtyApi
   git: { status(cwd: string): Promise<GitInfo | null> }
+  explain: {
+    start(r: ExplainRequest): Promise<string>
+    cancel(requestId: string): void
+    onEvent(cb: (e: ExplainEvent) => void): Unsubscribe
+  }
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
   limits: TermiaLimitsApi
