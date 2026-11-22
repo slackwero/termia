@@ -83,14 +83,14 @@ function fakeSecurity(initial: Record<string, string> = {}) {
   return { run, items }
 }
 
-async function make(o: { focusApp?: () => void; appId?: string | null; items?: Record<string, string>; gitlab?: Parameters<typeof fakeGitlab>[0] } = {}) {
+async function make(o: { configError?: string | null; focusApp?: () => void; appId?: string | null; items?: Record<string, string>; gitlab?: Parameters<typeof fakeGitlab>[0] } = {}) {
   const port = await freePort()
   const gitlab = fakeGitlab(o.gitlab)
   const security = fakeSecurity(o.items)
   const opened: string[] = []
   let now = 1_000_000
   const config: ConfigResult = {
-    error: null,
+    error: o.configError ?? null,
     config: { services: [], portForward: null, gitlab: { secret: 'gitlab', appId: o.appId === undefined ? APP : o.appId } }
   }
   const service = new GitlabService({
@@ -118,8 +118,22 @@ const PAT_KEY = 'termia:gitlab|GITLAB_TOKEN'
 
 describe('GitlabService', () => {
   it('sin nada guardado está desconectado y dice si se puede conectar', async () => {
-    expect(await (await make()).service.overview()).toEqual({ status: 'disconnected', canConnect: true })
-    expect(await (await make({ appId: null })).service.overview()).toEqual({ status: 'disconnected', canConnect: false })
+    expect(await (await make()).service.overview()).toEqual({ status: 'disconnected', canConnect: true, configError: null })
+    expect(await (await make({ appId: null })).service.overview()).toEqual({ status: 'disconnected', canConnect: false, configError: null })
+  })
+
+  it('los errores de la sección gitlab de config.json llegan en el estado; los de otras secciones no', async () => {
+    const configError = 'servicio 2: el nombre tiene caracteres de control; gitlab: aplicacion debe ser el Application ID de gitlab.com'
+    expect(await (await make({ appId: null, configError })).service.overview()).toEqual({
+      status: 'disconnected',
+      canConnect: false,
+      configError: 'gitlab: aplicacion debe ser el Application ID de gitlab.com'
+    })
+    const rejected = await make({ appId: null, configError, items: { [PAT_KEY]: 'glpat-prueba-vencido-123456789' } })
+    expect(await rejected.service.overview()).toMatchObject({
+      status: 'rejected',
+      configError: 'gitlab: aplicacion debe ser el Application ID de gitlab.com'
+    })
   })
 
   it('connect completo: abre GitLab, recibe la vuelta, guarda el refresh por la entrada estándar y lista', async () => {
@@ -223,7 +237,7 @@ describe('GitlabService', () => {
       items: { [REFRESH_KEY]: 'renovar-prueba-viejo-0123456789' },
       gitlab: { refreshFails: true }
     })
-    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: true })
+    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: true, configError: null })
     expect(security.items.has(REFRESH_KEY)).toBe(false)
   })
 
@@ -238,7 +252,7 @@ describe('GitlabService', () => {
     await new Promise((r) => setTimeout(r, 20))
     security.items.set(REFRESH_KEY, 'renovar-otra-instancia-0123456789')
     release()
-    expect(await loading).toEqual({ status: 'rejected', canConnect: true })
+    expect(await loading).toEqual({ status: 'rejected', canConnect: true, configError: null })
     expect(security.items.get(REFRESH_KEY)).toBe('renovar-otra-instancia-0123456789')
   })
 
@@ -249,12 +263,12 @@ describe('GitlabService', () => {
 
   it('un token personal rechazado da rejected', async () => {
     const { service } = await make({ items: { [PAT_KEY]: 'glpat-prueba-vencido-123456789' } })
-    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: true })
+    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: true, configError: null })
   })
 
   it('un rechazo sin Application ID en la configuración dice que no se puede conectar', async () => {
     const { service } = await make({ appId: null, items: { [PAT_KEY]: 'glpat-prueba-vencido-123456789' } })
-    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: false })
+    expect(await service.overview()).toEqual({ status: 'rejected', canConnect: false, configError: null })
   })
 
   it('Desconectar con OAuth revoca y borra solo la conexión OAuth; el token personal queda', async () => {
@@ -272,7 +286,7 @@ describe('GitlabService', () => {
   it('Desconectar con token personal lo borra', async () => {
     const { service, security } = await make({ items: { [PAT_KEY]: PAT } })
     await service.overview()
-    expect(await service.disconnect()).toEqual({ status: 'disconnected', canConnect: true })
+    expect(await service.disconnect()).toEqual({ status: 'disconnected', canConnect: true, configError: null })
     expect(security.items.size).toBe(0)
   })
 
@@ -291,7 +305,7 @@ describe('GitlabService', () => {
     await disconnecting
     expect(security.items.size).toBe(0)
     expect(gitlab.revoked).toEqual(['renovar-prueba-1-0123456789'])
-    expect(await service.overview({ fresh: true })).toEqual({ status: 'disconnected', canConnect: true })
+    expect(await service.overview({ fresh: true })).toEqual({ status: 'disconnected', canConnect: true, configError: null })
   })
 
   it('un error deja saber por qué vía se conectó y si se puede conectar', async () => {

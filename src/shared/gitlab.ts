@@ -9,8 +9,8 @@ export interface GitlabMr {
 }
 
 export type GitlabOverview =
-  | { status: 'disconnected'; canConnect: boolean } // canConnect: config.json tiene gitlab.aplicacion
-  | { status: 'rejected'; canConnect: boolean } // la conexión guardada ya no sirve (vencida o revocada)
+  | { status: 'disconnected'; canConnect: boolean; configError: string | null } // canConnect: config.json tiene gitlab.aplicacion; configError: lo que está mal en su sección gitlab
+  | { status: 'rejected'; canConnect: boolean; configError: string | null } // la conexión guardada ya no sirve (vencida o revocada)
   | { status: 'ok'; user: string; via: 'oauth' | 'pat'; canConnect: boolean; mrs: GitlabMr[] }
   | { status: 'error'; user: string | null; via: 'oauth' | 'pat' | null; canConnect: boolean; message: string }
 

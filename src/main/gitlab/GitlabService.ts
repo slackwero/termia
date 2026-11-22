@@ -1,5 +1,5 @@
 import type { GitlabConnectResult, GitlabOverview } from '../../shared/gitlab'
-import type { ConfigResult } from '../config/localConfig'
+import { configErrorFor, type ConfigResult } from '../config/localConfig'
 import type { runCommand } from '../exec/run'
 import type { ToolEnv } from '../exec/toolEnv'
 import type { TestOverrides } from '../testOverrides'
@@ -102,14 +102,15 @@ export class GitlabService {
   }
 
   private async load(): Promise<GitlabOverview> {
-    const { config } = await this.d.loadConfig()
+    const { config, error } = await this.d.loadConfig()
     const canConnect = config.gitlab.appId !== null
+    const configError = configErrorFor(error, 'gitlab')
     let via: 'oauth' | 'pat' | null = null
     try {
       let auth = await this.auth(config.gitlab.appId, config.gitlab.secret, false)
       for (let attempt = 0; ; attempt++) {
-        if (auth === 'none') return { status: 'disconnected', canConnect }
-        if (auth === 'rejected') return { status: 'rejected', canConnect }
+        if (auth === 'none') return { status: 'disconnected', canConnect, configError }
+        if (auth === 'rejected') return { status: 'rejected', canConnect, configError }
         via = auth.via
         try {
           return await this.list(auth, canConnect)
@@ -118,7 +119,7 @@ export class GitlabService {
           // Un 401 con OAuth: se renueva una vez y se reintenta. Con token personal, no hay arreglo.
           if (auth.via === 'pat' || attempt > 0) {
             if (auth.via === 'oauth') await this.forgetOAuth(this.knownRefresh)
-            return { status: 'rejected', canConnect }
+            return { status: 'rejected', canConnect, configError }
           }
           auth = await this.auth(config.gitlab.appId, config.gitlab.secret, true)
         }

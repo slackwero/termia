@@ -233,3 +233,15 @@ test('GitLab: un token rechazado sin Application ID no ofrece Conectar', async (
   gitlab.server.close()
   await closeApp(app)
 })
+
+test('GitLab: un error en la sección gitlab de config.json se muestra en la vista', async () => {
+  const { app, win } = await launchApp({
+    env: { TERMIA_SECURITY_BIN: FAKE_SECURITY },
+    prepare: ({ userData }) => {
+      writeFileSync(join(userData, 'config.json'), JSON.stringify({ gitlab: { aplicacion: 'no valida!' } }))
+    }
+  })
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  await expect(win.getByTestId('gitlab-config-error')).toContainText('aplicacion debe ser el Application ID')
+  await closeApp(app)
+})
