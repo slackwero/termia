@@ -20,4 +20,7 @@ describe('cleanText', () => {
   it('saca controles bidi y caracteres de ancho cero', () => {
     expect(cleanText('a\u202eb\u2066c\u200bd\ufeffe\u2069', 100)).toBe('abcde')
   })
+  it('saca también las marcas de dirección U+200E y U+200F', () => {
+    expect(cleanText('a\u200eb\u200fc', 100)).toBe('abc')
+  })
 })

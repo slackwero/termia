@@ -23,7 +23,10 @@ const RUN_STATES: readonly string[] = ['working', 'blocked', 'done', 'idle', 'er
 const BLOCK_KINDS: readonly string[] = ['permission', 'question', 'auth']
 const ID = /^[A-Za-z0-9_.+-]{1,64}$/
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
+const NEWLINES = /[\r\n\u0085\u2028\u2029]+/g
+// Controles C0 y C1, y los caracteres de formato y de dirección del texto (ancho
+// cero, bidi, marca de orden de bytes), que no se ven pero cambian lo que se lee.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g
 const MAX_TITLE = 120
 const MAX_MSG = 300
 // Claude corta el título a 192 bytes y el detalle a 2048: en base64, 256 y 2732
@@ -47,9 +50,15 @@ export function parseProgramStatus(data: string): ProgramStatus | null {
   const rawId = fields.get('id')
   const id = rawId !== undefined && ID.test(rawId) ? rawId : undefined
 
-  if (state === 'clear') return id === undefined ? { state } : { state, id }
+  // Solo se aceptan estados de Claude Code (decisión 6 del diseño). El clear puede
+  // venir sin app, pero no de otra.
+  const app = fields.get('app')
+  if (state === 'clear') {
+    if (app !== undefined && app !== 'claude-code') return null
+    return id === undefined ? { state } : { state, id }
+  }
   if (state === undefined || !RUN_STATES.includes(state)) return null
-  if (fields.get('app') !== 'claude-code') return null
+  if (app !== 'claude-code') return null
 
   const status: { state: ClaudeRunState; kind?: ClaudeBlockKind; title?: string; msg?: string; id?: string } = {
     state: state as ClaudeRunState
@@ -74,13 +83,14 @@ export function parseProgramStatus(data: string): ProgramStatus | null {
   return status
 }
 
-// base64 de UTF-8 → texto sin caracteres de control, cortado por caracteres.
+// base64 de UTF-8 → texto de una línea, sin caracteres de control ni de formato,
+// sin espacios en los bordes y cortado por caracteres.
 function decodeText(raw: string, max: number): string | null {
   if (!BASE64.test(raw)) return null
   try {
     const binary = atob(raw)
     const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(CONTROL, '')
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(NEWLINES, ' ').replace(CONTROL, '').trim()
     return Array.from(text).slice(0, max).join('')
   } catch {
     return null

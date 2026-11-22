@@ -49,6 +49,9 @@ describe('composeTabName con Claude Code', () => {
   it('el nombre manual sigue mandando', () => {
     expect(composeTabName({ ...base, claudeTitle: 'Secretos', manualName: 'mía' }).full).toBe('mía')
   })
+  it('un título en blanco no deja la pestaña vacía: usa el comando', () => {
+    expect(composeTabName({ ...base, claudeTitle: '   ' }).full).toBe('termia · claude')
+  })
   it('en el prompt no usa el título', () => {
     expect(composeTabName({ ...base, phase: 'prompt', claudeTitle: 'Secretos' }).activity).toBe('zsh')
   })

@@ -39,7 +39,7 @@ export function composeTabName(i: TabNameInput): TabName {
 
 function activityOf(i: TabNameInput): string {
   if (i.phase === 'exited') return 'terminó'
-  if (i.phase === 'running') return i.claudeTitle || (i.commandLine ?? i.processName ?? i.shellName)
+  if (i.phase === 'running') return i.claudeTitle?.trim() || (i.commandLine ?? i.processName ?? i.shellName)
   if (i.phase === 'unknown') return i.processName ?? i.shellName
   return i.shellName
 }

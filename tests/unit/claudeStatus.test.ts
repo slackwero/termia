@@ -56,6 +56,37 @@ describe('parseProgramStatus (OSC 7501 de Claude Code)', () => {
     expect(parseProgramStatus(`state=done:app=claude-code:title=${b64('t'.repeat(400))}`)).toBeNull()
     expect(Date.now() - start).toBeLessThan(200)
   })
+  it('cambia los saltos de línea del detalle por un espacio', () => {
+    expect(parseProgramStatus(`state=blocked:app=claude-code:msg=${b64('línea uno\nlínea dos')}`)).toEqual({
+      state: 'blocked',
+      msg: 'línea uno línea dos'
+    })
+    expect(parseProgramStatus(`state=blocked:app=claude-code:msg=${b64('uno\r\ndos\ntres')}`)).toEqual({
+      state: 'blocked',
+      msg: 'uno dos tres'
+    })
+  })
+  it('quita los caracteres de formato y de dirección del texto', () => {
+    const sucio = 'a\u200bb\u200ec\u200fd\u202ae\u202ef\u2066g\u2069h\ufeffi'
+    expect(parseProgramStatus(`state=done:app=claude-code:title=${b64(sucio)}:msg=${b64(sucio)}`)).toEqual({
+      state: 'done',
+      title: 'abcdefghi',
+      msg: 'abcdefghi'
+    })
+  })
+  it('un título de solo espacios (o de solo caracteres invisibles) no cuenta como título', () => {
+    expect(parseProgramStatus(`state=working:app=claude-code:title=${b64('   ')}`)).toEqual({ state: 'working' })
+    expect(parseProgramStatus(`state=working:app=claude-code:title=${b64(' \u200b ')}`)).toEqual({ state: 'working' })
+    expect(parseProgramStatus(`state=working:app=claude-code:title=${b64('  Hola  ')}`)).toEqual({
+      state: 'working',
+      title: 'Hola'
+    })
+  })
+  it('clear de otra aplicación se rechaza (decisión 6 del diseño)', () => {
+    expect(parseProgramStatus('state=clear:app=otra-cosa')).toBeNull()
+    expect(parseProgramStatus('state=clear:app=otra-cosa:id=a1')).toBeNull()
+    expect(parseProgramStatus('state=clear:app=claude-code:id=a1')).toEqual({ state: 'clear', id: 'a1' })
+  })
   it('la respuesta a la pregunta es fija', () => {
     expect(PROBE_REPLY).toBe('\x1b]7501;?\x07')
   })
