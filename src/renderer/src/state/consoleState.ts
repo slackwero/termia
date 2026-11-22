@@ -1,3 +1,4 @@
+import type { GitInfo } from '../../../shared/git'
 import type { ConsolePhase } from '../../../shared/naming'
 import type { ConsoleId, ProjectInfo } from '../../../shared/types'
 import type { ProgramStatus } from '../terminal/claudeStatus'
@@ -33,12 +34,23 @@ export interface ConsoleState {
   secrets: LoadedSecret[]
   // Lo que informa el Claude Code que corre en la consola (OSC 7501).
   claude: ClaudeState | null
+  // El estado de git de la carpeta actual; null fuera de un repositorio.
+  git: GitInfo | null
+  // El último comando que terminó. Persiste entre prompts: la barra de estado y
+  // «Explicar» lo usan después de que la shell vuelve al prompt.
+  lastCommand: LastCommand | null
+}
+
+export interface LastCommand {
+  commandLine: string | null
+  exitCode: number
+  durationMs: number | null
 }
 
 export type ConsoleEvent =
   | { type: 'promptStart' }
   | { type: 'commandStart'; at: number }
-  | { type: 'commandEnd'; exitCode: number }
+  | { type: 'commandEnd'; exitCode: number; at: number }
   | { type: 'cwd'; cwd: string }
   | { type: 'commandLine'; commandLine: string }
   | { type: 'project'; project: ProjectInfo }
@@ -49,6 +61,7 @@ export type ConsoleEvent =
   | { type: 'secrets'; secrets: LoadedSecret[] }
   | { type: 'claudeStatus'; status: ProgramStatus }
   | { type: 'claudeSeen' }
+  | { type: 'git'; git: GitInfo | null }
 
 export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''): ConsoleState {
   return {
@@ -66,7 +79,9 @@ export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''
     typedSincePrompt: false,
     typedDuringCommand: false,
     secrets: [],
-    claude: null
+    claude: null,
+    git: null,
+    lastCommand: null
   }
 }
 
@@ -90,9 +105,21 @@ export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
     case 'commandStart':
       return { ...s, phase: 'running', commandStartedAt: e.at }
     case 'commandEnd':
-      return { ...s, lastExitCode: e.exitCode }
-    case 'cwd':
-      return s.cwd === e.cwd ? s : { ...s, cwd: e.cwd }
+      return {
+        ...s,
+        lastExitCode: e.exitCode,
+        lastCommand: {
+          commandLine: s.commandLine,
+          exitCode: e.exitCode,
+          durationMs: s.commandStartedAt === null ? null : e.at - s.commandStartedAt
+        }
+      }
+    case 'cwd': {
+      if (s.cwd === e.cwd) return s
+      // Fuera de la raíz del repositorio, su estado ya no vale.
+      const git = s.git && isInside(e.cwd, s.git.root) ? s.git : null
+      return { ...s, cwd: e.cwd, git }
+    }
     case 'commandLine':
       return { ...s, commandLine: e.commandLine }
     case 'project':
@@ -114,6 +141,8 @@ export function consoleReducer(s: ConsoleState, e: ConsoleEvent): ConsoleState {
       const claude = nextClaude(s.claude, e.status)
       return claude === s.claude ? s : { ...s, claude }
     }
+    case 'git':
+      return sameGit(s.git, e.git) ? s : { ...s, git: e.git }
     case 'claudeSeen':
       return s.claude && !s.claude.seen ? { ...s, claude: { ...s.claude, seen: true } } : s
   }
@@ -136,6 +165,15 @@ export function isBusy(s: ConsoleState): boolean {
 
 export function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1).replace('.', ',')} s`
+}
+
+function isInside(path: string, root: string): boolean {
+  return path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)
+}
+
+function sameGit(a: GitInfo | null, b: GitInfo | null): boolean {
+  if (a === null || b === null) return a === b
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 function sameSecrets(a: LoadedSecret[], b: LoadedSecret[]): boolean {

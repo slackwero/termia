@@ -16,9 +16,41 @@ const s2 = consoleReducer(consoleReducer(s1, { type: 'commandLine', commandLine:
   type: 'commandStart',
   at: 10
 })
-const s3 = consoleReducer(s2, { type: 'commandEnd', exitCode: 1 })
+const s3 = consoleReducer(s2, { type: 'commandEnd', exitCode: 1, at: 1510 })
+
+const git = {
+  root: '/h/r',
+  branch: 'main',
+  commit: '1234567',
+  upstream: 'origin/main',
+  ahead: 0,
+  behind: 0,
+  staged: 0,
+  unstaged: 0,
+  untracked: 0,
+  conflicts: 0,
+  operation: null,
+  step: null,
+  partial: false
+} as const
 
 describe('consoleReducer', () => {
+  it('commandEnd guarda el último comando con su duración', () => {
+    expect(s3.lastCommand).toEqual({ commandLine: 'sleep 2', exitCode: 1, durationMs: 1500 })
+  })
+  it('el prompt no borra el último comando', () => {
+    expect(consoleReducer(s3, { type: 'promptStart' }).lastCommand).toEqual(s3.lastCommand)
+  })
+  it('el evento git reemplaza el estado de git', () => {
+    expect(consoleReducer(s1, { type: 'git', git }).git).toEqual(git)
+    expect(consoleReducer(consoleReducer(s1, { type: 'git', git }), { type: 'git', git: null }).git).toBeNull()
+  })
+  it('un cwd dentro de la raíz conserva git y uno fuera lo borra', () => {
+    const withGit = consoleReducer(consoleReducer(s1, { type: 'cwd', cwd: '/h/r' }), { type: 'git', git })
+    expect(consoleReducer(withGit, { type: 'cwd', cwd: '/h/r/src' }).git).toEqual(git)
+    expect(consoleReducer(withGit, { type: 'cwd', cwd: '/h/rx' }).git).toBeNull()
+    expect(consoleReducer(withGit, { type: 'cwd', cwd: '/h' }).git).toBeNull()
+  })
   it('arranca sin integración', () => {
     expect(s0.phase).toBe('unknown')
   })

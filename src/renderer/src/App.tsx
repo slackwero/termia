@@ -4,8 +4,10 @@ import type { MenuAction } from '../../shared/types'
 import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { RoutesView } from './components/routes/RoutesView'
+import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { TopBar } from './components/TopBar'
+import { startGitPolling } from './state/gitPolling'
 import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
@@ -92,6 +94,7 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     startPtyRouting((id, exitCode) => appStore.handleExit(id, exitCode))
     startProcessPolling()
+    startGitPolling()
     const offMenu = window.termia.onMenu(handleMenu)
     // Un clic en una notificación de Claude Code activa su consola.
     const offActivate = window.termia.onActivateConsole((id) => appStore.activate(id))
@@ -138,6 +141,7 @@ export function App(): React.JSX.Element {
               <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={c.id === activeId} />
             ))}
           </div>
+          <StatusBar />
         </main>
       </div>
       <CloseConfirmation />

@@ -6,6 +6,7 @@ import { claudeIndicator } from '../state/claude'
 import { secretsLabel, type ConsoleState } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
+import { formatGitSummary } from './statusBarFormat'
 import { SecretsMenu } from './SecretsMenu'
 
 const NO_PROJECT_COLOR = '#8A939E'
@@ -61,7 +62,7 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
       ) : (
         <button
           className="tab__label"
-          title={name.full}
+          title={c.git ? `${name.full} · ${formatGitSummary(c.git).branch}` : name.full}
           aria-current={active ? 'true' : undefined}
           onClick={() => appStore.activate(c.id)}
           onDoubleClick={() => setEditing(true)}

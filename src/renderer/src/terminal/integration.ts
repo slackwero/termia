@@ -32,9 +32,10 @@ export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) =
         startedAt = Date.now()
         dispatch({ type: 'commandStart', at: startedAt })
       } else if (mark?.type === 'commandEnd') {
-        decorate(promptMarker, mark.exitCode, startedAt === null ? null : Date.now() - startedAt)
+        const at = Date.now()
+        decorate(promptMarker, mark.exitCode, startedAt === null ? null : at - startedAt)
         startedAt = null
-        dispatch({ type: 'commandEnd', exitCode: mark.exitCode })
+        dispatch({ type: 'commandEnd', exitCode: mark.exitCode, at })
       }
       return true
     })

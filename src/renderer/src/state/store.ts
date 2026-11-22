@@ -54,6 +54,7 @@ let state: AppState = {
   spawnError: null,
   windowFocused: typeof document !== 'undefined' && document.hasFocus()
 }
+const gitInFlight = new Set<ConsoleId>()
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
 let lastAttentionCount = 0
@@ -163,8 +164,27 @@ export const appStore = {
         })
         .catch(() => {})
     }
+    if (e.type === 'promptStart' || (e.type === 'project' && e.project.inRepo)) void appStore.refreshGit(id)
     if (e.type === 'commandStart') setTimeout(() => void lookupProcess(id), PROCESS_LOOKUP_DELAY_MS)
     if (e.type === 'project') void window.termia.routes.touchRecent(e.project.root).catch(() => {})
+  },
+
+  // Consulta el estado de git de la consola. Nunca hay dos consultas a la vez
+  // para la misma consola: si ya hay una en curso, no lanza otra.
+  async refreshGit(id: ConsoleId): Promise<void> {
+    const c = findConsole(id)
+    if (!c?.cwd || !c.project?.inRepo || gitInFlight.has(id)) return
+    const cwd = c.cwd
+    gitInFlight.add(id)
+    try {
+      const git = await window.termia.git.status(cwd)
+      // Solo si la consola sigue en esa carpeta.
+      if (findConsole(id)?.cwd === cwd) appStore.dispatch(id, { type: 'git', git })
+    } catch {
+      // Un fallo de la consulta deja el último estado conocido.
+    } finally {
+      gitInFlight.delete(id)
+    }
   },
 
   // Abre una ruta: `cd` en la consola activa si está libre, o una consola nueva.
@@ -266,16 +286,22 @@ export const appStore = {
   },
 
   setWindowFocused(focused: boolean): void {
-    if (focused !== state.windowFocused) setState({ windowFocused: focused })
+    if (focused === state.windowFocused) return
+    setState({ windowFocused: focused })
+    if (focused && state.activeId) void appStore.refreshGit(state.activeId)
   },
 
   activate(id: ConsoleId): void {
-    if (state.consoles.some((c) => c.id === id)) setState({ activeId: id })
+    if (!state.consoles.some((c) => c.id === id)) return
+    setState({ activeId: id })
+    void appStore.refreshGit(id)
   },
 
   activateIndex(index: number): void {
     const target = state.consoles[index]
-    if (target) setState({ activeId: target.id })
+    if (!target) return
+    setState({ activeId: target.id })
+    void appStore.refreshGit(target.id)
   },
 
   activateRelative(step: number): void {
@@ -283,7 +309,9 @@ export const appStore = {
     if (count === 0) return
     const index = state.consoles.findIndex((c) => c.id === state.activeId)
     const target = state.consoles[(index + step + count) % count]
-    if (target) setState({ activeId: target.id })
+    if (!target) return
+    setState({ activeId: target.id })
+    void appStore.refreshGit(target.id)
   },
 
   toggleSidebar(): void {
