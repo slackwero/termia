@@ -259,6 +259,12 @@ export const appStore = {
     if (consoles.length === 0) window.termia.app.closeWindow()
   },
 
+  // Lee el foco real de la ventana. Al arrancar, el evento focus puede llegar
+  // antes de que la interfaz lo escuche.
+  syncWindowFocus(): void {
+    appStore.setWindowFocused(document.hasFocus() && document.visibilityState === 'visible')
+  },
+
   setWindowFocused(focused: boolean): void {
     if (focused !== state.windowFocused) setState({ windowFocused: focused })
   },

@@ -17,6 +17,8 @@ export class ClaudeNotifier {
       now: () => number
       show: (n: ClaudeNoticeRequest, onClick: () => void) => void
       activate: (consoleId: string) => void
+      // Después de mostrar un aviso: el Dock vuelve a aplicar su número.
+      afterShow?: () => void
     }
   ) {}
 
@@ -30,6 +32,7 @@ export class ClaudeNotifier {
     this.lastByConsole.set(n.consoleId, now)
     this.recent.push(now)
     this.deps.show(n, () => this.deps.activate(n.consoleId))
+    this.deps.afterShow?.()
     return true
   }
 }

@@ -125,6 +125,17 @@ describe('avisos de Claude Code', () => {
     expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(0)
   })
 
+  it('al arrancar, toma el foco real de la ventana aunque el evento ya haya pasado', async () => {
+    const store = await loadStore()
+    ;(globalThis as unknown as { document: unknown }).document = { hasFocus: () => true, visibilityState: 'visible' }
+    try {
+      store.syncWindowFocus()
+      expect(store.getState().windowFocused).toBe(true)
+    } finally {
+      delete (globalThis as unknown as { document?: unknown }).document
+    }
+  })
+
   it('activar la consola marca visto su done', async () => {
     const store = await loadStore()
     await store.addConsole()

@@ -100,7 +100,7 @@ TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su es
 
 - `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` lo apaga.
 - Dentro de tmux, Claude Code no informa su estado.
-- La primera notificación puede pedirte permiso a macOS.
+- La primera notificación puede pedirte permiso a macOS. El número del Dock usa ese mismo permiso: si lo niegas, tampoco aparece.
 - Hay un máximo de una notificación cada 5 segundos por consola y 6 por minuto en total.
 
 ## Desarrollo

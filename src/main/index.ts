@@ -8,6 +8,8 @@ import { registerAppIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc,
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
 import { ClaudeNotifier } from './notify/ClaudeNotifier'
+import { DockBadge } from './notify/DockBadge'
+import { retainNotification, revealWindow, type NotificationLike } from './notify/native'
 import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
 import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
@@ -111,17 +113,21 @@ void app.whenReady().then(() => {
   })
   // Avisos de Claude Code: notificación de macOS con el sonido por omisión. Un
   // clic trae la ventana y activa esa consola; sin clic, TermIA no se adelanta.
+  const dockBadge = new DockBadge((n) => app.setBadgeCount(n))
+  app.on('did-become-active', () => dockBadge.reapply())
+  const aliveNotifications = new Set<NotificationLike>()
   const claudeNotifier = new ClaudeNotifier({
     now: () => Date.now(),
     show: (n, onClick) => {
       const notification = new Notification({ title: n.title, body: n.body, silent: false })
       notification.on('click', onClick)
+      retainNotification(aliveNotifications, notification)
       notification.show()
     },
+    afterShow: () => dockBadge.reapply(),
     activate: (consoleId) => {
       if (!mainWindow || mainWindow.isDestroyed()) return
-      mainWindow.show()
-      mainWindow.focus()
+      revealWindow(mainWindow)
       mainWindow.webContents.send('app:activateConsole', consoleId)
     }
   })
@@ -144,9 +150,7 @@ void app.whenReady().then(() => {
       busyCount = n
     },
     notifyClaude: (n) => claudeNotifier.notify(n),
-    setAttentionCount: (n) => {
-      app.setBadgeCount(n)
-    }
+    setAttentionCount: (n) => dockBadge.set(n)
   })
   Menu.setApplicationMenu(
     buildAppMenu(

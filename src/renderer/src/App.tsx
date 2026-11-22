@@ -105,6 +105,7 @@ export function App(): React.JSX.Element {
     window.addEventListener('focus', onFocus)
     window.addEventListener('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
+    appStore.syncWindowFocus()
     if (!bootstrapped) {
       bootstrapped = true
       void appStore.addConsole()

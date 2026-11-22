@@ -32,6 +32,13 @@ describe('ClaudeNotifier', () => {
     advance(31_000) // 61 s después del primero
     expect(notifier.notify(aviso('c7'))).toBe(true)
   })
+  it('después de mostrar un aviso, avisa (para volver a aplicar el número del Dock)', () => {
+    const afterShow = vi.fn()
+    const notifier = new ClaudeNotifier({ now: () => 0, show: () => {}, activate: () => {}, afterShow })
+    notifier.notify(aviso('c1'))
+    notifier.notify(aviso('c1')) // descartado por el límite
+    expect(afterShow).toHaveBeenCalledTimes(1)
+  })
   it('el clic activa la consola del aviso', () => {
     const { notifier, shown, activate } = setup()
     notifier.notify(aviso('c1'))

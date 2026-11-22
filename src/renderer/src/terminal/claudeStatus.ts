@@ -26,10 +26,16 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
 const MAX_TITLE = 120
 const MAX_MSG = 300
+// Claude corta el título a 192 bytes y el detalle a 2048: en base64, 256 y 2732
+// caracteres. Lo que pase de esto no viene de Claude y no se decodifica, para que
+// una secuencia enorme no congele la interfaz.
+const MAX_RAW = { title: 280, msg: 2800 } as const
+const MAX_DATA = 4096
 
 // `data` es lo que va después de "7501;". Devuelve null si no es un estado de
 // Claude Code bien formado.
 export function parseProgramStatus(data: string): ProgramStatus | null {
+  if (data.length > MAX_DATA) return null
   const fields = new Map<string, string>()
   for (const part of data.split(':')) {
     const eq = part.indexOf('=')
@@ -59,6 +65,7 @@ export function parseProgramStatus(data: string): ProgramStatus | null {
   ] as const) {
     const raw = fields.get(key)
     if (raw === undefined) continue
+    if (raw.length > MAX_RAW[key]) return null
     const text = decodeText(raw, max)
     if (text === null) return null
     if (text !== '') status[key] = text

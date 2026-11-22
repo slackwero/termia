@@ -45,9 +45,16 @@ describe('parseProgramStatus (OSC 7501 de Claude Code)', () => {
   })
   it('quita los caracteres de control y corta los textos largos', () => {
     expect(parseProgramStatus(`state=done:app=claude-code:msg=${b64('a\x1b[2Jb\x07c')}`)).toEqual({ state: 'done', msg: 'a[2Jbc' })
-    const largo = parseProgramStatus(`state=done:app=claude-code:title=${b64('x'.repeat(500))}:msg=${b64('y'.repeat(5000))}`)
+    // Claude corta el título a 192 bytes y el detalle a 2048.
+    const largo = parseProgramStatus(`state=done:app=claude-code:title=${b64('x'.repeat(190))}:msg=${b64('y'.repeat(2000))}`)
     expect((largo as { title: string }).title).toHaveLength(120)
     expect((largo as { msg: string }).msg).toHaveLength(300)
+  })
+  it('descarta, sin decodificar, textos más grandes de lo que Claude manda', () => {
+    const start = Date.now()
+    expect(parseProgramStatus(`state=done:app=claude-code:msg=${'A'.repeat(7_500_000)}`)).toBeNull()
+    expect(parseProgramStatus(`state=done:app=claude-code:title=${b64('t'.repeat(400))}`)).toBeNull()
+    expect(Date.now() - start).toBeLessThan(200)
   })
   it('la respuesta a la pregunta es fija', () => {
     expect(PROBE_REPLY).toBe('\x1b]7501;?\x07')
