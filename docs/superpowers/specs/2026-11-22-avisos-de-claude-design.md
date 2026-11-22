@@ -92,7 +92,7 @@ En la integración de la consola, un handler de OSC 7501 contesta `ESC ] 7501 ; 
 `parseProgramStatus(data: string)` en `src/renderer/src/terminal/claudeStatus.ts` recibe lo que va después de `7501;`.
 
 - Devuelve el estado o `null`. Rechaza el `app` distinto de `claude-code`, un `state` o un `kind` desconocidos, y un base64 inválido.
-- Decodifica `title` y `msg`, les quita los caracteres de control y los corta: el título a 120 caracteres y el detalle a 300.
+- Decodifica `title` y `msg`, cambia los saltos de línea por un espacio, les quita los caracteres de control y los de formato y dirección del texto (U+200B a U+200F, U+202A a U+202E, U+2066 a U+2069, U+FEFF), los recorta en los bordes (un título en blanco cuenta como sin título) y los corta: el título a 120 caracteres y el detalle a 300.
 - Ningún texto de la marca se interpreta como HTML. Va como texto en React y en la notificación.
 
 ### El estado en la consola

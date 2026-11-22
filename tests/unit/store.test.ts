@@ -132,6 +132,68 @@ describe('retomar una sesión', () => {
   })
 })
 
+describe('unloadSecrets', () => {
+  const secrets = { type: 'secrets' as const, secrets: [{ variable: 'DEMO_TOKEN', name: 'demo' }] }
+  const consoleOf = (store: Awaited<ReturnType<typeof loadStore>>, id: string) =>
+    store.getState().consoles.find((c) => c.id === id)
+
+  it('en el prompt y con la línea vacía escribe el comando fijo en esa consola y cuenta como escrito', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', secrets)
+    store.unloadSecrets('id-1')
+    expect(termia.pty.write).toHaveBeenCalledTimes(1)
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', 'termia-secreto descargar\r')
+    expect(consoleOf(store, 'id-1')?.typedSincePrompt).toBe(true)
+  })
+
+  it('escribe en la consola pedida aunque no sea la activa', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', secrets)
+    store.activate('id-2')
+    store.unloadSecrets('id-1')
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', 'termia-secreto descargar\r')
+  })
+
+  it('sin secretos cargados no escribe nada', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.unloadSecrets('id-1')
+    expect(termia.pty.write).not.toHaveBeenCalled()
+  })
+
+  it('con un comando en curso no escribe nada', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', secrets)
+    store.dispatch('id-1', { type: 'commandStart', at: 1 })
+    store.unloadSecrets('id-1')
+    expect(termia.pty.write).not.toHaveBeenCalled()
+  })
+
+  it('con algo ya escrito en la línea no escribe nada', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', secrets)
+    store.dispatch('id-1', { type: 'userInput' })
+    store.unloadSecrets('id-1')
+    expect(termia.pty.write).not.toHaveBeenCalled()
+  })
+
+  it('con una consola que no existe no hace nada', async () => {
+    const store = await loadStore()
+    store.unloadSecrets('no-existe')
+    expect(termia.pty.write).not.toHaveBeenCalled()
+  })
+})
+
 describe('avisos de Claude Code', () => {
   const blocked = { type: 'claudeStatus' as const, status: { state: 'blocked' as const, kind: 'permission' as const, msg: 'Bash(npm test)' } }
   const done = { type: 'claudeStatus' as const, status: { state: 'done' as const, msg: 'Listo' } }
