@@ -4,9 +4,10 @@ import {
   groupPorts,
   listenStatus,
   openWarning,
+  readStamp,
   summary
 } from '../../src/renderer/src/components/ports/portsModel'
-import type { ListeningPort, RouterRule } from '../../src/shared/ports'
+import type { ListeningPort, RouterResult, RouterRule } from '../../src/shared/ports'
 
 function port(p: Partial<ListeningPort> & { port: number }): ListeningPort {
   return {
@@ -87,5 +88,33 @@ describe('firstUrl', () => {
   it('saca la primera URL de la salida del comando', () => {
     expect(firstUrl('Regla creada\nURL pública: http://192.0.2.200:5173\nok')).toBe('http://192.0.2.200:5173')
     expect(firstUrl('puerto abierto')).toBeNull()
+  })
+})
+
+describe('readStamp', () => {
+  const result = (r: Partial<RouterResult>): RouterResult => ({
+    ok: true,
+    rules: [],
+    other: [],
+    output: '',
+    actionOutput: null,
+    error: null,
+    readAt: 1000,
+    ...r
+  })
+
+  it('dice cuándo se leyeron las reglas solo si la lectura salió bien', () => {
+    expect(readStamp(result({}), false, 1000)).toBe('Reglas leídas hace un momento')
+  })
+
+  it('no dice nada si la lectura falló, si se está leyendo, si no hay resultado o no hay hora', () => {
+    expect(readStamp(result({ ok: false, rules: null, error: 'no se pudo' }), false, 1000)).toBeNull()
+    expect(readStamp(result({}), true, 1000)).toBeNull()
+    expect(readStamp(null, false, 1000)).toBeNull()
+    expect(readStamp(result({ readAt: null }), false, 1000)).toBeNull()
+  })
+
+  it('una acción fallida con las reglas releídas bien sí conserva la hora de lectura', () => {
+    expect(readStamp(result({ ok: false, error: 'el router rechazó la regla' }), false, 1000)).toBe('Reglas leídas hace un momento')
   })
 })

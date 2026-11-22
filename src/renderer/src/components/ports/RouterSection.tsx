@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { ListeningPort, RouterResult, RouterRule } from '../../../../shared/ports'
 import { protectedCovers } from '../../../../shared/routerCoverage'
-import { relativeTime } from '../../../../shared/time'
-import { firstUrl, listenStatus } from './portsModel'
+import { firstUrl, listenStatus, readStamp } from './portsModel'
 
 const STATUS_TEXT = {
   escucha: '✓ escucha',
@@ -75,6 +74,7 @@ export function RouterSection(p: {
   const port = /^\d{1,5}$/.test(value) ? Number(value) : NaN
   const valid = port >= 1 && port <= 65535
   const rules = p.result?.rules ?? null
+  const stamp = readStamp(p.result, p.reading, p.now)
   const url = p.actionOutput ? firstUrl(p.actionOutput) : null
 
   const submit = (e: React.FormEvent): void => {
@@ -96,9 +96,7 @@ export function RouterSection(p: {
           Volver a leer
         </button>
       </div>
-      {p.result?.readAt != null && !p.reading && (
-        <p className="routes__empty">Reglas leídas {relativeTime(p.result.readAt, p.now)}</p>
-      )}
+      {stamp && <p className="routes__empty">{stamp}</p>}
       {p.reading && (
         <p className="routes__empty" data-testid="router-loading">
           Leyendo el router…

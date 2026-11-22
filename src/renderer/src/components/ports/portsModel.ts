@@ -1,4 +1,5 @@
-import type { ListeningPort, PortGroup, RouterRule } from '../../../../shared/ports'
+import type { ListeningPort, PortGroup, RouterResult, RouterRule } from '../../../../shared/ports'
+import { relativeTime } from '../../../../shared/time'
 
 export type ListenStatus = 'escucha' | 'solo-local' | 'nada'
 
@@ -42,4 +43,11 @@ export function openWarning(port: number, ports: ListeningPort[]): string {
 export function firstUrl(output: string): string | null {
   const m = /https?:\/\/\S+/.exec(output)
   return m ? m[0] : null
+}
+
+// «Reglas leídas hace…»: solo si hay reglas leídas de verdad. Una lectura que
+// falló no tiene reglas y no debe parecer reciente y buena.
+export function readStamp(result: RouterResult | null, reading: boolean, now: number): string | null {
+  if (!result || reading || result.rules === null || result.readAt === null) return null
+  return `Reglas leídas ${relativeTime(result.readAt, now)}`
 }
