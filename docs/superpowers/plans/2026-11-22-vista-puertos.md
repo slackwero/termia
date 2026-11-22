@@ -60,7 +60,7 @@ export interface RouterResult {   // se agrega un campo
 
 ---
 
-### Tarea 1: clasificación pura y lectura de `docker ps`
+### Task 1: clasificación pura y lectura de `docker ps`
 
 **Archivos:**
 - Modificar: `src/shared/ports.ts` (contratos de arriba)
@@ -94,7 +94,7 @@ Orden de `classifyPort` (el primero que aplica gana):
 - [ ] **Paso 3:** implementar `classify.ts` y los contratos de `src/shared/ports.ts`. Si `typecheck` se queja de los campos nuevos en `PortsService` o `PortsView`, esa adaptación es de las Tareas 2 y 3: aquí basta con que compile `classify.ts` y sus pruebas (`npx vitest run tests/unit/classify.test.ts` en verde).
 - [ ] **Paso 4:** commit `feat: clasificación de puertos por sección y lectura de docker ps`.
 
-### Tarea 2: `PortsService`, IPC y cableado
+### Task 2: `PortsService`, IPC y cableado
 
 **Archivos:**
 - Modificar: `src/main/ports/PortsService.ts`, `src/main/testOverrides.ts`, `src/main/validate.ts`, `src/main/ipc.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/shared/api.ts`
@@ -126,7 +126,7 @@ Orden de `classifyPort` (el primero que aplica gana):
 - [ ] **Paso 4:** `npm run typecheck` (la vista vieja puede requerir tocar tipos mínimos; no rehacerla aquí) y `npm test` → verde.
 - [ ] **Paso 5:** commit `feat: Puertos clasifica, protege Docker y guarda la lectura del router`.
 
-### Tarea 3: la vista en tres secciones
+### Task 3: la vista en tres secciones
 
 **Archivos:**
 - Crear: `src/renderer/src/components/ports/portsModel.ts`, `RouterSection.tsx`, `PortsSection.tsx`
@@ -169,7 +169,7 @@ Orden de `classifyPort` (el primero que aplica gana):
 - [ ] **Paso 6:** README, sección "Puertos": tres secciones, acciones por sección, lectura del router una vez y Volver a leer, Abrir un puerto, Docker con Detener.
 - [ ] **Paso 7:** commit `feat: vista Puertos en tres secciones con solo las acciones necesarias`.
 
-### Tarea 4: cierre
+### Task 4: cierre
 
 - [ ] `npm run typecheck`, `npm test`, `npm run test:integration`, `npm run test:e2e` en verde.
 - [ ] `npm run dist` hacia `release-next/` (como en la iteración anterior) y `npm run test:packaged`.
