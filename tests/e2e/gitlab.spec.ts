@@ -17,8 +17,36 @@ function freePort(): Promise<number> {
   })
 }
 
+interface FakeMr {
+  title: string
+  references: { full: string }
+  web_url: string
+  updated_at: string
+  draft?: boolean
+  has_conflicts?: boolean
+}
+
+const DEFAULT_MRS = (): FakeMr[] => [
+  {
+    title: 'Actualizar las políticas',
+    references: { full: 'grupo/proyecto!15' },
+    web_url: 'https://gitlab.com/grupo/proyecto/-/merge_requests/15',
+    updated_at: new Date().toISOString(),
+    draft: true
+  },
+  {
+    title: 'Arreglar la integración',
+    references: { full: 'grupo/otro!3' },
+    web_url: 'https://gitlab.com/grupo/otro/-/merge_requests/3',
+    updated_at: new Date().toISOString(),
+    has_conflicts: true
+  }
+]
+
 // Un GitLab falso: emite tokens y solo acepta el último de acceso que emitió.
-async function fakeGitlab(): Promise<{ base: string; revoked: string[]; server: Server }> {
+async function fakeGitlab(
+  opts: { username?: string; mrs?: () => FakeMr[] } = {}
+): Promise<{ base: string; revoked: string[]; server: Server }> {
   let n = 0
   let current = ''
   const revoked: string[] = []
@@ -42,25 +70,8 @@ async function fakeGitlab(): Promise<{ base: string; revoked: string[]; server: 
       }
       const pat = req.headers['private-token'] === 'glpat-prueba-e2e-1234567890'
       if (!pat && req.headers.authorization !== `Bearer ${current}`) return send(401, { message: '401 Unauthorized' })
-      if (url.pathname === '/api/v4/user') return send(200, { username: 'prueba' })
-      if (url.pathname === '/api/v4/merge_requests') {
-        return send(200, [
-          {
-            title: 'Actualizar las políticas',
-            references: { full: 'grupo/proyecto!15' },
-            web_url: 'https://gitlab.com/grupo/proyecto/-/merge_requests/15',
-            updated_at: new Date().toISOString(),
-            draft: true
-          },
-          {
-            title: 'Arreglar la integración',
-            references: { full: 'grupo/otro!3' },
-            web_url: 'https://gitlab.com/grupo/otro/-/merge_requests/3',
-            updated_at: new Date().toISOString(),
-            has_conflicts: true
-          }
-        ])
-      }
+      if (url.pathname === '/api/v4/user') return send(200, { username: opts.username ?? 'prueba' })
+      if (url.pathname === '/api/v4/merge_requests') return send(200, (opts.mrs ?? DEFAULT_MRS)())
       send(404, {})
     })
   })
@@ -110,7 +121,7 @@ test('GitLab: conectar con OAuth, ver tus MRs, abrir uno y desconectar', async (
   )
   expect(await back.text()).toContain('TermIA quedó conectada')
 
-  await expect(view).toContainText('GITLAB · @prueba')
+  await expect(view.getByTestId('gitlab-user')).toHaveText('@prueba')
   const rows = view.locator('[data-testid="gitlab-mr"]')
   await expect(rows).toHaveCount(2)
   await expect(rows.filter({ hasText: 'Actualizar las políticas' })).toContainText('Borrador')
@@ -155,6 +166,53 @@ test('GitLab: con un token personal ofrece OAuth y Desconectar avisa qué borra'
   await expect(win.locator('dialog.confirm')).toContainText('termia-secreto')
   await win.locator('dialog.confirm').getByRole('button', { name: 'Desconectar' }).click()
   await expect(view).toContainText('Conecta TermIA con tu cuenta de gitlab.com')
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: un usuario y una ruta largos no se salen de la barra ni esconden datos', async () => {
+  const gitlab = await fakeGitlab({
+    username: 'NombreDeUsuarioMuyLargo.CONSULTORA',
+    mrs: () => [
+      {
+        title: 'Ajustar la configuración del pipeline',
+        references: { full: 'organizacion/subgrupo/un-proyecto-con-nombre-bastante-largo!1234' },
+        web_url: 'https://gitlab.com/organizacion/subgrupo/un-proyecto-con-nombre-bastante-largo/-/merge_requests/1234',
+        updated_at: new Date().toISOString()
+      }
+    ]
+  })
+  const { app, win } = await launchApp({
+    env: { TERMIA_GITLAB_BASE: gitlab.base, TERMIA_SECURITY_BIN: FAKE_SECURITY },
+    prepare: ({ home }) => {
+      mkdirSync(join(home, '.llavero-falso'))
+      writeFileSync(join(home, '.llavero-falso', 'termia_gitlab__GITLAB_TOKEN'), 'glpat-prueba-e2e-1234567890')
+    }
+  })
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  const view = win.locator('[data-testid="view-gitlab"]')
+  const row = view.locator('[data-testid="gitlab-mr"]')
+  await expect(row).toHaveCount(1)
+  await expect(view.getByTestId('gitlab-user')).toHaveText('@NombreDeUsuarioMuyLargo.CONSULTORA')
+
+  // Nada empuja la barra hacia el lado.
+  const sidebar = win.locator('[data-testid="sidebar"]')
+  const overflow = await sidebar.evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(overflow).toBe(0)
+
+  // Actualizar queda entero dentro de la barra.
+  const box = (await sidebar.boundingBox())!
+  const button = (await view.getByRole('button', { name: 'Actualizar' }).boundingBox())!
+  expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width)
+
+  // La ruta completa y el "hace cuánto" se ven, sin cortarse con puntos suspensivos.
+  await expect(row).toContainText('organizacion/subgrupo/un-proyecto-con-nombre-bastante-largo!1234')
+  await expect(row).toContainText('hace un momento')
+  const clipped = await row.evaluate((el) =>
+    [...el.querySelectorAll('.gitlab__mr-meta *')].filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent)
+  )
+  expect(clipped).toEqual([])
+
   gitlab.server.close()
   await closeApp(app)
 })

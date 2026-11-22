@@ -31,7 +31,8 @@ Si `config.json` no tiene `gitlab.aplicacion`, en vez del botón se explica qué
 **Conectado:**
 
 ```
-GITLAB · @usuario              [Actualizar]
+GITLAB                         [Actualizar]
+@usuario
 Mis merge requests abiertos (3)
   Update security policies          Borrador
   grupo/proyecto!15 · hace 2 días
@@ -41,6 +42,7 @@ Mis merge requests abiertos (3)
 
 - Lista `GET /api/v4/merge_requests?scope=created_by_me&state=opened&order_by=updated_at&per_page=50`, de todo gitlab.com, los más recientes primero.
 - Cada fila: título, la referencia completa (`grupo/proyecto!15`), hace cuánto se actualizó, y las marcas **Borrador** y **Con conflictos** si corresponde. Un clic abre el MR en el navegador.
+- Nada se corta ni empuja la barra hacia el lado. El usuario va en su propia línea, porque uno largo dejaba **Actualizar** fuera de la barra. La referencia se parte en varias líneas y el "hace cuánto" va aparte, porque con rutas de grupo largas los puntos suspensivos se lo comían.
 - Se refresca al abrir la vista, cada 60 s mientras está visible y la ventana tiene el foco, y con **Actualizar** (que salta un caché de 15 s).
 - Si GitLab rechaza el token guardado (vencido o revocado), la vista lo dice y vuelve a ofrecer **Conectar**.
 - **Desconectar**, con confirmación, borra el token del Llavero.

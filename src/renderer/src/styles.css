@@ -214,10 +214,18 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 12px 10px 6px 16px;
 }
 
+/* Un título largo, como un usuario de GitLab, se parte; los botones no se encogen. */
+.routes__header > button {
+  flex-shrink: 0;
+}
+
 .section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 11px;
   font-weight: 600;
@@ -1283,6 +1291,13 @@ button {
 }
 
 /* Vista GitLab */
+.gitlab__user {
+  margin: 0 16px 6px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
 .gitlab__connect {
   display: flex;
   flex-direction: column;
@@ -1338,11 +1353,13 @@ button {
 
 .gitlab__muted {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: 11px;
   color: var(--muted);
+}
+
+.gitlab__when {
+  white-space: nowrap;
 }
 
 .gitlab__badge {

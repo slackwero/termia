@@ -19,7 +19,8 @@ function MrRow({ mr }: { mr: GitlabMr }): React.JSX.Element {
       >
         <span className="gitlab__mr-title">{mr.title}</span>
         <span className="gitlab__mr-meta">
-          <span className="gitlab__muted">{when ? `${mr.reference} · ${when}` : mr.reference}</span>
+          <span className="gitlab__muted">{mr.reference}</span>
+          {when && <span className="gitlab__muted gitlab__when">{when}</span>}
           {mr.draft && <span className="gitlab__badge">Borrador</span>}
           {mr.conflicts && <span className="gitlab__badge gitlab__badge--warn">Con conflictos</span>}
         </span>
@@ -167,13 +168,19 @@ export function GitlabView(): React.JSX.Element {
   return (
     <section className="consoles gitlab" data-testid="view-gitlab" aria-label="GitLab">
       <header className="routes__header">
-        <h2 className="section-title">{user ? `GITLAB · @${user}` : 'GITLAB'}</h2>
+        <h2 className="section-title">GITLAB</h2>
         {canRefresh && (
           <button className="button button--small" disabled={refreshing} onClick={() => load(true)}>
             Actualizar
           </button>
         )}
       </header>
+      {/* En su propia línea: un usuario largo no se corta a mitad de palabra junto al botón. */}
+      {user && (
+        <p className="gitlab__user" data-testid="gitlab-user">
+          @{user}
+        </p>
+      )}
       {body}
       {via && (
         <div className="gitlab__footer">
