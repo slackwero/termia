@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ExplainEvent, ExplainRequest } from '../../shared/explain'
-import { redactSecrets } from '../../shared/redact'
+import { redactPemBlocks, redactSecrets } from '../../shared/redact'
 import { cleanText } from '../../shared/sanitize'
 import type { runCommand } from '../exec/run'
 import type { ToolEnv } from '../exec/toolEnv'
@@ -27,9 +27,10 @@ const TIMEOUT_MS = 120_000
 // redactSecrets, y de la salida solo se conserva el final.
 export function buildExplainPrompt(r: ExplainRequest): string {
   const commandLine = redactSecrets(cleanText(r.commandLine, 4000))
-  // Se recorta antes de redactar (con margen, para no partir un secreto en el
-  // borde) y otra vez después: así la redacción trabaja sobre un texto acotado.
-  const tail = Array.from(cleanText(r.output, Number.MAX_SAFE_INTEGER))
+  // Las claves PEM se ocultan antes de recortar, para que el corte no deje su cuerpo
+  // sin marca. Luego se recorta con margen (para no partir un secreto en el borde),
+  // se redacta y se recorta otra vez: la redacción trabaja sobre un texto acotado.
+  const tail = Array.from(redactPemBlocks(cleanText(r.output, Number.MAX_SAFE_INTEGER)))
     .slice(-(MAX_OUTPUT_CHARS + 4000))
     .join('')
   const output = Array.from(redactSecrets(tail)).slice(-MAX_OUTPUT_CHARS).join('')

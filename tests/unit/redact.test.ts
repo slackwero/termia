@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactSecrets } from '../../src/shared/redact'
+import { redactPemBlocks, redactSecrets } from '../../src/shared/redact'
 
 describe('redactSecrets', () => {
   const casos: [string, string][] = [
@@ -80,5 +80,17 @@ describe('redactSecrets', () => {
     const t1 = performance.now()
     redactSecrets('a.'.repeat(20000) + 'password: x')
     expect(performance.now() - t1).toBeLessThan(100)
+  })
+
+  it('oculta un arreglo JSON que ocupa varias líneas', () => {
+    expect(redactSecrets('{"token": [\n "abc",\n "def"\n]}')).toBe('{"token": [oculto]}')
+  })
+
+  it('redactPemBlocks oculta una clave larga y sin cierre en menos de 100 ms', () => {
+    const entrada = 'x\n-----BEGIN PRIVATE KEY-----\n' + 'A'.repeat(20000)
+    const t0 = performance.now()
+    const out = redactPemBlocks(entrada)
+    expect(performance.now() - t0).toBeLessThan(100)
+    expect(out).toBe('x\n[oculto]')
   })
 })

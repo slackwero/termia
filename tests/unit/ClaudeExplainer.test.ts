@@ -77,6 +77,14 @@ describe('buildExplainPrompt', () => {
 })
 
 describe('ClaudeExplainer (redacción)', () => {
+  it('no filtra el cuerpo de una clave PEM que empieza antes del corte', () => {
+    const cuerpo = 'A1b2C3d4'.repeat(7)
+    const pem = `-----BEGIN RSA PRIVATE KEY-----\n${(cuerpo + '\n').repeat(296)}-----END RSA PRIVATE KEY-----`
+    const p = buildExplainPrompt({ ...req, output: 'x'.repeat(9000) + '\n' + pem + '\n' + 'y'.repeat(1000) })
+    expect(p).not.toContain(cuerpo)
+    expect(p).toContain('[oculto]')
+  })
+
   it('oculta secretos en la carpeta y en el stderr', async () => {
     expect(buildExplainPrompt({ ...req, cwd: '/tmp/token=abc123' })).not.toContain('abc123')
     const { ex, events } = setup({ run: async () => ok({ code: 1, stderr: 'fallo token=abc123\n' }) })

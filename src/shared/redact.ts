@@ -23,7 +23,7 @@ const KEY_WORDS = 'token|password|passwd|secret|api[_-]?key|access[_-]?key|priva
 // token=abc, "password": "x", password: hunter2, SECRET="x y". Exige el
 // separador: la palabra sola ("fix token parsing") no se toca.
 const KEY_VALUE = new RegExp(
-  `\\b([\\w.-]{0,64}(?:${KEY_WORDS})[\\w.-]{0,64})(["']?\\s*[=:]\\s*)("[^"\\n]*"|'[^'\\n]*'|\\[[^\\]\\n]*\\]|[^\\s"']+)`,
+  `\\b([\\w.-]{0,64}(?:${KEY_WORDS})[\\w.-]{0,64})(["']?\\s*[=:]\\s*)("[^"\\n]*"|'[^'\\n]*'|\\[[^\\]]{0,2000}\\]|[^\\s"']+)`,
   'gi'
 )
 // Con «:» y una clave de contraseña o secreto, un valor sin comillas llega hasta
@@ -37,8 +37,14 @@ const FLAG_VALUE = new RegExp(
 
 // Reemplaza por «[oculto]» los secretos que reconoce antes de mandar un texto
 // afuera. No es exhaustiva: cubre los formatos más comunes.
+// Solo las claves privadas PEM (con o sin cierre): es lineal, así que sirve para
+// pasarlo por una salida completa antes de recortarla.
+export function redactPemBlocks(text: string): string {
+  return text.replace(PEM, OCULTO)
+}
+
 export function redactSecrets(text: string): string {
-  let out = text.replace(PEM, OCULTO)
+  let out = redactPemBlocks(text)
   out = out.replace(AUTH_HEADER, (_m, head: string) => {
     const value = _m.slice(head.length)
     const quote = value.startsWith('"') || value.startsWith("'") ? value[0] : ''
