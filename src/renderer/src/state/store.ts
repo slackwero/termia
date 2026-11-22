@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ExplainEvent } from '../../../shared/explain'
 import type { PaletteColor } from '../../../shared/palette'
+import { isSessionId, type ClaudeSession } from '../../../shared/sessions'
 import { quoteForCd } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
 import { dropLastOutput, getLastOutput } from '../terminal/commandOutput'
@@ -83,6 +84,8 @@ const earlyExplainEvents = new Map<string, ExplainEvent>()
 // Consultas de git en curso por consola. Un pedido que llega mientras tanto no se
 // pierde: queda pendiente y corre una vez al terminar la actual.
 const gitInFlight = new Map<ConsoleId, { rerun: boolean; fresh: boolean }>()
+// Comando que una consola recién abierta escribe en su primer prompt, una sola vez.
+const pendingCommands = new Map<ConsoleId, string>()
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
 let lastAttentionCount = 0
@@ -154,14 +157,25 @@ export const appStore = {
 
   // Abre una consola. Si la shell no arranca, el error queda en el estado para
   // mostrarlo: nunca una ventana vacía sin explicación.
-  async addConsole(cwd?: string): Promise<void> {
+  async addConsole(cwd?: string, opts: { initialCommand?: string } = {}): Promise<void> {
     try {
       const { id, shellName, nonce } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
+      // Antes de que la consola exista en el estado: su primer prompt no se puede perder.
+      if (opts.initialCommand) pendingCommands.set(id, opts.initialCommand)
       setState({ consoles: [...state.consoles, initialConsoleState(id, shellName, nonce)], activeId: id, spawnError: null })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       setState({ spawnError: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })
     }
+  },
+
+  // Retoma una sesión de Claude Code: consola nueva en su carpeta (o en la raíz
+  // del proyecto activo si la sesión no trae carpeta) y, en su primer prompt,
+  // `claude --resume <id>`. Un id que no es UUID no abre nada.
+  async resumeSession(s: ClaudeSession): Promise<void> {
+    if (!isSessionId(s.id)) return
+    const cwd = s.cwd ?? findConsole(state.activeId)?.project?.root ?? undefined
+    await appStore.addConsole(cwd, { initialCommand: `claude --resume ${s.id}` })
   },
 
   dismissSpawnError(): void {
@@ -205,6 +219,14 @@ export const appStore = {
           if (findConsole(id)?.cwd === e.cwd) appStore.dispatch(id, { type: 'project', project })
         })
         .catch(() => {})
+    }
+    if (e.type === 'promptStart') {
+      const command = pendingCommands.get(id)
+      if (command !== undefined) {
+        pendingCommands.delete(id)
+        window.termia.pty.write(id, `${command}\r`)
+        appStore.dispatch(id, { type: 'userInput' })
+      }
     }
     if (e.type === 'promptStart' || (e.type === 'project' && e.project.inRepo)) void appStore.refreshGit(id, { fresh: true })
     if (e.type === 'commandStart') setTimeout(() => void lookupProcess(id), PROCESS_LOOKUP_DELAY_MS)
@@ -395,6 +417,7 @@ export const appStore = {
     if (activeId === id) activeId = consoles[Math.min(index, consoles.length - 1)]?.id ?? null
     const confirmCloseId = state.confirmCloseId === id ? null : state.confirmCloseId
     dropLastOutput(id)
+    pendingCommands.delete(id)
     if (state.explain?.consoleId === id) appStore.closeExplain()
     setState({ consoles, activeId, confirmCloseId })
     if (consoles.length === 0) window.termia.app.closeWindow()

@@ -95,6 +95,36 @@ describe('appStore', () => {
   })
 })
 
+describe('retomar una sesión', () => {
+  const ID = '0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+  const session = (over: Record<string, unknown> = {}) => ({ id: ID, title: 't', cwd: '/proj', branch: null, updatedAt: 1, ...over })
+
+  it('un id que no es UUID no abre nada', async () => {
+    const store = await loadStore()
+    await store.resumeSession(session({ id: 'no-uuid' }))
+    expect(termia.pty.spawn).not.toHaveBeenCalled()
+  })
+
+  it('abre la consola en la carpeta y escribe el comando solo en el primer prompt', async () => {
+    const store = await loadStore()
+    await store.resumeSession(session())
+    expect(termia.pty.spawn).toHaveBeenCalledWith({ cols: 80, rows: 24, cwd: '/proj' })
+    expect(termia.pty.write).not.toHaveBeenCalled()
+    store.dispatch('id-1', { type: 'promptStart' })
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', `claude --resume ${ID}\r`)
+    store.dispatch('id-1', { type: 'promptStart' })
+    expect(termia.pty.write).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin carpeta en la sesión usa la raíz del proyecto activo', async () => {
+    const store = await loadStore()
+    await store.addConsole('/raiz')
+    store.dispatch('id-1', { type: 'project', project: { root: '/raiz', name: 'raiz', inRepo: false } })
+    await store.resumeSession(session({ cwd: null }))
+    expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24, cwd: '/raiz' })
+  })
+})
+
 describe('avisos de Claude Code', () => {
   const blocked = { type: 'claudeStatus' as const, status: { state: 'blocked' as const, kind: 'permission' as const, msg: 'Bash(npm test)' } }
   const done = { type: 'claudeStatus' as const, status: { state: 'done' as const, msg: 'Listo' } }
