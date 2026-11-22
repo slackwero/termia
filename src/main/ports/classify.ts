@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import type { DockerContainer, PortAction, PortGroup } from '../../shared/ports'
+import { isContainerName, type DockerContainer, type PortAction, type PortGroup } from '../../shared/ports'
 
 export interface ProcInfo {
   ppid: number
@@ -27,12 +27,20 @@ export function parsePsProcs(stdout: string): Map<number, ProcInfo> {
   return out
 }
 
+// `docker ps` junta con comas el nombre del contenedor y sus alias de `--link`
+// (`web/db`): solo el nombre propio, sin «/», sirve para `docker stop`. Si no hay
+// uno válido, el puerto queda sin acción.
+function ownName(names: string | undefined): string | null {
+  return (names ?? '').split(',').find((n) => isContainerName(n)) ?? null
+}
+
 // Lee `docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}'`: puerto TCP del
 // host → contenedor. Los puertos sin publicar (`3306/tcp`) y los UDP no cuentan.
 export function parseDockerPs(stdout: string): Map<number, DockerContainer> {
   const out = new Map<number, DockerContainer>()
   for (const line of stdout.split('\n')) {
-    const [name, image, ports] = line.split('\t')
+    const [names, image, ports] = line.split('\t')
+    const name = ownName(names)
     if (!name || image === undefined || !ports) continue
     for (const mapping of ports.split(',')) {
       const m = /:(\d{1,5})(?:-(\d{1,5}))?->[\d-]+\/tcp\s*$/.exec(mapping.trim())

@@ -47,3 +47,9 @@ export interface RouterResult {
   error: string | null
   readAt: number | null // cuándo se leyeron las reglas (ms); null si no hubo lectura
 }
+
+// Nombre de un contenedor de Docker: lo único que se le pasa a `docker stop`.
+const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
+export function isContainerName(x: unknown): x is string {
+  return typeof x === 'string' && CONTAINER_NAME.test(x)
+}

@@ -1,4 +1,5 @@
 import { isPaletteColor } from '../shared/palette'
+import { isContainerName } from '../shared/ports'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { ExplainRequest } from '../shared/explain'
 import type { ServiceAction } from '../shared/system'
@@ -178,7 +179,7 @@ export function asPort(x: unknown): number {
 
 // Nombres de contenedor de Docker: así no llega nada raro a `docker stop`.
 export function asContainerName(x: unknown): string {
-  if (typeof x !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(x)) throw new InvalidInputError('contenedor inválido')
+  if (!isContainerName(x)) throw new InvalidInputError('contenedor inválido')
   return x
 }
 

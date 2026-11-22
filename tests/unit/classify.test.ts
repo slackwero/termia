@@ -48,6 +48,25 @@ describe('parseDockerPs', () => {
   })
 })
 
+describe('parseDockerPs con nombres raros', () => {
+  it('con --link usa el nombre propio del contenedor, no los alias con «/» ni la coma', () => {
+    const out = ['db,web/db\tmysql:8.0\t0.0.0.0:3307->3306/tcp', 'web/cache,cache\tredis\t0.0.0.0:6380->6379/tcp'].join('\n')
+    const map = parseDockerPs(out)
+    expect(map.get(3307)).toEqual({ name: 'db', image: 'mysql:8.0' })
+    expect(map.get(6380)).toEqual({ name: 'cache', image: 'redis' })
+  })
+
+  it('un nombre que no es de Docker (secuencias de escape, espacios, demasiado largo) no se acepta', () => {
+    const out = [
+      '\u001b[31mdb\tmysql\t0.0.0.0:3307->3306/tcp',
+      'a b\tmysql\t0.0.0.0:3308->3306/tcp',
+      `${'x'.repeat(129)}\tmysql\t0.0.0.0:3309->3306/tcp`,
+      'solo/alias\tmysql\t0.0.0.0:3310->3306/tcp'
+    ].join('\n')
+    expect(parseDockerPs(out).size).toBe(0)
+  })
+})
+
 describe('isDockerBackend y appName', () => {
   it('reconoce el backend de Docker por nombre o ruta', () => {
     expect(isDockerBackend('com.docker.backend', '/Applications/Docker.app/Contents/MacOS/com.docker.backend')).toBe(true)
