@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from 'react'
+import type { ExplainEvent } from '../../../shared/explain'
 import type { PaletteColor } from '../../../shared/palette'
 import { quoteForCd } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
+import { dropLastOutput, getLastOutput } from '../terminal/commandOutput'
 import { getTerminal } from '../terminal/registry'
 import { claudeAlert, claudeNotice, needsAttention } from './claude'
 import {
+  canExplain,
   canUnloadSecrets,
   consoleReducer,
   initialConsoleState,
@@ -13,6 +16,17 @@ import {
   type ConsoleEvent,
   type ConsoleState
 } from './consoleState'
+
+// La explicación de Claude que muestra el panel sobre la barra de estado.
+export interface ExplainState {
+  consoleId: ConsoleId
+  commandLine: string
+  // Se conoce cuando start responde; hasta entonces es null.
+  requestId: string | null
+  status: 'running' | 'done' | 'error'
+  // La explicación (done) o el motivo del fallo (error).
+  text: string
+}
 
 export interface AppState {
   consoles: ConsoleState[]
@@ -30,6 +44,7 @@ export interface AppState {
   // La ventana tiene el foco y no está minimizada. Con la pestaña activa, define
   // qué consola está "a la vista" para los avisos de Claude Code.
   windowFocused: boolean
+  explain: ExplainState | null
 }
 
 function overridesFrom(snapshot: RoutesSnapshot): Record<string, PaletteColor> {
@@ -52,8 +67,15 @@ let state: AppState = {
   missing: {},
   colorOverrides: {},
   spawnError: null,
-  windowFocused: typeof document !== 'undefined' && document.hasFocus()
+  windowFocused: typeof document !== 'undefined' && document.hasFocus(),
+  explain: null
 }
+// Cada petición de explicación tiene un número: si el panel se cierra o se pide
+// otra mientras start no responde, la respuesta tardía se descarta y se cancela.
+let explainSeq = 0
+let explainListening = false
+// Eventos que llegaron antes de que start devolviera su requestId.
+const earlyExplainEvents = new Map<string, ExplainEvent>()
 const gitInFlight = new Set<ConsoleId>()
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
@@ -93,6 +115,20 @@ function placeOf(c: ConsoleState): string {
 
 function findConsole(id: ConsoleId | null): ConsoleState | undefined {
   return id ? state.consoles.find((c) => c.id === id) : undefined
+}
+
+function applyExplainEvent(e: ExplainEvent): void {
+  const ex = state.explain
+  if (!ex || ex.status !== 'running') return
+  if (ex.requestId === null) {
+    // start todavía no respondió: se guarda por si es el nuestro.
+    earlyExplainEvents.set(e.requestId, e)
+    return
+  }
+  if (e.requestId !== ex.requestId) return
+  setState({
+    explain: e.kind === 'done' ? { ...ex, status: 'done', text: e.text } : { ...ex, status: 'error', text: e.message }
+  })
 }
 
 async function lookupProcess(id: ConsoleId): Promise<void> {
@@ -238,6 +274,70 @@ export const appStore = {
     await appStore.checkMissing()
   },
 
+  // Pide a Claude que explique el último comando fallido de la consola. Una
+  // sola explicación a la vez: pedir otra reemplaza a la anterior.
+  async explainLast(id: ConsoleId): Promise<void> {
+    const c = findConsole(id)
+    if (!c || !canExplain(c) || !c.lastCommand) return
+    const last = c.lastCommand
+    if (!explainListening) {
+      explainListening = true
+      window.termia.explain.onEvent(applyExplainEvent)
+    }
+    const seq = ++explainSeq
+    earlyExplainEvents.clear()
+    const commandLine = last.commandLine ?? ''
+    setState({ explain: { consoleId: id, commandLine, requestId: null, status: 'running', text: '' } })
+    try {
+      const requestId = await window.termia.explain.start({
+        commandLine,
+        exitCode: last.exitCode,
+        cwd: c.cwd,
+        output: getLastOutput(id) ?? ''
+      })
+      if (seq !== explainSeq || !state.explain) {
+        window.termia.explain.cancel(requestId)
+        return
+      }
+      const early = earlyExplainEvents.get(requestId)
+      earlyExplainEvents.clear()
+      const running = { ...state.explain, requestId }
+      if (early?.kind === 'done') setState({ explain: { ...running, status: 'done', text: early.text } })
+      else if (early?.kind === 'error') setState({ explain: { ...running, status: 'error', text: early.message } })
+      else setState({ explain: running })
+    } catch (err) {
+      if (seq !== explainSeq) return
+      const message = err instanceof Error ? err.message : String(err)
+      setState({
+        explain: {
+          consoleId: id,
+          commandLine,
+          requestId: null,
+          status: 'error',
+          text: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+        }
+      })
+    }
+  },
+
+  // Cierra el panel. Si la explicación sigue en curso, la cancela.
+  closeExplain(): void {
+    const ex = state.explain
+    if (!ex) return
+    explainSeq++
+    if (ex.status === 'running' && ex.requestId) window.termia.explain.cancel(ex.requestId)
+    setState({ explain: null })
+  },
+
+  // Cancela la explicación en curso y deja el panel abierto con el aviso.
+  cancelExplain(): void {
+    const ex = state.explain
+    if (!ex || ex.status !== 'running') return
+    explainSeq++
+    if (ex.requestId) window.termia.explain.cancel(ex.requestId)
+    setState({ explain: { ...ex, status: 'error', text: 'Cancelado.' } })
+  },
+
   // Pide cerrar una consola. Si está ocupada, primero pide confirmación.
   async requestClose(id: ConsoleId): Promise<void> {
     const c = findConsole(id)
@@ -275,6 +375,8 @@ export const appStore = {
     let activeId = state.activeId
     if (activeId === id) activeId = consoles[Math.min(index, consoles.length - 1)]?.id ?? null
     const confirmCloseId = state.confirmCloseId === id ? null : state.confirmCloseId
+    dropLastOutput(id)
+    if (state.explain?.consoleId === id) appStore.closeExplain()
     setState({ consoles, activeId, confirmCloseId })
     if (consoles.length === 0) window.termia.app.closeWindow()
   },

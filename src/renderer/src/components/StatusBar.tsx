@@ -1,5 +1,5 @@
-import { formatDuration } from '../state/consoleState'
-import { useAppState } from '../state/store'
+import { canExplain, formatDuration } from '../state/consoleState'
+import { appStore, useAppState } from '../state/store'
 import { formatGitSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
@@ -37,6 +37,16 @@ export function StatusBar(): React.JSX.Element {
         </span>
       )}
       <span className="statusbar__spacer" />
+      {c && canExplain(c) && (
+        <button
+          className="statusbar__explain"
+          data-testid="statusbar-explain"
+          title="Pedirle a Claude que explique el error (⇧⌘E)"
+          onClick={() => void appStore.explainLast(c.id)}
+        >
+          Explicar
+        </button>
+      )}
       {last && (
         <span
           className={last.exitCode === 0 ? 'statusbar__ok' : 'statusbar__fail'}

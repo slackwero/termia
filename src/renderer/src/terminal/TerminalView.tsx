@@ -79,7 +79,7 @@ export function TerminalView({ id, nonce, active }: { id: ConsoleId; nonce: stri
       }
     }
 
-    const integration = installIntegration(term, (event) => appStore.dispatch(id, event), nonce)
+    const integration = installIntegration(term, (event) => appStore.dispatch(id, event), nonce, id)
 
     let unacked = 0
     const detach = attachTerminal(id, term, (data) => {

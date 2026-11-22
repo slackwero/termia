@@ -3,6 +3,7 @@ import { composeTabName } from '../../shared/naming'
 import type { MenuAction } from '../../shared/types'
 import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { ExplainPanel } from './components/ExplainPanel'
 import { RoutesView } from './components/routes/RoutesView'
 import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
@@ -37,6 +38,9 @@ function handleMenu(action: MenuAction): void {
       break
     case 'toggleSidebar':
       appStore.toggleSidebar()
+      break
+    case 'explainError':
+      if (activeId) void appStore.explainLast(activeId)
       break
   }
 }
@@ -141,6 +145,7 @@ export function App(): React.JSX.Element {
               <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={c.id === activeId} />
             ))}
           </div>
+          <ExplainPanel />
           <StatusBar />
         </main>
       </div>

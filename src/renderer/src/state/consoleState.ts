@@ -185,6 +185,13 @@ export function secretsLabel(secrets: LoadedSecret[]): string {
   return `Secretos cargados: ${secrets.map((x) => `${x.variable} (${x.name})`).join(', ')}`
 }
 
+// «Explicar» se ofrece en el prompt, tras un comando que falló. El 130 es
+// Ctrl-C: el usuario lo cortó, no hay error que explicar.
+export function canExplain(s: ConsoleState): boolean {
+  const last = s.lastCommand
+  return s.phase === 'prompt' && last !== null && last.exitCode !== 0 && last.exitCode !== 130
+}
+
 // "Descargar" escribe un comando en la consola: solo si está en el prompt y el
 // usuario no dejó nada escrito, la misma regla que decide si una ruta hace cd.
 export function canUnloadSecrets(s: ConsoleState): boolean {

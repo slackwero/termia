@@ -18,6 +18,14 @@ function fakeTermia() {
       onExit: vi.fn()
     },
     app: { closeWindow: vi.fn(), setBusyCount: vi.fn(), notifyClaude: vi.fn(), setAttentionCount: vi.fn() },
+    explain: {
+      start: vi.fn(async (_r: unknown) => 'req-1'),
+      cancel: vi.fn(),
+      onEvent: vi.fn((cb: (e: unknown) => void) => {
+        explainListener = cb
+        return () => {}
+      })
+    },
     projects: { resolve: vi.fn(async (cwd: string) => ({ root: cwd, name: 'x', inRepo: false })) },
     git: { status: vi.fn(async (_cwd: string): Promise<GitInfo | null> => null) },
     routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [] })) }
@@ -25,6 +33,7 @@ function fakeTermia() {
 }
 
 let termia: ReturnType<typeof fakeTermia>
+let explainListener: ((e: unknown) => void) | null = null
 
 async function loadStore() {
   vi.resetModules()
@@ -189,5 +198,126 @@ describe('avisos de Claude Code', () => {
       await store.refreshGit('id-1')
       expect(termia.git.status).toHaveBeenCalledTimes(2)
     })
+  })
+})
+
+describe('Explicar el último error', () => {
+  async function failedConsole() {
+    const store = await loadStore()
+    const out = await import('../../src/renderer/src/terminal/commandOutput')
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'cwd', cwd: '/tmp/p' })
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', { type: 'commandLine', commandLine: 'ls /no/existe' })
+    store.dispatch('id-1', { type: 'commandStart', at: 1 })
+    out.setLastOutput('id-1', 'ls: /no/existe: No such file or directory')
+    store.dispatch('id-1', { type: 'commandEnd', exitCode: 1, at: 5 })
+    store.dispatch('id-1', { type: 'promptStart' })
+    return { store, out }
+  }
+
+  it('explainLast manda el comando, el código, la carpeta y la salida', async () => {
+    const { store } = await failedConsole()
+    const p = store.explainLast('id-1')
+    expect(store.getState().explain).toMatchObject({ consoleId: 'id-1', status: 'running' })
+    await p
+    expect(termia.explain.start).toHaveBeenCalledWith({
+      commandLine: 'ls /no/existe',
+      exitCode: 1,
+      cwd: '/tmp/p',
+      output: 'ls: /no/existe: No such file or directory'
+    })
+    expect(store.getState().explain).toMatchObject({ requestId: 'req-1', status: 'running' })
+  })
+
+  it('sin salida guardada manda una cadena vacía', async () => {
+    const { store, out } = await failedConsole()
+    out.setLastOutput('id-1', null)
+    await store.explainLast('id-1')
+    expect(termia.explain.start).toHaveBeenCalledWith(expect.objectContaining({ output: '' }))
+  })
+
+  it('no hace nada si el último comando salió bien', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', { type: 'commandStart', at: 1 })
+    store.dispatch('id-1', { type: 'commandEnd', exitCode: 0, at: 2 })
+    store.dispatch('id-1', { type: 'promptStart' })
+    await store.explainLast('id-1')
+    expect(termia.explain.start).not.toHaveBeenCalled()
+    expect(store.getState().explain).toBeNull()
+  })
+
+  it('un evento done con su requestId pasa a done; el de otro id se ignora', async () => {
+    const { store } = await failedConsole()
+    await store.explainLast('id-1')
+    explainListener?.({ requestId: 'otro', kind: 'done', text: 'ajeno' })
+    expect(store.getState().explain?.status).toBe('running')
+    explainListener?.({ requestId: 'req-1', kind: 'done', text: 'Falta el archivo' })
+    expect(store.getState().explain).toMatchObject({ status: 'done', text: 'Falta el archivo' })
+  })
+
+  it('un evento error deja el mensaje', async () => {
+    const { store } = await failedConsole()
+    await store.explainLast('id-1')
+    explainListener?.({ requestId: 'req-1', kind: 'error', message: 'No encontré «claude» en el PATH' })
+    expect(store.getState().explain).toMatchObject({ status: 'error', text: 'No encontré «claude» en el PATH' })
+  })
+
+  it('un evento que llega antes que la respuesta de start no se pierde', async () => {
+    const { store } = await failedConsole()
+    termia.explain.start.mockImplementationOnce(async () => {
+      explainListener?.({ requestId: 'req-9', kind: 'done', text: 'rápido' })
+      return 'req-9'
+    })
+    await store.explainLast('id-1')
+    expect(store.getState().explain).toMatchObject({ status: 'done', text: 'rápido' })
+  })
+
+  it('closeExplain cancela si sigue en curso, y no si ya terminó', async () => {
+    const { store } = await failedConsole()
+    await store.explainLast('id-1')
+    store.closeExplain()
+    expect(termia.explain.cancel).toHaveBeenCalledWith('req-1')
+    expect(store.getState().explain).toBeNull()
+
+    await store.explainLast('id-1')
+    explainListener?.({ requestId: 'req-1', kind: 'done', text: 'x' })
+    store.closeExplain()
+    expect(termia.explain.cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('cerrar el panel mientras start no responde cancela la petición cuando llega', async () => {
+    const { store } = await failedConsole()
+    const p = store.explainLast('id-1')
+    store.closeExplain()
+    await p
+    expect(termia.explain.cancel).toHaveBeenCalledWith('req-1')
+    expect(store.getState().explain).toBeNull()
+  })
+
+  it('cancelExplain cancela y deja el panel con el aviso', async () => {
+    const { store } = await failedConsole()
+    await store.explainLast('id-1')
+    store.cancelExplain()
+    expect(termia.explain.cancel).toHaveBeenCalledWith('req-1')
+    expect(store.getState().explain).toMatchObject({ status: 'error', text: 'Cancelado.' })
+  })
+
+  it('si start falla, el panel muestra el error', async () => {
+    const { store } = await failedConsole()
+    termia.explain.start.mockRejectedValueOnce(new Error('petición inválida'))
+    await store.explainLast('id-1')
+    expect(store.getState().explain).toMatchObject({ status: 'error' })
+  })
+
+  it('al cerrar la consola se descarta su salida y se cierra su panel', async () => {
+    const { store, out } = await failedConsole()
+    await store.explainLast('id-1')
+    store.removeConsole('id-1')
+    expect(out.getLastOutput('id-1')).toBeNull()
+    expect(store.getState().explain).toBeNull()
+    expect(termia.explain.cancel).toHaveBeenCalledWith('req-1')
   })
 })

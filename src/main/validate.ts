@@ -76,6 +76,13 @@ export function asNonNegativeInt(x: unknown): number {
   return x
 }
 
+const MAX_CLIPBOARD = 100_000
+
+export function asClipboardText(x: unknown): string {
+  if (typeof x !== 'string' || x.length > MAX_CLIPBOARD) throw new InvalidInputError('texto inválido')
+  return x
+}
+
 const MAX_URL = 2048
 
 // Solo enlaces web: un file:// o un esquema de otra app abierto desde un

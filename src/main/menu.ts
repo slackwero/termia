@@ -41,6 +41,7 @@ export function buildAppMenu(send: (action: MenuAction) => void, opts: { isPacka
         item('close-console', 'Cerrar consola', 'CmdOrCtrl+W', { type: 'closeConsole' }),
         { type: 'separator' },
         item('clear', 'Limpiar', 'CmdOrCtrl+K', { type: 'clear' }),
+        item('explain-error', 'Explicar el último error', 'CmdOrCtrl+Shift+E', { type: 'explainError' }),
         { type: 'separator' },
         item('prev-tab', 'Consola anterior', 'CmdOrCtrl+Shift+[', { type: 'prevTab' }),
         item('next-tab', 'Consola siguiente', 'CmdOrCtrl+Shift+]', { type: 'nextTab' }),

@@ -66,6 +66,8 @@ export interface TermiaAppApi {
   notifyClaude(n: ClaudeNoticeRequest): void
   // El número del Dock: consolas que esperan al usuario.
   setAttentionCount(n: number): void
+  // Copia texto al portapapeles del sistema (máximo 100 000 caracteres).
+  copyText(text: string): void
 }
 
 export interface TermiaApi {

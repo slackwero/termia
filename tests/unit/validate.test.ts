@@ -5,6 +5,7 @@ import {
   asConsoleId,
   asDimension,
   asExplainRequest,
+  asClipboardText,
   asExternalUrl,
   asFavoritePatch,
   asPathList,
@@ -103,5 +104,14 @@ describe('asClaudeNotice', () => {
     expect(() => asExplainRequest({ ...ok, output: 'a'.repeat(20001) })).toThrow()
     expect(() => asExplainRequest({ ...ok, cwd: 'relativa' })).toThrow()
     expect(() => asExplainRequest(null)).toThrow()
+  })
+})
+
+describe('asClipboardText', () => {
+  it('deja pasar texto de hasta 100 000 caracteres y rechaza el resto', () => {
+    expect(asClipboardText('hola')).toBe('hola')
+    expect(asClipboardText('a'.repeat(100_000))).toHaveLength(100_000)
+    expect(() => asClipboardText('a'.repeat(100_001))).toThrow()
+    expect(() => asClipboardText(5)).toThrow()
   })
 })

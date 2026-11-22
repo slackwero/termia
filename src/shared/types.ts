@@ -62,5 +62,6 @@ export type MenuAction =
   | { type: 'nextTab' }
   | { type: 'clear' }
   | { type: 'toggleSidebar' }
+  | { type: 'explainError' }
 
 export type RendererKind = 'webgl' | 'dom'

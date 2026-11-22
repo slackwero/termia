@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canExplain,
   canUnloadSecrets,
   consoleReducer,
   formatDuration,
@@ -219,5 +220,24 @@ describe('Claude Code en la consola', () => {
     const terminada = consoleReducer(esperando, { type: 'exited', exitCode: 0 })
     expect(terminada.claude).toBeNull()
     expect(consoleReducer(terminada, { type: 'claudeStatus', status: blocked }).claude).toBeNull()
+  })
+})
+
+describe('canExplain', () => {
+  const ended = (code: number) => consoleReducer(s2, { type: 'commandEnd', exitCode: code, at: 20 })
+  const atPrompt = (code: number) => consoleReducer(ended(code), { type: 'promptStart' })
+
+  it('es verdadero en el prompt tras un comando que falló', () => {
+    expect(canExplain(atPrompt(1))).toBe(true)
+  })
+
+  it('es falso con código 0 y con 130 (Ctrl-C)', () => {
+    expect(canExplain(atPrompt(0))).toBe(false)
+    expect(canExplain(atPrompt(130))).toBe(false)
+  })
+
+  it('es falso con un comando en curso y sin comando previo', () => {
+    expect(canExplain(consoleReducer(atPrompt(1), { type: 'commandStart', at: 30 }))).toBe(false)
+    expect(canExplain(s1)).toBe(false)
   })
 })

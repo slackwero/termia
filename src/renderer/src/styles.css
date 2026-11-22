@@ -791,3 +791,69 @@ button {
 .statusbar__fail {
   color: var(--fail);
 }
+
+/* Botón «Explicar» de la barra de estado y panel con la explicación de Claude */
+.statusbar__explain {
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--claude);
+  font: inherit;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.statusbar__explain:hover {
+  background: var(--bg-hover);
+}
+
+.explain {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: 40%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--border-strong);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.explain__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+
+.explain__title {
+  flex: 0 0 auto;
+  color: var(--claude);
+  font-weight: 600;
+}
+
+.explain__command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.explain__body {
+  min-height: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  user-select: text;
+  line-height: 1.45;
+}
+
+.explain__body--error {
+  color: var(--fail);
+}

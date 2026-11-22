@@ -1,4 +1,4 @@
-import { ipcMain, shell, type WebContents } from 'electron'
+import { clipboard, ipcMain, shell, type WebContents } from 'electron'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
@@ -9,6 +9,7 @@ import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
 import {
   asClaudeNotice,
+  asClipboardText,
   InvalidInputError,
   asAbsolutePath,
   asConsoleId,
@@ -59,6 +60,7 @@ export function registerAppIpc(
   onChannel(isTrusted, 'app:openExternal', (url) => {
     void shell.openExternal(asExternalUrl(url))
   })
+  onChannel(isTrusted, 'app:copyText', (text) => clipboard.writeText(asClipboardText(text)))
   onChannel(isTrusted, 'app:closeWindow', () => deps.closeWindow())
   onChannel(isTrusted, 'app:setBusyCount', (n) => deps.setBusyCount(asNonNegativeInt(n)))
   onChannel(isTrusted, 'app:notifyClaude', (n) => deps.notifyClaude(asClaudeNotice(n)))
