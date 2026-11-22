@@ -39,6 +39,13 @@ const api: TermiaApi = {
   sessions: {
     list: (root) => ipcRenderer.invoke('sessions:list', root)
   },
+  system: {
+    snapshot: () => ipcRenderer.invoke('system:snapshot'),
+    setAwake: (on) => ipcRenderer.invoke('system:setAwake', on),
+    terminate: (pid) => ipcRenderer.invoke('system:terminate', pid),
+    service: (index, action) => ipcRenderer.invoke('system:service', index, action),
+    onChange: (cb) => subscribe('system:changed', cb)
+  },
   projects: {
     resolve: (cwd) => ipcRenderer.invoke('projects:resolve', cwd)
   },

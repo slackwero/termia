@@ -4,11 +4,15 @@ import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerSessionsIpc } from './ipc'
+import { registerAppIpc, registerExplainIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
 import { ClaudeExplainer } from './claude/ClaudeExplainer'
+import { CaffeinateManager, spawnCaffeinate } from './system/CaffeinateManager'
+import { ServicesManager } from './system/ServicesManager'
+import { SystemService } from './system/SystemService'
+import { loadLocalConfig } from './config/localConfig'
 import { ClaudeSessions } from './claude/sessions'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
@@ -131,6 +135,26 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => explainer.disposeAll())
   registerExplainIpc(explainer, isTrusted)
   registerSessionsIpc(new ClaudeSessions({ projectsDir: join(homedir(), '.claude', 'projects') }), isTrusted)
+  // Sistema: el caffeinate propio, quién mantiene despierta la Mac y los servicios
+  // de config.json. Al salir se matan el caffeinate y las acciones en curso.
+  const system: SystemService = new SystemService({
+    caffeinate: new CaffeinateManager({ spawnCaffeinate: () => spawnCaffeinate(), run: runCommand, selfPid: process.pid }),
+    services: new ServicesManager({
+      run: runCommand,
+      tools: toolEnv,
+      loadConfig: () => loadLocalConfig(app.getPath('userData')),
+      onChange: () => void system.notify()
+    }),
+    emit: (s) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('system:changed', s)
+    }
+  })
+  system.start()
+  app.on('will-quit', () => {
+    system.stop()
+    system.dispose()
+  })
+  registerSystemIpc(system, isTrusted)
   registerProjectsIpc(new ProjectResolver({ runGit: defaultRunGit, home: homedir() }), isTrusted)
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)

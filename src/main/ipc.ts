@@ -5,6 +5,7 @@ import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
+import type { SystemService } from './system/SystemService'
 import type { ProjectResolver } from './projects/ProjectResolver'
 import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
@@ -14,6 +15,8 @@ import {
   InvalidInputError,
   asAbsolutePath,
   asOptionalAbsolutePath,
+  asPid,
+  asServiceAction,
   asGitStatusOptions,
   asConsoleId,
   asDimension,
@@ -109,6 +112,20 @@ export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: Sender
 
 export function registerSessionsIpc(sessions: ClaudeSessions, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'sessions:list', (root) => sessions.list(asOptionalAbsolutePath(root)))
+}
+
+export function registerSystemIpc(system: SystemService, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'system:snapshot', () => system.snapshot())
+  handleChannel(isTrusted, 'system:setAwake', (on) => {
+    if (typeof on !== 'boolean') throw new InvalidInputError('valor inválido')
+    return system.setAwake(on)
+  })
+  handleChannel(isTrusted, 'system:terminate', (pid) => system.terminate(asPid(pid)))
+  handleChannel(isTrusted, 'system:service', (index, action) => {
+    const i = asNonNegativeInt(index)
+    if (i >= 100) throw new InvalidInputError('servicio inválido')
+    return system.service(i, asServiceAction(action))
+  })
 }
 
 export function registerPtyIpc(

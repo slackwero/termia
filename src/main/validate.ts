@@ -1,6 +1,7 @@
 import { isPaletteColor } from '../shared/palette'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { ExplainRequest } from '../shared/explain'
+import type { ServiceAction } from '../shared/system'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
@@ -163,4 +164,16 @@ export function asExplainRequest(x: unknown): ExplainRequest {
 export function asRequestId(x: unknown): string {
   if (typeof x !== 'string' || x.length === 0 || x.length > 100) throw new InvalidInputError('id inválido')
   return x
+}
+
+export function asPid(x: unknown): number {
+  if (typeof x !== 'number' || !Number.isInteger(x) || x < 2 || x > 4_194_304) throw new InvalidInputError('pid inválido')
+  return x
+}
+
+const SERVICE_ACTIONS: readonly string[] = ['start', 'stop', 'detail']
+
+export function asServiceAction(x: unknown): ServiceAction {
+  if (typeof x !== 'string' || !SERVICE_ACTIONS.includes(x)) throw new InvalidInputError('acción inválida')
+  return x as ServiceAction
 }

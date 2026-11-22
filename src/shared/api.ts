@@ -2,6 +2,7 @@ import type { ExplainEvent, ExplainRequest } from './explain'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { ClaudeSession } from './sessions'
+import type { ServiceAction, SystemSnapshot } from './system'
 import type {
   ConsoleId,
   FavoritePatch,
@@ -80,6 +81,13 @@ export interface TermiaApi {
     onEvent(cb: (e: ExplainEvent) => void): Unsubscribe
   }
   sessions: { list(root: string | null): Promise<ClaudeSession[]> }
+  system: {
+    snapshot(): Promise<SystemSnapshot>
+    setAwake(on: boolean): Promise<SystemSnapshot>
+    terminate(pid: number): Promise<SystemSnapshot>
+    service(index: number, action: ServiceAction): Promise<SystemSnapshot>
+    onChange(cb: (s: SystemSnapshot) => void): Unsubscribe
+  }
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
   limits: TermiaLimitsApi
