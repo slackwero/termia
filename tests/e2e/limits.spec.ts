@@ -13,7 +13,11 @@ test('la barra superior muestra los límites de Claude', async () => {
   const limits = win.locator('[data-testid="limits"]')
   await expect(limits).toContainText('42 %')
   await expect(limits).toContainText('18 %')
-  await expect(limits).toContainText('dato de hace un momento')
+  // La mascota de Claude Code en vez de la palabra, y la antigüedad del dato solo al pasar el mouse.
+  await expect(limits.getByRole('img', { name: 'Claude' })).toBeVisible()
+  await expect(limits).not.toContainText('Claude')
+  await expect(limits).not.toContainText('dato de')
+  await expect(limits).toHaveAttribute('title', 'Límites de Claude, dato de hace un momento')
   await closeApp(app)
 })
 

@@ -67,6 +67,16 @@ test('Puertos: el router arriba, lo tuyo con su acción y abrir un puerto con co
   await expect(protectedRule.getByRole('button', { name: 'Cerrar' })).toHaveCount(0)
   await expect(view).toContainText('Reglas leídas hace un momento')
 
+  // Una línea a todo el ancho separa el router (internet) de lo que escucha en esta Mac.
+  const router = view.locator('[data-testid="ports-section-router"]')
+  const line = await router.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { style: cs.borderBottomStyle, width: el.getBoundingClientRect().width }
+  })
+  expect(line.style).toBe('solid')
+  const sidebarWidth = await win.locator('[data-testid="sidebar"]').evaluate((el) => el.clientWidth)
+  expect(line.width).toBe(sidebarWidth)
+
   // Lo lanzado desde una consola es tuyo, con su consola y Terminar.
   const row = view.locator('[data-testid="ports-section-tuyo"] [data-testid="port"]').filter({ hasText: String(port) })
   await expect(row).toContainText('solo esta Mac')

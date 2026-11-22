@@ -88,7 +88,7 @@ export function RouterSection(p: {
   }
 
   return (
-    <section className="ports__section" data-testid="ports-section-router">
+    <section className="ports__section ports__section--router" data-testid="ports-section-router">
       <div className="ports__heading-row">
         <h3 className="ports__heading">Router</h3>
         <button className="button button--small ports__reread" disabled={p.busy} onClick={p.onReread}>

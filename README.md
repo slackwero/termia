@@ -18,7 +18,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - Un clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada.
   - ⌘ clic abre siempre una consola nueva.
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
-- **Límites de uso de Claude** en la barra superior, con la antigüedad del dato (ver más abajo cómo activarlos).
+- **Límites de uso de Claude** en la barra superior, junto a Clawd, la mascota de Claude Code. La antigüedad del dato aparece al pasar el mouse (ver más abajo cómo activarlos).
 - **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y GitLab (secciones siguientes).
 - **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
 - **App instalable:** un `.app` que se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.

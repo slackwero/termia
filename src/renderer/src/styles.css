@@ -12,6 +12,8 @@
   --disabled: #4a515b;
   --accent: #4fd1c5;
   --claude: #f2b366;
+  /* El naranja de Clawd, la mascota de Claude Code. */
+  --clawd: #d77757;
   --ok: #6fd59a;
   --fail: #f5876b;
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
@@ -93,9 +95,9 @@ button {
   gap: 4px 18px;
 }
 
-.limits__label {
-  color: var(--text-2);
-  font-weight: 500;
+.limits__mascot {
+  flex-shrink: 0;
+  color: var(--clawd);
 }
 
 .limits__age {
@@ -1078,6 +1080,14 @@ button {
 /* Vista Puertos */
 .ports__section {
   padding: 4px 0 8px;
+}
+
+/* El router es lo expuesto a internet: una línea a todo el ancho lo separa de lo
+   que escucha en esta Mac. */
+.ports__section--router {
+  margin-bottom: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-strong);
 }
 
 .ports__heading-row {
