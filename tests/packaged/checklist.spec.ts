@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { NO_WINDOW_RESTORE } from '../support/electron'
 
 // La revisión "manual" del plan (tarea 13), hecha con Playwright sobre la app
 // empaquetada: lo que una persona probaría en una terminal nueva.
@@ -17,6 +18,7 @@ async function launch(): Promise<{ app: ElectronApplication; win: Page; home: st
   const userData = realpathSync(mkdtempSync(join(tmpdir(), 'termia-check-data-')))
   const app = await electron.launch({
     executablePath: APP,
+    args: NO_WINDOW_RESTORE,
     env: {
       HOME: home,
       USER: process.env.USER ?? '',

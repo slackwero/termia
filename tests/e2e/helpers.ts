@@ -2,6 +2,7 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
 import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { NO_WINDOW_RESTORE } from '../support/electron'
 
 export interface LaunchedApp {
   app: ElectronApplication
@@ -63,7 +64,7 @@ export async function launchApp(
   // que ve el proceso principal: una app que de verdad no abre su ventana falla
   // igual en el segundo intento.
   for (let attempt = 1; ; attempt++) {
-    const app = await electron.launch({ args: [resolve(__dirname, '../..')], env, timeout: 30_000 })
+    const app = await electron.launch({ args: [resolve(__dirname, '../..'), ...NO_WINDOW_RESTORE], env, timeout: 30_000 })
     try {
       const win = await app.firstWindow({ timeout: 15_000 })
       await win.waitForLoadState('domcontentloaded')

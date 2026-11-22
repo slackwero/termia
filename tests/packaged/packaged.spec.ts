@@ -2,6 +2,7 @@ import { _electron as electron, test, expect } from '@playwright/test'
 import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { NO_WINDOW_RESTORE } from '../support/electron'
 
 // La variante de prueba (electron-builder.test.yml): igual a la real, con la
 // inspección encendida para que Playwright pueda manejarla.
@@ -15,6 +16,7 @@ test('la app empaquetada arranca con la integración y el entorno de una termina
   const userData = realpathSync(mkdtempSync(join(tmpdir(), 'termia-pkg-data-')))
   const app = await electron.launch({
     executablePath: APP,
+    args: NO_WINDOW_RESTORE,
     env: {
       HOME: home,
       USER: process.env.USER ?? '',
