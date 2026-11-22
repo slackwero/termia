@@ -8,8 +8,9 @@ describe('testOverrides', () => {
   it('lee las variables si se permiten', () => {
     expect(testOverrides({ TERMIA_CLAUDE_BIN: '/x' }, true)).toEqual({ claudeBin: '/x' })
     expect(
-      testOverrides({ TERMIA_GH_BIN: '/g', TERMIA_SECURITY_BIN: '/s', TERMIA_GITLAB_API: 'http://127.0.0.1:1' }, true)
-    ).toEqual({ ghBin: '/g', securityBin: '/s', gitlabApiBase: 'http://127.0.0.1:1' })
+      testOverrides({ TERMIA_SECURITY_BIN: '/s', TERMIA_GITLAB_BASE: 'http://127.0.0.1:1', TERMIA_GITLAB_CALLBACK_PORT: '7999' }, true)
+    ).toEqual({ securityBin: '/s', gitlabBase: 'http://127.0.0.1:1', gitlabCallbackPort: 7999 })
+    expect(testOverrides({ TERMIA_GITLAB_CALLBACK_PORT: 'x' }, true)).toEqual({})
   })
   it('lee el docker falso y las IPv4 de prueba', () => {
     expect(testOverrides({ TERMIA_DOCKER_BIN: '/d', TERMIA_LOCAL_ADDRESSES: '192.0.2.5, 192.0.2.6' }, true)).toEqual({

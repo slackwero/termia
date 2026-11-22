@@ -1,0 +1,225 @@
+import type { GitlabConnectResult, GitlabOverview } from '../../shared/gitlab'
+import type { ConfigResult } from '../config/localConfig'
+import type { runCommand } from '../exec/run'
+import type { ToolEnv } from '../exec/toolEnv'
+import type { TestOverrides } from '../testOverrides'
+import { fetchMyMergeRequests, fetchUser, GitlabApiError, GitlabAuthError, type ApiAuth } from './api'
+import { deleteSecret, OAUTH_ITEM, patItem, readSecret, saveSecret } from './keychain'
+import { authorizeUrl, exchangeCode, pkce, refreshTokens, revokeToken, waitForCallback } from './oauth'
+
+const CACHE_MS = 15_000
+const EXPIRY_MARGIN_MS = 60_000
+const CALLBACK_TIMEOUT_MS = 5 * 60_000
+const DEFAULT_BASE = 'https://gitlab.com'
+const DEFAULT_PORT = 7181
+const SECURITY_BIN = '/usr/bin/security'
+
+interface Deps {
+  run: typeof runCommand
+  tools: ToolEnv
+  loadConfig: () => Promise<ConfigResult>
+  overrides: TestOverrides
+  openExternal: (url: string) => void
+  focusApp: () => void
+  fetch?: typeof fetch
+  now?: () => number
+}
+
+type Auth = (ApiAuth & { via: 'oauth' | 'pat' }) | 'none' | 'rejected'
+
+function messageOf(e: unknown): string {
+  if (e instanceof GitlabAuthError) return 'GitLab rechazó la autorización'
+  if (e instanceof GitlabApiError || e instanceof Error) return e.message
+  return 'No se pudo conectar con GitLab'
+}
+
+// GitLab global: tus merge requests abiertos en gitlab.com. Conecta con OAuth
+// (PKCE y vuelta a 127.0.0.1); el token de acceso vive en memoria y el refresh
+// token en el Llavero. Sin OAuth, sirve de respaldo un token personal guardado
+// con termia-secreto.
+export class GitlabService {
+  private readonly now: () => number
+  private readonly fetch: typeof fetch
+  private access: { token: string; expiresAt: number } | null = null
+  private user: string | null = null
+  private cache: { until: number; value: GitlabOverview } | null = null
+  private inflight: Promise<GitlabOverview> | null = null
+  private connecting: { abort: AbortController; done: Promise<unknown> } | null = null
+
+  constructor(private readonly d: Deps) {
+    this.now = d.now ?? Date.now
+    this.fetch = d.fetch ?? fetch
+  }
+
+  private get base(): string {
+    return this.d.overrides.gitlabBase ?? DEFAULT_BASE
+  }
+
+  private get port(): number {
+    return this.d.overrides.gitlabCallbackPort ?? DEFAULT_PORT
+  }
+
+  private get redirectUri(): string {
+    return `http://127.0.0.1:${this.port}/callback`
+  }
+
+  private get security(): string {
+    return this.d.overrides.securityBin ?? SECURITY_BIN
+  }
+
+  // `fresh` salta el caché de 15 s (el botón Actualizar). Dos pedidos a la vez
+  // comparten la misma carga: una renovación doble gastaría el refresh token.
+  overview(opts: { fresh?: boolean } = {}): Promise<GitlabOverview> {
+    if (!opts.fresh && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
+    if (this.inflight) return this.inflight
+    const p = this.load()
+      .then((value) => {
+        // Desconectado o rechazado no se guarda: al conectar, el próximo pedido lo ve.
+        this.cache = value.status === 'ok' || value.status === 'error' ? { until: this.now() + CACHE_MS, value } : null
+        return value
+      })
+      .finally(() => {
+        this.inflight = null
+      })
+    this.inflight = p
+    return p
+  }
+
+  private async load(): Promise<GitlabOverview> {
+    const { config } = await this.d.loadConfig()
+    const canConnect = config.gitlab.appId !== null
+    try {
+      let auth = await this.auth(config.gitlab.appId, config.gitlab.secret, false)
+      for (let attempt = 0; ; attempt++) {
+        if (auth === 'none') return { status: 'disconnected', canConnect }
+        if (auth === 'rejected') return { status: 'rejected' }
+        try {
+          return await this.list(auth)
+        } catch (e) {
+          if (!(e instanceof GitlabAuthError)) throw e
+          // Un 401 con OAuth: se renueva una vez y se reintenta. Con token personal, no hay arreglo.
+          if (auth.via === 'pat' || attempt > 0) {
+            if (auth.via === 'oauth') await this.forgetOAuth()
+            return { status: 'rejected' }
+          }
+          auth = await this.auth(config.gitlab.appId, config.gitlab.secret, true)
+        }
+      }
+    } catch (e) {
+      return { status: 'error', user: this.user, message: messageOf(e) }
+    }
+  }
+
+  private async list(auth: ApiAuth & { via: 'oauth' | 'pat' }): Promise<GitlabOverview> {
+    const api = { fetch: this.fetch, apiBase: `${this.base}/api/v4`, auth }
+    this.user ??= await fetchUser(api)
+    const mrs = await fetchMyMergeRequests(api)
+    return { status: 'ok', user: this.user, via: auth.via, mrs }
+  }
+
+  // El token con que se habla con GitLab: el de acceso en memoria si sigue
+  // vigente; si no, uno nuevo con el refresh token; si no, el token personal.
+  private async auth(appId: string | null, secret: string, force: boolean): Promise<Auth> {
+    if (!force && this.access && this.now() < this.access.expiresAt - EXPIRY_MARGIN_MS) {
+      return { kind: 'oauth', via: 'oauth', token: this.access.token }
+    }
+    this.access = null
+    const env = await this.d.tools.env()
+    const refresh = appId ? await readSecret(this.d.run, this.security, OAUTH_ITEM, env) : null
+    if (appId && refresh) {
+      let tokens
+      try {
+        tokens = await refreshTokens(this.fetch, { base: this.base, appId, refreshToken: refresh, redirectUri: this.redirectUri })
+      } catch (e) {
+        if (!(e instanceof GitlabAuthError)) throw e
+        await this.forgetOAuth()
+        return 'rejected'
+      }
+      // GitLab ya invalidó el refresh anterior: el nuevo se guarda antes de usar el acceso.
+      await saveSecret(this.d.run, this.security, OAUTH_ITEM, tokens.refreshToken)
+      this.access = { token: tokens.accessToken, expiresAt: this.now() + tokens.expiresIn * 1000 }
+      return { kind: 'oauth', via: 'oauth', token: tokens.accessToken }
+    }
+    const pat = await readSecret(this.d.run, this.security, patItem(secret), env)
+    return pat ? { kind: 'pat', via: 'pat', token: pat } : 'none'
+  }
+
+  private async forgetOAuth(): Promise<void> {
+    this.access = null
+    this.user = null
+    await deleteSecret(this.d.run, this.security, OAUTH_ITEM)
+  }
+
+  // Abre GitLab en el navegador y espera la vuelta. Un segundo Conectar cancela
+  // al primero y espera a que suelte el puerto.
+  async connect(): Promise<GitlabConnectResult> {
+    if (this.connecting) {
+      this.connecting.abort.abort()
+      await this.connecting.done
+    }
+    const abort = new AbortController()
+    const done = this.runConnect(abort.signal)
+    this.connecting = { abort, done }
+    try {
+      return await done
+    } finally {
+      if (this.connecting?.done === done) this.connecting = null
+    }
+  }
+
+  cancelConnect(): void {
+    this.connecting?.abort.abort()
+  }
+
+  private async runConnect(signal: AbortSignal): Promise<GitlabConnectResult> {
+    const { config } = await this.d.loadConfig()
+    const appId = config.gitlab.appId
+    if (!appId) return { ok: false, message: 'Falta gitlab.aplicacion en config.json' }
+    const { verifier, challenge, state } = pkce()
+    const url = authorizeUrl({ base: this.base, appId, redirectUri: this.redirectUri, state, challenge })
+    let callback
+    try {
+      callback = await waitForCallback({
+        port: this.port,
+        state,
+        timeoutMs: CALLBACK_TIMEOUT_MS,
+        signal,
+        onListening: () => this.d.openExternal(url)
+      })
+    } catch (e) {
+      return { ok: false, message: messageOf(e) }
+    }
+    try {
+      const tokens = await exchangeCode(this.fetch, { base: this.base, appId, code: callback.code, verifier, redirectUri: this.redirectUri })
+      const user = await fetchUser({ fetch: this.fetch, apiBase: `${this.base}/api/v4`, auth: { kind: 'oauth', token: tokens.accessToken } })
+      await saveSecret(this.d.run, this.security, OAUTH_ITEM, tokens.refreshToken)
+      this.access = { token: tokens.accessToken, expiresAt: this.now() + tokens.expiresIn * 1000 }
+      this.user = user
+      this.cache = null
+      callback.finish(true)
+      this.d.focusApp()
+      return { ok: true, overview: await this.overview({ fresh: true }) }
+    } catch (e) {
+      callback.finish(false)
+      return { ok: false, message: messageOf(e) }
+    }
+  }
+
+  // Revoca en GitLab (si falla, da igual) y borra del Llavero la conexión OAuth y
+  // el token personal de respaldo.
+  async disconnect(): Promise<GitlabOverview> {
+    this.cancelConnect()
+    const { config } = await this.d.loadConfig()
+    const env = await this.d.tools.env()
+    const refresh = await readSecret(this.d.run, this.security, OAUTH_ITEM, env)
+    if (refresh && config.gitlab.appId) {
+      await revokeToken(this.fetch, { base: this.base, appId: config.gitlab.appId, token: refresh })
+    }
+    await deleteSecret(this.d.run, this.security, OAUTH_ITEM)
+    await deleteSecret(this.d.run, this.security, patItem(config.gitlab.secret))
+    this.access = null
+    this.user = null
+    this.cache = null
+    return { status: 'disconnected', canConnect: config.gitlab.appId !== null }
+  }
+}

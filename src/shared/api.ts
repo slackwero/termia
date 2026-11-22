@@ -1,5 +1,5 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
-import type { ForgeOverview } from './forge'
+import type { GitlabConnectResult, GitlabOverview } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { ListeningPort, RouterResult } from './ports'
@@ -77,7 +77,12 @@ export interface TermiaAppApi {
 export interface TermiaApi {
   pty: TermiaPtyApi
   git: { status(cwd: string, opts?: { fresh?: boolean }): Promise<GitInfo | null> }
-  forge: { overview(root: string, branch: string | null, opts?: { fresh?: boolean }): Promise<ForgeOverview> }
+  gitlab: {
+    overview(opts?: { fresh?: boolean }): Promise<GitlabOverview>
+    connect(): Promise<GitlabConnectResult>
+    cancelConnect(): void
+    disconnect(): Promise<GitlabOverview>
+  }
   explain: {
     start(r: ExplainRequest): Promise<string>
     cancel(requestId: string): void

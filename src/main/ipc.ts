@@ -5,7 +5,7 @@ import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
-import type { ForgeService } from './forge/ForgeService'
+import type { GitlabService } from './gitlab/GitlabService'
 import type { PortsService } from './ports/PortsService'
 import type { SystemService } from './system/SystemService'
 import type { ProjectResolver } from './projects/ProjectResolver'
@@ -13,7 +13,6 @@ import type { PtyManager } from './pty/PtyManager'
 import type { RoutesStore } from './store/RoutesStore'
 import {
   asClaudeNotice,
-  asBranchName,
   asClipboardText,
   InvalidInputError,
   asAbsolutePath,
@@ -110,10 +109,11 @@ export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck):
   handleChannel(isTrusted, 'git:status', (cwd, opts) => reader.read(asAbsolutePath(cwd), asFreshOptions(opts)))
 }
 
-export function registerForgeIpc(forge: ForgeService, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'forge:overview', (root, branch, opts) =>
-    forge.overview(asAbsolutePath(root), asBranchName(branch), asFreshOptions(opts))
-  )
+export function registerGitlabIpc(gitlab: GitlabService, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'gitlab:overview', (opts) => gitlab.overview(asFreshOptions(opts)))
+  handleChannel(isTrusted, 'gitlab:connect', () => gitlab.connect())
+  onChannel(isTrusted, 'gitlab:cancelConnect', () => gitlab.cancelConnect())
+  handleChannel(isTrusted, 'gitlab:disconnect', () => gitlab.disconnect())
 }
 
 export function registerExplainIpc(explainer: ClaudeExplainer, isTrusted: SenderCheck): void {

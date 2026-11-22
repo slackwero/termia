@@ -39,8 +39,11 @@ const api: TermiaApi = {
   sessions: {
     list: (root) => ipcRenderer.invoke('sessions:list', root)
   },
-  forge: {
-    overview: (root, branch, opts) => ipcRenderer.invoke('forge:overview', root, branch, opts)
+  gitlab: {
+    overview: (opts) => ipcRenderer.invoke('gitlab:overview', opts),
+    connect: () => ipcRenderer.invoke('gitlab:connect'),
+    cancelConnect: () => ipcRenderer.send('gitlab:cancelConnect'),
+    disconnect: () => ipcRenderer.invoke('gitlab:disconnect')
   },
   ports: {
     list: () => ipcRenderer.invoke('ports:list'),

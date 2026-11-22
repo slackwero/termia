@@ -22,7 +22,7 @@ const FULL = {
       cerrar: ['node', 'script.mjs', 'close', '{puerto}']
     }
   },
-  gitlab: { secreto: 'gitlab-dev', hosts: ['gitlab.example.com'] }
+  gitlab: { secreto: 'gitlab-dev', aplicacion: 'abc0123456789def0123' }
 }
 
 const svc = (extra: Record<string, unknown>): unknown => ({ servicios: [{ nombre: 'A', ...extra }] })
@@ -45,7 +45,7 @@ describe('parseLocalConfig', () => {
       open: ['node', 'script.mjs', 'open', '{puerto}'],
       close: ['node', 'script.mjs', 'close', '{puerto}']
     })
-    expect(config.gitlab).toEqual({ secret: 'gitlab-dev', hosts: ['gitlab.example.com'] })
+    expect(config.gitlab).toEqual({ secret: 'gitlab-dev', appId: 'abc0123456789def0123' })
   })
 
   it('los comandos omitidos quedan en null', () => {
@@ -136,11 +136,11 @@ describe('parseLocalConfig', () => {
     expect(r.error).toMatch(/secreto/)
   })
 
-  it('rechaza hosts que no son nombres de host', () => {
-    for (const hosts of ['gitlab.com', ['a b'], ['https://x.com'], ['x.com/y'], [3]]) {
-      const r = parseLocalConfig({ gitlab: { hosts } })
-      expect(r.config.gitlab.hosts).toEqual([])
-      expect(r.error).toMatch(/hosts/)
+  it('rechaza un Application ID que no lo parece', () => {
+    for (const aplicacion of ['', 'corto', 'a b c d e f g h i j', 'x'.repeat(129), 'abc0123456789def0123;', 3]) {
+      const r = parseLocalConfig({ gitlab: { aplicacion } })
+      expect(r.config.gitlab.appId).toBeNull()
+      expect(r.error).toMatch(/aplicacion/)
     }
   })
 })
@@ -176,7 +176,7 @@ describe('loadLocalConfig', () => {
   })
 
   it('EMPTY_CONFIG tiene los valores por defecto', () => {
-    expect(EMPTY_CONFIG).toEqual({ services: [], portForward: null, gitlab: { secret: 'gitlab', hosts: [] } })
+    expect(EMPTY_CONFIG).toEqual({ services: [], portForward: null, gitlab: { secret: 'gitlab', appId: null } })
   })
 })
 
@@ -189,10 +189,10 @@ describe('fillPort', () => {
   })
 
   describe('configErrorFor', () => {
-    const all = 'servicio 2: el nombre tiene caracteres de control; reenvío de puertos: «abrir» debe llevar {puerto}; gitlab: hosts debe ser una lista de nombres de host'
+    const all = 'servicio 2: el nombre tiene caracteres de control; reenvío de puertos: «abrir» debe llevar {puerto}; gitlab: aplicacion debe ser el Application ID de gitlab.com'
     it('separa el error de cada sección', () => {
       expect(configErrorFor(all, 'puertos')).toBe('reenvío de puertos: «abrir» debe llevar {puerto}')
-      expect(configErrorFor(all, 'gitlab')).toBe('gitlab: hosts debe ser una lista de nombres de host')
+      expect(configErrorFor(all, 'gitlab')).toBe('gitlab: aplicacion debe ser el Application ID de gitlab.com')
     })
     it('los errores generales valen para todas las secciones', () => {
       expect(configErrorFor('config.json no es un JSON válido', 'puertos')).toBe('config.json no es un JSON válido')

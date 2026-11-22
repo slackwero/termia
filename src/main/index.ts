@@ -1,10 +1,10 @@
-import { app, dialog, ipcMain, Menu, Notification, type BrowserWindow, type WebContents } from 'electron'
+import { app, dialog, ipcMain, Menu, Notification, shell, type BrowserWindow, type WebContents } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { registerAppIpc, registerExplainIpc, registerForgeIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { killAllRunning, runCommand } from './exec/run'
 import { createToolEnv } from './exec/toolEnv'
@@ -15,7 +15,7 @@ import { PortsService } from './ports/PortsService'
 import { SystemService } from './system/SystemService'
 import { loadLocalConfig } from './config/localConfig'
 import { ClaudeSessions } from './claude/sessions'
-import { ForgeService } from './forge/ForgeService'
+import { GitlabService } from './gitlab/GitlabService'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { buildAppMenu } from './menu'
@@ -136,12 +136,17 @@ void app.whenReady().then(() => {
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
   registerPtyIpc(ptyManager, isTrusted, (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }))
   registerGitIpc(new GitStatusReader({ run: runCommand, env: () => toolEnv.env() }), isTrusted)
-  registerForgeIpc(
-    new ForgeService({
+  // GitLab global: el navegador se abre para autorizar y, al volver, TermIA pasa al frente.
+  registerGitlabIpc(
+    new GitlabService({
       run: runCommand,
       tools: toolEnv,
       loadConfig: () => loadLocalConfig(app.getPath('userData')),
-      overrides: testOverrides(process.env, testHooks)
+      overrides: testOverrides(process.env, testHooks),
+      openExternal: (url) => void shell.openExternal(url),
+      focusApp: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)
+      }
     }),
     isTrusted
   )

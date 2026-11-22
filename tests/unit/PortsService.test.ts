@@ -18,7 +18,7 @@ function config(forward = true): ConfigResult {
     error: null,
     config: {
       services: [],
-      gitlab: { secret: 'gitlab', hosts: [] },
+      gitlab: { secret: 'gitlab', appId: null },
       portForward: forward
         ? { list: ['rtr', 'listar'], open: ['rtr', 'abrir', '{puerto}'], close: ['rtr', 'cerrar', '{puerto}'] }
         : null

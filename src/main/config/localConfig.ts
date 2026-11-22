@@ -21,13 +21,13 @@ export interface PortForwardConfig {
 export interface LocalConfig {
   services: ServiceConfig[]
   portForward: PortForwardConfig | null
-  gitlab: { secret: string; hosts: string[] }
+  gitlab: { secret: string; appId: string | null } // appId: Application ID de la aplicación OAuth
 }
 
 export const EMPTY_CONFIG: LocalConfig = {
   services: [],
   portForward: null,
-  gitlab: { secret: 'gitlab', hosts: [] }
+  gitlab: { secret: 'gitlab', appId: null }
 }
 
 export interface ConfigResult {
@@ -43,12 +43,12 @@ const MAX_ARG_LENGTH = 1000
 const PORT_PLACEHOLDER = '{puerto}'
 // La misma regla que los nombres de `termia-secreto`.
 const SECRET_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
-const HOST_NAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i
+const APP_ID = /^[A-Za-z0-9]{16,128}$/
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\x00-\x1f\x7f-\x9f]/
 
 function emptyConfig(): LocalConfig {
-  return { services: [], portForward: null, gitlab: { secret: EMPTY_CONFIG.gitlab.secret, hosts: [] } }
+  return { services: [], portForward: null, gitlab: { secret: EMPTY_CONFIG.gitlab.secret, appId: null } }
 }
 
 function isRecord(x: unknown): x is Record<string, unknown> {
@@ -105,7 +105,7 @@ function parsePortForward(x: unknown): PortForwardConfig {
 }
 
 function parseGitlab(x: unknown, errors: string[]): LocalConfig['gitlab'] {
-  const out = { secret: EMPTY_CONFIG.gitlab.secret, hosts: [] as string[] }
+  const out: LocalConfig['gitlab'] = { secret: EMPTY_CONFIG.gitlab.secret, appId: null }
   if (x === undefined) return out
   if (!isRecord(x)) {
     errors.push('gitlab: no es un objeto')
@@ -115,12 +115,9 @@ function parseGitlab(x: unknown, errors: string[]): LocalConfig['gitlab'] {
     if (typeof x.secreto === 'string' && SECRET_NAME.test(x.secreto)) out.secret = x.secreto
     else errors.push('gitlab: el secreto debe cumplir [a-z0-9][a-z0-9._-]{0,63}')
   }
-  if (x.hosts !== undefined) {
-    if (Array.isArray(x.hosts) && x.hosts.every((h) => typeof h === 'string' && HOST_NAME.test(h))) {
-      out.hosts = (x.hosts as string[]).map((h) => h.toLowerCase())
-    } else {
-      errors.push('gitlab: hosts debe ser una lista de nombres de host')
-    }
+  if (x.aplicacion !== undefined) {
+    if (typeof x.aplicacion === 'string' && APP_ID.test(x.aplicacion)) out.appId = x.aplicacion
+    else errors.push('gitlab: aplicacion debe ser el Application ID de gitlab.com')
   }
   return out
 }

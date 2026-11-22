@@ -1,6 +1,5 @@
 import { useAppState } from '../state/store'
 import { ConsolesView } from './consoles/ConsolesView'
-import { MergeRequestsView } from './mrs/MergeRequestsView'
 import { PortsView } from './ports/PortsView'
 import { RoutesView } from './routes/RoutesView'
 import { SessionsView } from './sessions/SessionsView'
@@ -22,7 +21,8 @@ export function Sidebar(): React.JSX.Element {
       )
       break
     case 'mrs':
-      content = <MergeRequestsView />
+      // La vista GitLab llega en la tarea siguiente.
+      content = <section data-testid="view-gitlab" />
       break
     case 'ports':
       content = <PortsView />

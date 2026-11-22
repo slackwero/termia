@@ -63,7 +63,7 @@ export class ServicesManager {
     try {
       loaded = await this.d.loadConfig()
     } catch {
-      loaded = { config: { services: [], portForward: null, gitlab: { secret: '', hosts: [] } }, error: 'No se pudo leer config.json' }
+      loaded = { config: { services: [], portForward: null, gitlab: { secret: '', appId: null } }, error: 'No se pudo leer config.json' }
     }
     this.error = loaded.error === null ? null : cleanText(loaded.error, 500)
     // Si el servicio sigue en la misma posición con el mismo nombre se conserva

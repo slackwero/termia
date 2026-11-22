@@ -56,7 +56,13 @@ export interface Callback {
 
 // Espera la vuelta del navegador en 127.0.0.1:<puerto>/callback. Solo acepta el
 // `state` de esta conexión; lo demás se responde con error y se sigue esperando.
-export function waitForCallback(o: { port: number; state: string; timeoutMs: number; signal: AbortSignal }): Promise<Callback> {
+export function waitForCallback(o: {
+  port: number
+  state: string
+  timeoutMs: number
+  signal: AbortSignal
+  onListening?: () => void // el navegador se abre recién cuando el servidor escucha
+}): Promise<Callback> {
   return new Promise((resolve, reject) => {
     let settled = false
     const server = createServer((req, res) => {
@@ -98,7 +104,7 @@ export function waitForCallback(o: { port: number; state: string; timeoutMs: num
       fail(e.code === 'EADDRINUSE' ? `El puerto ${o.port} está ocupado: cierra lo que lo usa y vuelve a intentar` : 'No se pudo esperar la vuelta de GitLab')
     )
     if (o.signal.aborted) return onAbort()
-    server.listen(o.port, '127.0.0.1')
+    server.listen(o.port, '127.0.0.1', () => o.onListening?.())
   })
 }
 
