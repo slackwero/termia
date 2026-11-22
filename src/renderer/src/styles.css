@@ -1066,3 +1066,37 @@ button {
   color: var(--disabled);
   cursor: default;
 }
+
+/* Vista Puertos */
+.ports__number {
+  font-family: var(--font-mono);
+}
+
+.ports__chip {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ports__chip--all {
+  color: var(--claude);
+}
+
+.ports__console {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ports__console:hover {
+  text-decoration: underline;
+}

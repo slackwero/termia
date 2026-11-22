@@ -1,5 +1,6 @@
 import { useAppState, type SidebarView } from '../state/store'
 import { ConsolesView } from './consoles/ConsolesView'
+import { PortsView } from './ports/PortsView'
 import { RoutesView } from './routes/RoutesView'
 import { SessionsView } from './sessions/SessionsView'
 import { SystemView } from './system/SystemView'
@@ -38,6 +39,9 @@ export function Sidebar(): React.JSX.Element {
           <RoutesView />
         </div>
       )
+      break
+    case 'ports':
+      content = <PortsView />
       break
     case 'sessions':
       content = <SessionsView />
