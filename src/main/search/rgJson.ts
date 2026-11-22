@@ -11,16 +11,32 @@ interface RgText {
   bytes?: string
 }
 
-function decode(t: RgText | undefined): string | null {
+// Bytes originales de un texto de rg: `text` ya es UTF-8 válido; `bytes` viene en
+// base64 cuando la ruta o la línea no son UTF-8 válido.
+function rawBytes(t: RgText | undefined): Buffer | null {
   if (!t) return null
-  if (typeof t.text === 'string') return t.text
-  if (typeof t.bytes === 'string') return Buffer.from(t.bytes, 'base64').toString('utf8')
+  if (typeof t.text === 'string') return Buffer.from(t.text, 'utf8')
+  if (typeof t.bytes === 'string') return Buffer.from(t.bytes, 'base64')
   return null
 }
 
-// Índice de JS (UTF-16) que corresponde a un desplazamiento en bytes de UTF-8.
-function jsIndex(buf: Buffer, byteOffset: number): number {
-  return buf.subarray(0, Math.min(byteOffset, buf.length)).toString('utf8').length
+// Decodifica los bytes de una línea y, en la misma pasada, traduce a índices de
+// JS (UTF-16) los desplazamientos en bytes que dio rg. El texto se arma por
+// tramos entre desplazamientos, así que cada índice cuadra con el texto mostrado
+// aunque haya bytes inválidos (que se vuelven U+FFFD). Es lineal en el tamaño de
+// la línea, sin importar cuántas coincidencias tenga.
+function decodeWithOffsets(buf: Buffer, offsets: number[]): { text: string; index: Map<number, number> } {
+  const cortes = [...new Set(offsets.map((o) => Math.max(0, Math.min(o, buf.length))))].sort((a, b) => a - b)
+  const index = new Map<number, number>()
+  let text = ''
+  let prev = 0
+  for (const c of cortes) {
+    text += buf.toString('utf8', prev, c)
+    index.set(c, text.length)
+    prev = c
+  }
+  text += buf.toString('utf8', prev)
+  return { text, index }
 }
 
 function trim(text: string, ranges: Array<[number, number]>): { text: string; ranges: Array<[number, number]> } {
@@ -54,21 +70,22 @@ export function parseRgJson(lines: string[], limit: number): { files: SearchFile
       continue // una línea cortada al matar el proceso
     }
     if (ev.type !== 'match' || !ev.data) continue
-    const path = decode(ev.data.path as RgText | undefined)
-    const lineText = decode(ev.data.lines as RgText | undefined)
+    const pathBytes = rawBytes(ev.data.path as RgText | undefined)
+    const lineBytes = rawBytes(ev.data.lines as RgText | undefined)
     const lineNumber = ev.data.line_number
-    if (path === null || lineText === null || typeof lineNumber !== 'number') continue
+    if (pathBytes === null || lineBytes === null || typeof lineNumber !== 'number') continue
+    const path = pathBytes.toString('utf8')
     total++
     if (total > limit) continue
 
-    const clean = lineText.replace(/\r?\n$/, '')
-    const buf = Buffer.from(lineText, 'utf8')
     const subs = Array.isArray(ev.data.submatches) ? (ev.data.submatches as Array<{ start: number; end: number }>) : []
+    const validos = subs.filter((x) => typeof x.start === 'number' && typeof x.end === 'number')
+    const { text: lineText, index } = decodeWithOffsets(lineBytes, validos.flatMap((x) => [x.start, x.end]))
+    const clean = lineText.replace(/\r?\n$/, '')
     const ranges: Array<[number, number]> = []
-    for (const s of subs) {
-      if (typeof s.start !== 'number' || typeof s.end !== 'number') continue
-      const a = jsIndex(buf, s.start)
-      const b = jsIndex(buf, s.end)
+    for (const sm of validos) {
+      const a = index.get(Math.max(0, Math.min(sm.start, lineBytes.length))) ?? 0
+      const b = index.get(Math.max(0, Math.min(sm.end, lineBytes.length))) ?? 0
       if (a < clean.length) ranges.push([a, Math.min(b, clean.length)])
     }
     const t = trim(clean, ranges)

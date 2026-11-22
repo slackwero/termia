@@ -101,4 +101,36 @@ describe('parseRgJson', () => {
     expect(r.files[0]!.rel).toBe('raro.txt')
     expect(r.files[0]!.matches[0]!.text).toBe('hola')
   })
+
+  it('calcula bien los rangos de una línea que no es UTF-8 (Latin-1) con un byte inválido antes', () => {
+    // «café y más café ok» en Latin-1: cada é/á es un solo byte (0xe9, 0xe1), inválido en UTF-8.
+    const bytes = Buffer.from('caf\xe9 y m\xe1s caf\xe9 ok\n', 'latin1')
+    const ini = bytes.indexOf(Buffer.from('ok'))
+    expect(bytes.subarray(ini, ini + 2).toString('latin1')).toBe('ok')
+    const linea = JSON.stringify({
+      type: 'match',
+      data: {
+        path: { text: './latin1.txt' },
+        lines: { bytes: bytes.toString('base64') },
+        line_number: 1,
+        submatches: [{ match: { text: 'ok' }, start: ini, end: ini + 2 }]
+      }
+    })
+    const m = parseRgJson([linea], 2000).files[0]!.matches[0]!
+    expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('ok')
+  })
+
+  it('procesa en tiempo acotado una línea de 500 KB con decenas de miles de coincidencias', () => {
+    const texto = 'ab'.repeat(250_000)
+    const subs = Array.from({ length: 125_000 }, (_, i) => ({ match: { text: 'a' }, start: i * 4 > 0 ? i * 2 : 0, end: i * 2 + 1 }))
+    const linea = JSON.stringify({
+      type: 'match',
+      data: { path: { text: './grande.txt' }, lines: { text: texto + '\n' }, line_number: 1, submatches: subs }
+    })
+    const t0 = performance.now()
+    const r = parseRgJson([linea], 2000)
+    const ms = performance.now() - t0
+    expect(r.total).toBe(1)
+    expect(ms).toBeLessThan(200)
+  })
 })
