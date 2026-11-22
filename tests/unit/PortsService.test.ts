@@ -33,14 +33,15 @@ function make(
     rules?: string
     lsof?: Partial<RunResult>
     ps?: string
+    psFails?: boolean
     docker?: Partial<RunResult>
-    localAddresses?: string[]
+    localAddresses?: string[] | (() => string[])
     gate?: (args: string[]) => Promise<void> | undefined
   } = {}
 ) {
   const run = vi.fn(async (file: string, args: string[], _o?: unknown): Promise<RunResult> => {
     if (file === '/usr/sbin/lsof') return { ...ok(LSOF_OUT), ...opts.lsof }
-    if (file === '/bin/ps') return ok(opts.ps ?? PS_OUT)
+    if (file === '/bin/ps') return opts.psFails ? { ...ok(''), code: null, timedOut: true } : ok(opts.ps ?? PS_OUT)
     if (file === '/bin/kill') return ok()
     if (file === '/x/docker') return { ...ok(''), ...opts.docker }
     await opts.gate?.(args)
@@ -59,7 +60,7 @@ function make(
     loadConfig: async () => config(opts.forward ?? true),
     shellPids: () => new Map([['c1', 100]]),
     dockerBin: '/x/docker',
-    localAddresses: () => opts.localAddresses ?? [],
+    localAddresses: () => (typeof opts.localAddresses === 'function' ? opts.localAddresses() : (opts.localAddresses ?? [])),
     now: () => 1234
   })
   return { service, run }
@@ -256,6 +257,17 @@ describe('PortsService', () => {
     expect(run).toHaveBeenLastCalledWith('/bin/kill', ['-TERM', '800'], expect.anything())
   })
 
+  it('si ps falla, ningún proceso se puede terminar', async () => {
+    const { service, run } = make({
+      lsof: { stdout: 'p700\ncrapportd\nn*:56130\np800\ncnode\nn*:4000\n' },
+      psFails: true
+    })
+    const ports = await service.list()
+    expect(ports.map((p) => p.action)).toEqual([null, null])
+    await expect(service.kill(700)).rejects.toBeInstanceOf(InvalidInputError)
+    expect(run.mock.calls.some((c) => c[0] === '/bin/kill')).toBe(false)
+  })
+
   it('routerList marca las reglas hacia esta Mac, su puerto interno y la hora; routerLast la guarda', async () => {
     const { service } = make({
       localAddresses: ['192.0.2.5'],
@@ -276,6 +288,21 @@ describe('PortsService', () => {
       ['raro', false, null]
     ])
     expect(service.routerLast()).toEqual(r)
+  })
+
+  it('una lectura que se cae a la mitad no deja una lectura vieja que salte las protegidas', async () => {
+    let broken = false
+    const { service, run } = make({
+      localAddresses: () => {
+        if (broken) throw new Error('sin interfaces')
+        return []
+      }
+    })
+    await service.routerList()
+    broken = true
+    await expect(service.routerList()).rejects.toThrow()
+    await expect(service.routerOpen(443)).rejects.toThrow()
+    expect(run.mock.calls.some((c) => c[1][0] === 'abrir')).toBe(false)
   })
 
   it('routerLast también guarda una lectura fallida', async () => {

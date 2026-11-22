@@ -133,6 +133,9 @@ describe('classifyPort', () => {
       container: null
     })
     expect(classifyPort({ ...base, process: 'adb', proc: proc('adb') })).toMatchObject({ group: 'app', label: 'adb' })
-    expect(classifyPort({ ...base, process: 'misterio' })).toMatchObject({ group: 'app', label: 'misterio', action: 'terminar' })
+  })
+
+  it('sin datos de ps no se puede terminar: podría ser un proceso de macOS', () => {
+    expect(classifyPort({ ...base, process: 'rapportd' })).toEqual({ group: 'app', label: 'rapportd', action: null, container: null })
   })
 })

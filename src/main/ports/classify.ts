@@ -87,8 +87,10 @@ export function classifyPort(i: ClassifyInput): Classified {
       ? { group: 'tuyo', label: i.container.name, action: 'detener', container: i.container }
       : { group: 'app', label: 'Docker', action: null, container: null }
   }
+  // Sin datos de ps no se sabe si es de macOS: se muestra, pero no se ofrece terminarlo.
+  if (!i.proc) return { group: 'app', label: i.process, action: null, container: null }
   if (isClaudeCode(comm)) return { group: 'app', label: 'Claude Code', action: 'terminar', container: null }
-  if (i.proc && !NO_TTY.has(i.proc.tty)) return { group: 'tuyo', label: i.process, action: 'terminar', container: null }
+  if (!NO_TTY.has(i.proc.tty)) return { group: 'tuyo', label: i.process, action: 'terminar', container: null }
   if (SYSTEM_DIRS.some((dir) => comm.startsWith(dir))) {
     const label = SYSTEM_NAMES[i.process] ?? appName(comm) ?? i.process
     return { group: 'sistema', label, action: null, container: null }

@@ -252,8 +252,10 @@ export class PortsService {
   }
 
   private async runList(spec: string[]): Promise<RouterResult> {
-    // Si el listado falla no se conservan reglas viejas: no se cierra nada con datos caducos.
+    // Si el listado falla no se conservan reglas viejas: no se cierra ni se abre nada
+    // con datos caducos. Sin lectura válida, routerOpen vuelve a leer.
     this.lastRules = []
+    this.lastRead = null
     const r = await this.execute(spec, ROUTER_LIST_TIMEOUT_MS)
     if (!r.ok) {
       this.lastRead = { ok: false, rules: null, other: [], output: r.output, error: r.error, readAt: this.d.now() }
