@@ -13,6 +13,7 @@ case "$1" in
   abrir)
     echo "open $3" >> "$2"
     echo "puerto $3 abierto"
+    echo "URL pública: http://192.0.2.200:$3"
     ;;
   cerrar)
     echo "close $3" >> "$2"

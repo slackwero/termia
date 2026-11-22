@@ -1,26 +1,30 @@
 import { test, expect } from '@playwright/test'
 import { existsSync, readFileSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { closeApp, launchApp } from './helpers'
+import { closeApp, launchApp, typeInConsole } from './helpers'
 
 const SCRIPT = resolve(__dirname, 'fixtures/fake-router.sh')
+const FAKE_DOCKER = resolve(__dirname, 'fixtures/fake-docker.sh')
 
-function listen(): Promise<Server> {
+// Un puerto libre: se pide uno al sistema y se suelta.
+function freePort(): Promise<number> {
   return new Promise((ok) => {
-    const server = createServer((_req, res) => res.end('ok'))
-    server.listen(0, '127.0.0.1', () => ok(server))
+    const server = createServer()
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => ok(port))
+    })
   })
 }
 
-test('la vista Puertos lista el puerto, lee las reglas y abre y cierra con confirmación', async () => {
-  const server = await listen()
-  const port = (server.address() as AddressInfo).port
+test('Puertos: el router arriba, lo tuyo con su acción y abrir un puerto con confirmación', async () => {
+  const port = await freePort()
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'termia-ports-')))
   const log = join(tmp, 'router.log')
   const { app, win } = await launchApp({
+    env: { TERMIA_DOCKER_BIN: FAKE_DOCKER, TERMIA_LOCAL_ADDRESSES: '192.0.2.5' },
     prepare: ({ userData }) => {
       const reenvio = {
         listar: [SCRIPT, 'listar', log],
@@ -30,34 +34,60 @@ test('la vista Puertos lista el puerto, lee las reglas y abre y cierra con confi
       writeFileSync(join(userData, 'config.json'), JSON.stringify({ puertos: { reenvio } }))
     }
   })
+  await typeInConsole(win, `node -e "require('http').createServer((q,s)=>s.end('ok')).listen(${port},'127.0.0.1')"\n`)
   await win.getByRole('button', { name: 'Puertos' }).click()
   const view = win.locator('[data-testid="view-ports"]')
   await expect(view).toBeVisible()
 
-  const row = view.locator('[data-testid="port"]').filter({ hasText: String(port) })
-  await expect(row).toContainText('solo esta Mac')
-
-  await view.getByRole('button', { name: 'Leer reglas' }).click()
+  // El router se lee solo al abrir la vista.
   const rules = view.locator('[data-testid="router-rule"]')
   await expect(rules).toHaveCount(2)
-  const protectedRule = rules.filter({ hasText: 'SISTEMA_X' })
   const devRule = rules.filter({ hasText: 'dev-9999' })
-  await expect(protectedRule.getByRole('button', { name: 'Cerrar' })).toHaveCount(0)
+  const protectedRule = rules.filter({ hasText: 'SISTEMA_X' })
+  await expect(devRule).toContainText('esta Mac')
   await expect(devRule.getByRole('button', { name: 'Cerrar' })).toHaveCount(1)
+  await expect(protectedRule).toContainText('otro equipo')
+  await expect(protectedRule.getByRole('button', { name: 'Cerrar' })).toHaveCount(0)
+  await expect(view).toContainText('Reglas leídas hace un momento')
 
-  // Abrir en el router: antes de confirmar no pasa nada.
-  await row.getByRole('button', { name: 'Abrir en el router' }).click()
-  const dialog = win.locator('dialog.confirm')
-  await expect(dialog).toContainText('expone el puerto')
-  await expect(dialog).toContainText('solo esta Mac')
+  // Lo lanzado desde una consola es tuyo, con su consola y Terminar.
+  const row = view.locator('[data-testid="ports-section-tuyo"] [data-testid="port"]').filter({ hasText: String(port) })
+  await expect(row).toContainText('solo esta Mac')
+  await expect(row.locator('[data-testid="port-console"]')).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Terminar' })).toBeVisible()
+
+  // Apps y macOS empiezan plegadas.
+  for (const group of ['app', 'sistema']) {
+    const toggle = view.locator(`[data-testid="ports-section-${group}"] .ports__toggle`)
+    if ((await toggle.count()) > 0) await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  // Un puerto cubierto por una regla protegida no llega a la confirmación.
+  const input = view.getByLabel('Abrir un puerto')
+  await input.fill('7547')
+  await view.getByRole('button', { name: 'Abrir', exact: true }).click()
+  await expect(view.locator('[data-testid="router-blocked"]')).toBeVisible()
+  await expect(win.locator('dialog.confirm')).toHaveCount(0)
   expect(existsSync(log)).toBe(false)
-  await dialog.getByRole('button', { name: 'Abrir en el router' }).click()
+
+  // Abrir el puerto propio: confirmación con lo que escucha y, al final, la URL para copiar.
+  await input.fill(String(port))
+  await view.getByRole('button', { name: 'Abrir', exact: true }).click()
+  const dialog = win.locator('dialog.confirm')
+  await expect(dialog).toContainText(`expone el puerto ${port}`)
+  await expect(dialog).toContainText('solo en esta Mac')
+  await dialog.getByRole('button', { name: 'Abrir', exact: true }).click()
   await expect.poll(() => (existsSync(log) ? readFileSync(log, 'utf8') : '')).toContain(`open ${port}`)
+  await expect(view.getByRole('button', { name: 'Copiar URL' })).toBeVisible()
 
   await devRule.getByRole('button', { name: 'Cerrar' }).click()
   await win.locator('dialog.confirm').getByRole('button', { name: 'Cerrar' }).click()
   await expect.poll(() => readFileSync(log, 'utf8')).toContain('close 9999')
 
-  server.close()
+  // Terminar el servidor lo saca de la lista.
+  await row.getByRole('button', { name: 'Terminar' }).click()
+  await win.locator('dialog.confirm').getByRole('button', { name: 'Terminar' }).click()
+  await expect(row).toHaveCount(0)
+
   await closeApp(app)
 })

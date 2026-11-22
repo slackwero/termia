@@ -139,15 +139,27 @@ El **ícono de la barra de menú** de macOS muestra el porcentaje de la ventana 
 
 ## Puertos
 
-La vista lista los puertos TCP que escuchan (`lsof`, cada 5 s mientras la vista está abierta y la ventana tiene el foco), con el proceso y su PID, **dónde escuchan** (todas las interfaces, solo esta Mac o una dirección concreta) y **en qué consola** corren, si descienden de la shell de alguna pestaña. Por cada puerto puedes abrir `http://localhost:<puerto>`, copiar la URL o terminar el proceso (con confirmación; solo ves los procesos de tu usuario).
+La vista tiene tres secciones, de lo que más importa a lo que menos:
 
-**Reenvío en el router (opcional).** Si configuras `puertos.reenvio` en `config.json`, aparecen:
+- **Router** (si configuras `puertos.reenvio` en `config.json`): lo que está expuesto a internet. Las reglas se leen una sola vez, al abrir la vista por primera vez, porque el comando tarda varios segundos y entra al router; después se muestra esa lectura con su hora y **Volver a leer** la repite. Cada regla dice si apunta a **esta Mac** o a **otro equipo** y, si apunta aquí, si algo escucha en su puerto interno. Las protegidas llevan un candado y TermIA nunca les ofrece cerrar; las demás tienen **Cerrar**, con confirmación.
+- **Tuyos:** lo que lanzaste. Lo que corre en una consola de TermIA (un clic lleva a la consola), lo que lanzaste desde cualquier terminal y tus contenedores de Docker, con su nombre y su imagen.
+- **Apps** y **macOS**, plegadas, con un resumen de nombres: programas instalados (Claude Code, tu editor, el cliente de Google Drive…) y servicios de macOS como el Receptor AirPlay.
 
-- **Leer reglas**, solo a pedido, porque el script tarda varios segundos. Espera una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual.
-- **Abrir en el router**, que pide confirmación: "Esto expone el puerto N a internet". Si el puerto solo escucha en esta Mac, la confirmación avisa que el router no le va a llegar sin un relé.
-- **Cerrar**, en cada regla leída que no sea protegida. A las protegidas TermIA nunca les ofrece cerrar.
+Cada puerto dice dónde escucha: **visible en tu red** (todas las interfaces), **solo esta Mac** o una dirección concreta. Los puertos se leen con `lsof` cada 5 s mientras la vista está abierta y la ventana tiene el foco.
 
-A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Tampoco se abre un puerto que cubra una regla protegida del último listado. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
+Cada fila tiene a lo más una acción, siempre con confirmación:
+
+| Sección | Acción |
+|---|---|
+| Tuyos (consola o terminal) y Apps | **Terminar** el proceso |
+| Tuyos (Docker) | **Detener** el contenedor (`docker stop`) |
+| macOS | ninguna |
+
+TermIA nunca ofrece terminar el backend de Docker: escucha por todos los contenedores, y terminarlo los apagaría a todos. Si `docker` no está o no responde, esos puertos quedan en Apps como «Docker», sin acción.
+
+**Abrir un puerto en el router.** Escribes el número en **Abrir un puerto**. La confirmación ("Esto expone el puerto N de esta Mac a internet") dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac y el router no le va a llegar sin un relé. Si una regla protegida cubre el puerto, TermIA lo dice y no lo abre. Al terminar se muestra la salida del comando y, si trae una URL, un botón para copiarla.
+
+El comando `listar` debe imprimir una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual. A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
 
 ## Merge requests y pipelines
 

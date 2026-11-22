@@ -1068,8 +1068,137 @@ button {
 }
 
 /* Vista Puertos */
+.ports__section {
+  padding: 4px 0 8px;
+}
+
+.ports__heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 4px;
+}
+
+.ports__heading {
+  margin: 8px 16px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.ports__heading-row .ports__heading {
+  margin: 0;
+}
+
+.ports__reread {
+  margin-left: auto;
+}
+
+.ports__toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ports__toggle:hover .ports__title {
+  color: var(--text);
+}
+
+.ports__caret {
+  flex-shrink: 0;
+  width: 10px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.ports__title {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.ports__summary {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ports__list {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+}
+
+.ports__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.ports__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ports__line > .button {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .ports__number {
+  flex-shrink: 0;
   font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.ports__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.ports__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ports__muted {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ports__muted--wrap {
+  white-space: normal;
+}
+
+.ports .button {
+  white-space: nowrap;
 }
 
 .ports__chip {
@@ -1086,12 +1215,15 @@ button {
 }
 
 .ports__console {
-  align-self: flex-start;
-  max-width: 100%;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: none;
-  font-size: 11px;
+  font: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--accent);
   text-align: left;
   cursor: pointer;
@@ -1099,6 +1231,55 @@ button {
 
 .ports__console:hover {
   text-decoration: underline;
+}
+
+.ports__lock {
+  flex-shrink: 0;
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.ports__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ports__open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+}
+
+.ports__input {
+  width: 72px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.ports__output {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 16px 0;
+}
+
+.ports__pre {
+  align-self: stretch;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* Vista Merge requests */
