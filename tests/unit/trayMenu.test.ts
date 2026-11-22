@@ -31,6 +31,12 @@ describe('buildTrayMenu', () => {
     const m = buildTrayMenu({ system: system(), limits, now: NOW }, actions())
     expect(m[0]).toMatchObject({ label: 'Claude: 5 h 42 % · 7 días 18 %', enabled: false })
   })
+  it('la antigüedad del dato va de subtítulo solo si hay dato', () => {
+    const con = buildTrayMenu({ system: system(), limits, now: NOW }, actions())
+    expect(con[0]!.sublabel).toBe('dato de hace 2 min')
+    const sin = buildTrayMenu({ system: system(), limits: NO_LIMITS, now: NOW }, actions())
+    expect(sin[0]!.sublabel).toBeUndefined()
+  })
   it('sin datos dice «sin dato»', () => {
     const m = buildTrayMenu({ system: system(), limits: NO_LIMITS, now: NOW }, actions())
     expect(m[0]).toMatchObject({ label: 'Claude: sin dato', enabled: false })

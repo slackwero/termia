@@ -140,8 +140,9 @@ void app.whenReady().then(() => {
   let tray: AppTray | null = null
   // Sistema: el caffeinate propio, quién mantiene despierta la Mac y los servicios
   // de config.json. Al salir se matan el caffeinate y las acciones en curso.
+  const caffeinate = new CaffeinateManager({ spawnCaffeinate, run: runCommand, selfPid: process.pid, onChange: () => void system.notify() })
   const system: SystemService = new SystemService({
-    caffeinate: new CaffeinateManager({ spawnCaffeinate, run: runCommand, selfPid: process.pid, onChange: () => void system.notify() }),
+    caffeinate,
     services: new ServicesManager({
       run: runCommand,
       tools: toolEnv,
@@ -197,7 +198,7 @@ void app.whenReady().then(() => {
   tray = new AppTray({
     iconPath: trayIconPath({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
     actions: {
-      toggleAwake: () => void system.snapshot().then((s) => system.setAwake(!s.awake)),
+      toggleAwake: () => void system.setAwake(!caffeinate.isOn()).catch(() => {}),
       service: (index, action) => void system.service(index, action).catch(() => {}),
       open: () => {
         if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)

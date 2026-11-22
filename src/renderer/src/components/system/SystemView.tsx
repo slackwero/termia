@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AwakeHolder, ServiceState, ServiceStatus, SystemSnapshot } from '../../../../shared/system'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { actionErrorMessage } from './actionError'
 
 const STATE_LABEL: Record<ServiceState, string> = { on: 'Encendido', off: 'Apagado', unknown: 'Sin estado' }
 
@@ -61,6 +62,7 @@ function ServiceRow(p: { s: ServiceStatus; onAct: (action: 'start' | 'stop' | 'd
 export function SystemView(): React.JSX.Element {
   const [snap, setSnap] = useState<SystemSnapshot | null>(null)
   const [failed, setFailed] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [asking, setAsking] = useState<AwakeHolder | null>(null)
 
   useEffect(() => {
@@ -88,9 +90,14 @@ export function SystemView(): React.JSX.Element {
     }
   }, [])
 
-  // Una acción devuelve la foto nueva; si falla, el mensaje llega por la foto del servicio.
+  // Una acción devuelve la foto nueva. Si se rechaza, se muestra su error aparte
+  // del de lectura; la siguiente acción lo borra.
   const apply = (p: Promise<SystemSnapshot>): void => {
-    p.then(setSnap).catch(() => setFailed(true))
+    setActionError(null)
+    p.then((s) => {
+      setSnap(s)
+      setFailed(false)
+    }).catch((err: unknown) => setActionError(actionErrorMessage(err)))
   }
 
   return (
@@ -99,6 +106,11 @@ export function SystemView(): React.JSX.Element {
         <h2 className="section-title">SISTEMA</h2>
       </header>
       {failed && <p className="routes__empty">No pude leer el estado del sistema.</p>}
+      {actionError && (
+        <p className="routes__empty system__error" role="alert" data-testid="action-error">
+          {actionError}
+        </p>
+      )}
       {snap && (
         <>
           <h3 className="routes__subtitle">Mantener la Mac despierta</h3>

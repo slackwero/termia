@@ -20,6 +20,7 @@ export class AppTray {
 
   start(limits: LimitsSnapshot): void {
     const icon = nativeImage.createFromPath(this.d.iconPath)
+    if (icon.isEmpty()) console.warn(`[tray] no encontré el ícono en ${this.d.iconPath}`)
     icon.setTemplateImage(true)
     this.tray = new Tray(icon)
     this.tray.setToolTip('TermIA')
