@@ -1,4 +1,3 @@
-import type { PipelineState } from '../../shared/forge'
 import { cleanText } from '../../shared/sanitize'
 
 // Solo enlaces https del mismo host: lo demás no llega a la interfaz.
@@ -22,5 +21,3 @@ export const ISO_OR_NULL = (x: unknown): string | null => {
   const s = text(x, 40)
   return s && !Number.isNaN(Date.parse(s)) ? s : null
 }
-
-export type { PipelineState }

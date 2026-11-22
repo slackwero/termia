@@ -1,7 +1,7 @@
 import type { ForgeJob, ForgeOverview, ForgePipeline, ForgeRequest, PipelineState } from '../../shared/forge'
 import { cleanText } from '../../shared/sanitize'
 import type { runCommand } from '../exec/run'
-import { asList, ISO_OR_NULL, isRecord, safeUrl, text } from './common'
+import { asList, ISO_OR_NULL, isRecord, safeUrl, text } from '../gitlab/common'
 
 const TIMEOUT_MS = 15_000
 const HOST = 'github.com'
