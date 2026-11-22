@@ -3,6 +3,7 @@ import type { PaletteColor } from '../../../shared/palette'
 import { quoteForCd } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
 import { getTerminal } from '../terminal/registry'
+import { claudeAlert, claudeNotice, needsAttention } from './claude'
 import {
   canUnloadSecrets,
   consoleReducer,
@@ -26,6 +27,9 @@ export interface AppState {
   colorOverrides: Readonly<Record<string, PaletteColor>>
   // Por qué no se pudo abrir la última consola, para mostrarlo.
   spawnError: string | null
+  // La ventana tiene el foco y no está minimizada. Con la pestaña activa, define
+  // qué consola está "a la vista" para los avisos de Claude Code.
+  windowFocused: boolean
 }
 
 function overridesFrom(snapshot: RoutesSnapshot): Record<string, PaletteColor> {
@@ -47,19 +51,43 @@ let state: AppState = {
   routes: { favorites: [], recents: [] },
   missing: {},
   colorOverrides: {},
-  spawnError: null
+  spawnError: null,
+  windowFocused: typeof document !== 'undefined' && document.hasFocus()
 }
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
+let lastAttentionCount = 0
+
+// Lo que Claude terminó en la consola que el usuario tiene a la vista ya está
+// visto: no debe quedar el punto verde ni sumar al Dock.
+function withActiveSeen(s: AppState): AppState {
+  if (!s.windowFocused || !s.activeId) return s
+  const c = s.consoles.find((x) => x.id === s.activeId)
+  if (!c?.claude || c.claude.seen) return s
+  const seen = consoleReducer(c, { type: 'claudeSeen' })
+  return { ...s, consoles: s.consoles.map((x) => (x.id === c.id ? seen : x)) }
+}
 
 function setState(next: Partial<AppState>): void {
-  state = { ...state, ...next }
+  state = withActiveSeen({ ...state, ...next })
   const busy = state.consoles.filter(isBusy).length
   if (busy !== lastBusyCount) {
     lastBusyCount = busy
     window.termia.app.setBusyCount(busy)
   }
+  const attention = state.consoles.filter((c) => needsAttention(c.claude)).length
+  if (attention !== lastAttentionCount) {
+    lastAttentionCount = attention
+    window.termia.app.setAttentionCount(attention)
+  }
   for (const listener of listeners) listener()
+}
+
+// Cómo se nombra la consola en una notificación: su proyecto, o su carpeta.
+function placeOf(c: ConsoleState): string {
+  if (c.project?.name) return c.project.name
+  const last = c.cwd?.split('/').filter(Boolean).pop()
+  return last ?? c.shellName
 }
 
 function findConsole(id: ConsoleId | null): ConsoleState | undefined {
@@ -119,6 +147,13 @@ export const appStore = {
     const next = consoleReducer(current, e)
     if (next === current) return
     setState({ consoles: state.consoles.map((c) => (c.id === id ? next : c)) })
+    if (e.type === 'claudeStatus') {
+      const visible = id === state.activeId && state.windowFocused
+      const alert = claudeAlert(current.claude, next.claude, visible)
+      if (alert && next.claude) {
+        window.termia.app.notifyClaude({ consoleId: id, alert, ...claudeNotice(alert, next.claude, placeOf(next)) })
+      }
+    }
     if (e.type === 'cwd') {
       void window.termia.projects
         .resolve(e.cwd)
@@ -222,6 +257,10 @@ export const appStore = {
     const confirmCloseId = state.confirmCloseId === id ? null : state.confirmCloseId
     setState({ consoles, activeId, confirmCloseId })
     if (consoles.length === 0) window.termia.app.closeWindow()
+  },
+
+  setWindowFocused(focused: boolean): void {
+    if (focused !== state.windowFocused) setState({ windowFocused: focused })
   },
 
   activate(id: ConsoleId): void {

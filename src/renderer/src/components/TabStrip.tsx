@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../shared/naming'
 import { colorForProject, type PaletteColor } from '../../../shared/palette'
+import { claudeIndicator } from '../state/claude'
 import { secretsLabel, type ConsoleState } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
@@ -28,6 +29,7 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
     claudeTitle: c.claude?.title ?? null
   })
   const color = c.project ? colorForProject(c.project.root, overrides) : NO_PROJECT_COLOR
+  const claude = claudeIndicator(c.claude)
 
   const finish = (value: string | null): void => {
     setEditing(false)
@@ -65,6 +67,16 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
           onDoubleClick={() => setEditing(true)}
         >
           <span className="tab__color" data-testid="tab-color" style={{ background: color }} aria-hidden="true" />
+          {claude && (
+            <span
+              className={`tab__claude tab__claude--${claude.state}`}
+              data-testid="tab-claude"
+              data-state={claude.state}
+              title={claude.label}
+              aria-label={claude.label}
+              role="img"
+            />
+          )}
           {name.project ? (
             <>
               <span className="tab__project" style={{ color }}>

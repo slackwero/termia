@@ -1,6 +1,7 @@
 import type { IDisposable, IMarker, Terminal } from '@xterm/xterm'
 import { decodeOsc7 } from '../../../shared/osc'
 import { formatDuration, type ConsoleEvent } from '../state/consoleState'
+import { parseProgramStatus, PROBE_REPLY } from './claudeStatus'
 import { parseCommandLine, parseMark, parseSecretsMark } from './marks'
 
 // Lee las marcas de la integración de shell y las convierte en eventos de la
@@ -60,7 +61,34 @@ export function installIntegration(term: Terminal, dispatch: (e: ConsoleEvent) =
     })
   )
 
-  disposables.push(term.onData(() => dispatch({ type: 'userInput' })))
+  // El protocolo de estado de Claude Code (OSC 7501, ver claudeStatus.ts). Claude
+  // pregunta si la terminal lo soporta y cierra la pregunta con DA1: la respuesta
+  // debe salir antes que la de DA1, así que va por el mismo camino que las
+  // respuestas de xterm.js (term.input → onData) y dentro de este handler.
+  let answering = false
+  disposables.push(
+    term.parser.registerOscHandler(7501, (data) => {
+      if (data === '?') {
+        answering = true
+        try {
+          term.input(PROBE_REPLY, false)
+        } finally {
+          answering = false
+        }
+        return true
+      }
+      const status = parseProgramStatus(data)
+      if (status) dispatch({ type: 'claudeStatus', status })
+      return true
+    })
+  )
+
+  // La respuesta a Claude no es algo que escribió el usuario.
+  disposables.push(
+    term.onData(() => {
+      if (!answering) dispatch({ type: 'userInput' })
+    })
+  )
 
   return {
     dispose: () => {

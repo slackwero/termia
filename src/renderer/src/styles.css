@@ -342,6 +342,49 @@ button {
   border-top: 1px solid var(--border);
 }
 
+/* El estado de Claude Code en la pestaña */
+.tab__claude {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tab__claude--working {
+  background: var(--muted);
+  animation: tab-claude-working 1.6s ease-in-out infinite;
+}
+
+.tab__claude--blocked {
+  background: #f2b366;
+  box-shadow: 0 0 0 2px rgba(242, 179, 102, 0.25);
+}
+
+.tab__claude--done {
+  background: var(--ok);
+}
+
+.tab__claude--error {
+  background: var(--fail);
+}
+
+@keyframes tab-claude-working {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab__claude--working {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
 /* La llave de una pestaña con secretos cargados */
 .tab__secrets {
   flex: 0 0 auto;

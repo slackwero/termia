@@ -93,12 +93,30 @@ export function App(): React.JSX.Element {
     startPtyRouting((id, exitCode) => appStore.handleExit(id, exitCode))
     startProcessPolling()
     const offMenu = window.termia.onMenu(handleMenu)
+    // Un clic en una notificación de Claude Code activa su consola.
+    const offActivate = window.termia.onActivateConsole((id) => appStore.activate(id))
+    // Qué consola está "a la vista": la activa, con la ventana enfocada y visible.
+    const onFocus = (): void => appStore.setWindowFocused(document.visibilityState === 'visible')
+    const onBlur = (): void => appStore.setWindowFocused(false)
+    const onVisibility = (): void => {
+      if (document.visibilityState !== 'visible') appStore.setWindowFocused(false)
+      else if (document.hasFocus()) appStore.setWindowFocused(true)
+    }
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('blur', onBlur)
+    document.addEventListener('visibilitychange', onVisibility)
     if (!bootstrapped) {
       bootstrapped = true
       void appStore.addConsole()
       void appStore.loadRoutes()
     }
-    return offMenu
+    return () => {
+      offMenu()
+      offActivate()
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [])
 
   return (

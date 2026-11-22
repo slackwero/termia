@@ -85,6 +85,24 @@ termia-secreto borrar gitlab                 # lo borra del Llavero, con confirm
 - **Historial sin secretos.** En las consolas de TermIA, una línea con pinta de token (`glpat-…`, `ghp_…`, `sk-ant-…`, o `export ALGO_TOKEN=valor`) se ejecuta igual, pero no se guarda en `~/.zsh_history`.
 - **Claude Code corre sin tus secretos.** Si abres `claude` en una consola con secretos, ese comando arranca sin ellos y la consola los recupera al volver al prompt. Para cambiar la lista de programas, define `termia_sin_secretos=(claude otro)` en tu `.zshrc`, o `termia_sin_secretos=()` para desactivarlo. Es una protección de buena fe: no ve un `claude` que lance un script o una función tuya. Y mientras un programa corre con el secreto en su entorno, otro proceso tuyo podría leerlo con `ps -E`, como pasa con cualquier variable de entorno. Tampoco impide que un programa lea el Llavero directo: el ítem confía en `/usr/bin/security`, así que cualquier programa tuyo, Claude Code incluido, puede pedirle a `security` un ítem `termia:<nombre>` sin que macOS pregunte.
 
+## Avisos de Claude Code
+
+Si corres Claude Code en varias consolas, la pestaña de cada una muestra en qué está:
+
+- **Punto ámbar:** te necesita. Pide permiso, te hace una pregunta o necesita que inicies sesión.
+- **Punto verde:** terminó, y todavía no miraste esa consola.
+- **Punto rojo:** terminó con un error.
+- **Punto gris tenue:** está trabajando.
+
+Si Claude te necesita, termina o falla en una consola que no tienes a la vista, porque estás en otra pestaña o en otra app, TermIA muestra una notificación de macOS con sonido. Un clic en ella te lleva a esa consola. El ícono del Dock muestra cuántas consolas te esperan. La pestaña también usa el título de la sesión de Claude como nombre.
+
+TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su estado a la terminal: no instala hooks ni toca `~/.claude`. Algunas cosas que conviene saber:
+
+- `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` lo apaga.
+- Dentro de tmux, Claude Code no informa su estado.
+- La primera notificación puede pedirte permiso a macOS.
+- Hay un máximo de una notificación cada 5 segundos por consola y 6 por minuto en total.
+
 ## Desarrollo
 
 ```sh

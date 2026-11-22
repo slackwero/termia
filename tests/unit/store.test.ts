@@ -16,7 +16,7 @@ function fakeTermia() {
       onData: vi.fn(),
       onExit: vi.fn()
     },
-    app: { closeWindow: vi.fn(), setBusyCount: vi.fn() },
+    app: { closeWindow: vi.fn(), setBusyCount: vi.fn(), notifyClaude: vi.fn(), setAttentionCount: vi.fn() },
     projects: { resolve: vi.fn(async (cwd: string) => ({ root: cwd, name: 'x', inRepo: false })) },
     routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [] })) }
   }
@@ -81,5 +81,59 @@ describe('appStore', () => {
     expect(termia.pty.write).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(termia.pty.spawn).toHaveBeenCalledTimes(2))
     expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24, cwd: '/b' })
+  })
+})
+
+describe('avisos de Claude Code', () => {
+  const blocked = { type: 'claudeStatus' as const, status: { state: 'blocked' as const, kind: 'permission' as const, msg: 'Bash(npm test)' } }
+  const done = { type: 'claudeStatus' as const, status: { state: 'done' as const, msg: 'Listo' } }
+  const claudeOf = (store: Awaited<ReturnType<typeof loadStore>>, id: string) =>
+    store.getState().consoles.find((c) => c.id === id)?.claude
+
+  it('un blocked en una consola que no está a la vista avisa y suma al Dock', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    await store.addConsole()
+    store.activate('id-2')
+    store.setWindowFocused(true)
+    store.dispatch('id-1', blocked)
+    expect(termia.app.notifyClaude).toHaveBeenCalledWith(
+      expect.objectContaining({ consoleId: 'id-1', alert: 'blocked', body: 'Pide permiso: Bash(npm test)' })
+    )
+    expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(1)
+  })
+
+  it('en la consola a la vista no avisa y el done nace visto', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.setWindowFocused(true)
+    store.dispatch('id-1', done)
+    expect(termia.app.notifyClaude).not.toHaveBeenCalled()
+    expect(claudeOf(store, 'id-1')?.seen).toBe(true)
+    expect(termia.app.setAttentionCount).not.toHaveBeenCalledWith(1)
+  })
+
+  it('al recuperar el foco, el done de la consola activa queda visto y el Dock baja', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.setWindowFocused(false)
+    store.dispatch('id-1', done)
+    expect(termia.app.notifyClaude).toHaveBeenCalledTimes(1)
+    expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(1)
+    store.setWindowFocused(true)
+    expect(claudeOf(store, 'id-1')?.seen).toBe(true)
+    expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(0)
+  })
+
+  it('activar la consola marca visto su done', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    await store.addConsole()
+    store.activate('id-2')
+    store.setWindowFocused(true)
+    store.dispatch('id-1', done)
+    store.activate('id-1')
+    expect(claudeOf(store, 'id-1')?.seen).toBe(true)
+    expect(termia.app.setAttentionCount).toHaveBeenLastCalledWith(0)
   })
 })
