@@ -72,3 +72,25 @@ test('con un comando en curso, Descargar está deshabilitado y dice por qué', a
     await closeApp(app)
   }
 })
+
+test('si los secretos se descargan desde la consola con el menú abierto, el menú no reaparece al cargar de nuevo', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await expect(win.locator(ACTIVE_TAB)).toContainText('zsh')
+    await typeInConsole(win, `__termia_llavero='${kc.path}'\n`)
+    await typeInConsole(win, 'termia-secreto cargar demo\n')
+    await expect(win.locator(`${ACTIVE_TAB} ${KEY}`)).toHaveCount(1)
+    await win.locator(`${ACTIVE_TAB} ${KEY}`).click()
+    await expect(win.getByTestId('secrets-menu')).toHaveCount(1)
+    // Se descarga con el comando, sin usar el botón del menú.
+    await typeInConsole(win, 'termia-secreto descargar\n')
+    await expect(win.locator(`${ACTIVE_TAB} ${KEY}`)).toHaveCount(0)
+    await expect(win.getByTestId('secrets-menu')).toHaveCount(0)
+    await typeInConsole(win, 'termia-secreto cargar demo\n')
+    await expect(win.locator(`${ACTIVE_TAB} ${KEY}`)).toHaveCount(1)
+    // La llave vuelve, pero el menú no: hay que abrirlo de nuevo.
+    await expect(win.getByTestId('secrets-menu')).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})

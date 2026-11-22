@@ -20,6 +20,13 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [active])
+  // Si la lista de secretos se vacía sin usar el botón del menú (por ejemplo, con
+  // `termia-secreto descargar` en la consola), el menú se cierra del todo: si no,
+  // reaparecería abierto al cargar de nuevo.
+  const hasSecrets = c.secrets.length > 0
+  useEffect(() => {
+    if (!hasSecrets) setSecretsMenu(null)
+  }, [hasSecrets])
   const name = composeTabName({
     project: c.project?.name ?? null,
     phase: c.phase,
