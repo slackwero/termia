@@ -22,16 +22,23 @@ export function readCommandOutput(
 ): string {
   if (startLine < 0 || endLine < startLine) return ''
   const last = Math.min(endLine, buffer.length - 1)
-  const lines: string[] = []
-  for (let i = startLine; i <= last; i++) {
+  // Solo se necesitan las últimas maxLines líneas: se empieza unas 2*maxLines
+  // antes del final (hay líneas vacías y cortadas) y se retrocede mientras la
+  // primera continúe a la anterior. El trabajo no crece con el tamaño de la salida.
+  let first = Math.max(startLine, last - maxLines * 2)
+  while (first > startLine && buffer.getLine(first)?.isWrapped === true) first--
+  const raw: NonNullable<ReturnType<BufferLike['getLine']>>[] = []
+  for (let i = first; i <= last; i++) {
     const line = buffer.getLine(i)
-    if (!line) continue
+    if (line) raw.push(line)
+  }
+  const lines: string[] = []
+  raw.forEach((line, k) => {
     // Si la línea siguiente continúa esta, los espacios del final son parte del texto.
-    const continues = buffer.getLine(i + 1)?.isWrapped === true && i + 1 <= last
-    const text = line.translateToString(!continues)
+    const text = line.translateToString(raw[k + 1]?.isWrapped !== true)
     if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text
     else lines.push(text)
-  }
+  })
   while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop()
   const joined = lines.slice(-maxLines).join('\n')
   return joined.length > maxChars ? joined.slice(-maxChars) : joined

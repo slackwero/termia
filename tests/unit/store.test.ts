@@ -297,6 +297,16 @@ describe('Explicar el último error', () => {
     expect(store.getState().explain).toBeNull()
   })
 
+  it('una explicación nueva cancela la que seguía en curso', async () => {
+    const { store } = await failedConsole()
+    await store.explainLast('id-1')
+    termia.explain.start.mockResolvedValueOnce('req-2')
+    await store.explainLast('id-1')
+    expect(termia.explain.cancel).toHaveBeenCalledTimes(1)
+    expect(termia.explain.cancel).toHaveBeenCalledWith('req-1')
+    expect(store.getState().explain).toMatchObject({ requestId: 'req-2', status: 'running' })
+  })
+
   it('cancelExplain cancela y deja el panel con el aviso', async () => {
     const { store } = await failedConsole()
     await store.explainLast('id-1')

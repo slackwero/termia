@@ -284,6 +284,10 @@ export const appStore = {
       explainListening = true
       window.termia.explain.onEvent(applyExplainEvent)
     }
+    // Una explicación a la vez: la anterior se cancela aquí, sin depender del proceso principal.
+    if (state.explain?.status === 'running' && state.explain.requestId) {
+      window.termia.explain.cancel(state.explain.requestId)
+    }
     const seq = ++explainSeq
     earlyExplainEvents.clear()
     const commandLine = last.commandLine ?? ''

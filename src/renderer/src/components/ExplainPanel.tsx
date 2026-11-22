@@ -31,7 +31,7 @@ export function ExplainPanel(): React.JSX.Element | null {
       <header className="explain__header">
         <strong className="explain__title">Claude explica</strong>
         <code className="explain__command" title={explain.commandLine}>
-          {explain.commandLine}
+          {explain.commandLine || '(comando desconocido)'}
         </code>
         <span className="statusbar__spacer" />
         {running && (

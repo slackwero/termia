@@ -54,6 +54,34 @@ describe('readCommandOutput', () => {
   })
 })
 
+describe('readCommandOutput con una salida enorme', () => {
+  it('lee a lo sumo unas 400 líneas del búfer y devuelve las mismas últimas 200', () => {
+    const lines = Array.from({ length: 10_000 }, (_, i) => ({ text: `l${i}` }))
+    const inner = fakeBuffer(lines)
+    let calls = 0
+    const buf: BufferLike = {
+      length: inner.length,
+      getLine: (i) => {
+        calls++
+        return inner.getLine(i)
+      }
+    }
+    const out = readCommandOutput(buf, 0, 9_999).split('\n')
+    expect(calls).toBeLessThanOrEqual(410)
+    expect(out).toHaveLength(200)
+    expect(out[0]).toBe('l9800')
+    expect(out[199]).toBe('l9999')
+  })
+
+  it('retrocede mientras la primera línea leída continúe a la anterior', () => {
+    const lines: FakeLine[] = Array.from({ length: 1000 }, (_, i) => ({ text: `l${i}` }))
+    lines[800] = { text: 'cola', wrapped: true }
+    lines[799] = { text: 'cabeza ' }
+    const out = readCommandOutput(fakeBuffer(lines), 0, 999, 200)
+    expect(out).toContain('cabeza cola')
+  })
+})
+
 describe('la última salida de cada consola', () => {
   it('se guarda, se lee y se descarta por consola', () => {
     expect(getLastOutput('x')).toBeNull()
