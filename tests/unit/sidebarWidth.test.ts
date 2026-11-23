@@ -7,7 +7,6 @@ import {
   TOOLS_MAX,
   TOOLS_MIN,
   clampPaneWidths,
-  clampSidebarWidth,
   maxPaneWidth,
   readSidebarWidth,
   readToolsWidth,
@@ -34,27 +33,6 @@ const broken = {
     throw new Error('sin almacenamiento')
   }
 }
-
-describe('clampSidebarWidth', () => {
-  it('respeta el mínimo y el máximo con una ventana ancha', () => {
-    expect(clampSidebarWidth(100, 1600)).toBe(SIDEBAR_MIN)
-    expect(clampSidebarWidth(5000, 1600)).toBe(SIDEBAR_MAX)
-    expect(clampSidebarWidth(400.6, 1600)).toBe(401)
-  })
-
-  it('con una ventana angosta deja lugar a la consola', () => {
-    // 900 de ventana: 48 de la barra de actividad y 360 para la consola.
-    expect(clampSidebarWidth(600, 900)).toBe(492)
-  })
-
-  it('nunca baja del mínimo, aunque la ventana sea muy chica', () => {
-    expect(clampSidebarWidth(400, 500)).toBe(SIDEBAR_MIN)
-  })
-
-  it('un valor que no es número vuelve al ancho inicial', () => {
-    expect(clampSidebarWidth(Number.NaN, 1600)).toBe(SIDEBAR_DEFAULT)
-  })
-})
 
 describe('ancho guardado', () => {
   it('sin nada guardado, o con algo inválido, usa el ancho inicial', () => {

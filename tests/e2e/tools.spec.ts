@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { ACTIVITY_BAR, MAIN_MIN, SIDEBAR_DEFAULT, TOOLS_DEFAULT } from '../../src/renderer/src/state/sidebarWidth'
 import { clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 test('el botón de la barra superior abre y cierra el panel, con sus dos pestañas', async () => {
@@ -13,7 +14,7 @@ test('el botón de la barra superior abre y cierra el panel, con sus dos pestañ
     // Queda a la derecha del botón de la barra lateral.
     const side = (await win.getByTestId('toggle-sidebar').boundingBox())!
     const tools = (await button.boundingBox())!
-    expect(tools.x).toBeGreaterThan(side.x + side.width - 1)
+    expect(tools.x).toBeGreaterThanOrEqual(side.x + side.width)
 
     await button.click()
     await expect(panel).toBeVisible()
@@ -60,7 +61,7 @@ test('el borde del panel se arrastra para cambiar su ancho', async () => {
     const handle = win.getByTestId('tools-resizer')
     const width = (): Promise<number> => panel.evaluate((el) => Math.round(el.getBoundingClientRect().width))
     await expect(handle).toBeVisible()
-    expect(await width()).toBe(320)
+    expect(await width()).toBe(TOOLS_DEFAULT)
 
     const box = (await handle.boundingBox())!
     const x = box.x + box.width / 2
@@ -86,6 +87,10 @@ test('en una carpeta demasiado amplia avisa; dentro de un proyecto, no', async (
 
     await typeInConsole(win, 'mkdir proyecto-prueba && cd proyecto-prueba && git init -q\n')
     await expect(panel.getByText('Abre una consola dentro de una carpeta de proyecto.')).toHaveCount(0)
+    // Y en su lugar se ve el explorador, con la carpeta del proyecto como raíz.
+    await expect(panel.getByTestId('explorer')).toBeVisible()
+    await expect(panel.locator('[data-testid="explorer-row"][data-rel=""]')).toContainText('proyecto-prueba')
+    await expect(panel.getByText('Esta consola todavía no informó su carpeta.')).toHaveCount(0)
   } finally {
     await closeApp(app)
   }
@@ -100,8 +105,8 @@ test('con la ventana angosta, arrastrar más allá del espacio disponible deja e
     })
     await expect.poll(() => win.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(1000)
     const inner = await win.evaluate(() => window.innerWidth)
-    // Barra de actividad 48, consola 360 y barra lateral 280: al panel le quedan inner - 688.
-    const expected = inner - 48 - 360 - 280
+    // Al panel le queda lo que no ocupan la barra de actividad, la consola y la barra lateral.
+    const expected = inner - ACTIVITY_BAR - MAIN_MIN - SIDEBAR_DEFAULT
 
     await win.getByTestId('toggle-tools').click()
     const panel = win.getByTestId('tools-panel')
@@ -166,6 +171,30 @@ test('las pestañas del panel siguen el patrón de tabs: ids enlazados, foco iti
     await expect(explorador).toBeFocused()
     await win.keyboard.press('End')
     await expect(busqueda).toBeFocused()
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('la pestaña y la visibilidad del panel se recuerdan al recargar la ventana', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await win.getByTestId('toggle-tools').click()
+    const panel = win.getByTestId('tools-panel')
+    await panel.getByRole('tab', { name: 'Búsqueda' }).click()
+    await expect(panel.getByRole('tab', { name: 'Búsqueda' })).toHaveAttribute('aria-selected', 'true')
+
+    await win.reload()
+    await expect(win.getByTestId('tools-panel')).toBeVisible()
+    await expect(win.getByTestId('tools-panel').getByRole('tab', { name: 'Búsqueda' })).toHaveAttribute('aria-selected', 'true')
+    await expect(win.getByTestId('tools-panel').getByRole('tab', { name: 'Explorador' })).toHaveAttribute('aria-selected', 'false')
+
+    // Cerrado también se recuerda.
+    await win.getByTestId('tools-close').click()
+    await expect(win.getByTestId('tools-panel')).toHaveCount(0)
+    await win.reload()
+    await expect(win.getByTestId('toggle-tools')).toBeVisible()
+    await expect(win.getByTestId('tools-panel')).toHaveCount(0)
   } finally {
     await closeApp(app)
   }
