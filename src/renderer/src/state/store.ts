@@ -674,7 +674,9 @@ export const appStore = {
   setWindowFocused(focused: boolean): void {
     if (focused === state.windowFocused) return
     setState({ windowFocused: focused })
-    if (focused && state.activeId) void appStore.refreshGit(state.activeId, { fresh: true })
+    // Solo la consola a la vista: con un editor activo, la oculta no se consulta.
+    const shown = consoleInView(state)
+    if (shown) void appStore.refreshGit(shown, { fresh: true })
   },
 
   // Activa una consola: deja de haber un editor activo.

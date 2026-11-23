@@ -329,6 +329,38 @@ describe('avisos de Claude Code', () => {
       expect(termia.git.status).toHaveBeenCalledTimes(2)
       expect(termia.git.status).toHaveBeenLastCalledWith('/r', { fresh: true })
     })
+
+    it('con un editor activo no se consulta git de la consola oculta, ni cada 5 s ni al recuperar el foco', async () => {
+      const store = await loadStore()
+      const { startGitPolling } = await import('../../src/renderer/src/state/gitPolling')
+      termia.projects.resolve.mockResolvedValue({ root: '/r', name: 'r', inRepo: true })
+      termia.git.status.mockResolvedValue(info)
+      await store.addConsole()
+      store.dispatch('id-1', { type: 'cwd', cwd: '/r' })
+      await vi.waitFor(() => expect(store.getState().consoles[0]?.git).toEqual(info))
+      store.setWindowFocused(true)
+      vi.useFakeTimers()
+      startGitPolling()
+      // Con la consola a la vista, el sondeo consulta.
+      termia.git.status.mockClear()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(termia.git.status).toHaveBeenCalledTimes(1)
+
+      termia.git.status.mockClear()
+      store.openFile('/r', 'a.ts')
+      await vi.advanceTimersByTimeAsync(15_000)
+      store.setWindowFocused(false)
+      store.setWindowFocused(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(termia.git.status).not.toHaveBeenCalled()
+
+      // Al volver a la consola, se consulta enseguida y el sondeo sigue.
+      store.activate('id-1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(termia.git.status).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(termia.git.status).toHaveBeenCalledTimes(2)
+    })
   })
 })
 
