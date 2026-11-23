@@ -20,10 +20,10 @@ describe('quitMessage', () => {
     expect(quitMessage(0, 4)?.message).toBe('4 archivos sin guardar.')
   })
 
-  it('con ambos, van juntos y el botón es Salir sin guardar', () => {
+  it('con ambos, van juntos, el detalle dice que se cortan los comandos y el botón es Salir sin guardar', () => {
     expect(quitMessage(2, 1)).toEqual({
       message: 'Hay 2 comandos en curso. 1 archivo sin guardar.',
-      detail: 'Si sales, se pierden los cambios sin guardar.',
+      detail: 'Si sales, se cortan los comandos en curso y se pierden los cambios sin guardar.',
       buttons: ['Salir sin guardar', 'Cancelar']
     })
     expect(quitMessage(1, 2)?.message).toBe('Hay 1 comando en curso. 2 archivos sin guardar.')

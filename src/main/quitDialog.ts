@@ -8,6 +8,13 @@ export interface QuitMessage {
   buttons: [string, string]
 }
 
+// El detalle dice lo que se pierde al salir: con comandos y archivos, las dos cosas.
+function detailFor(busy: number, dirty: number): string {
+  if (dirty === 0) return '¿Salir igual?'
+  if (busy === 0) return 'Si sales, se pierden los cambios sin guardar.'
+  return 'Si sales, se cortan los comandos en curso y se pierden los cambios sin guardar.'
+}
+
 export function quitMessage(busy: number, dirty: number): QuitMessage | null {
   if (busy === 0 && dirty === 0) return null
   const parts: string[] = []
@@ -15,7 +22,7 @@ export function quitMessage(busy: number, dirty: number): QuitMessage | null {
   if (dirty > 0) parts.push(dirty === 1 ? '1 archivo sin guardar.' : `${dirty} archivos sin guardar.`)
   return {
     message: parts.join(' '),
-    detail: dirty > 0 ? 'Si sales, se pierden los cambios sin guardar.' : '¿Salir igual?',
+    detail: detailFor(busy, dirty),
     buttons: [dirty > 0 ? 'Salir sin guardar' : 'Salir', 'Cancelar']
   }
 }
