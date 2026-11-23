@@ -401,13 +401,16 @@ export const appStore = {
   },
 
   // Escribe una ruta citada en la última consola activa, sin Enter, para seguir
-  // escribiendo el comando. La consola pasa a verse y recibe el foco. Devuelve
-  // si escribió: sin consola viva o con una ruta que no se puede citar, no.
+  // escribiendo el comando. Va como un pegado de la terminal: si la shell pidió
+  // bracketed paste, la recibe como texto pegado y no como teclas. La consola
+  // pasa a verse y recibe el foco. Devuelve si escribió: sin consola viva (o sin
+  // su terminal) o con una ruta que no se puede citar, no.
   writePathToConsole(path: string): boolean {
     const c = findConsole(state.activeId)
     const quoted = quotePath(path)
-    if (!c || c.phase === 'exited' || quoted === null) return false
-    window.termia.pty.write(c.id, quoted)
+    const term = c ? getTerminal(c.id) : undefined
+    if (!c || !term || c.phase === 'exited' || quoted === null) return false
+    term.paste(quoted)
     appStore.dispatch(c.id, { type: 'userInput' })
     if (state.activeEditorId !== null) appStore.activate(c.id)
     getTerminal(c.id)?.focus()

@@ -136,6 +136,9 @@ test('el clic derecho escribe en la consola la ruta citada y copia la ruta relat
     const dir = makeProject(home, 'demo')
     await openExplorer(win, 'demo')
 
+    // El pegado de zsh (bracketed paste) deja una marca: así se ve que la ruta
+    // llega como texto pegado y no como teclas sueltas.
+    await typeInConsole(win, 'marca-pegado() { typeset -g PEGADO=si; zle .bracketed-paste }; zle -N bracketed-paste marca-pegado\n')
     // Con `ls ` ya escrito, la ruta completa el comando y lista ese archivo.
     await typeInConsole(win, 'ls ')
     await win.locator(ROW, { hasText: 'con espacio' }).click({ button: 'right' })
@@ -151,8 +154,8 @@ test('el clic derecho escribe en la consola la ruta citada y copia la ruta relat
     await expect(win.locator(ACTIVE_ROWS)).toContainText(`ls '${dir}/con espacio`)
     // Sin Enter: si la ruta hubiera corrido sola, lo que sigue sería una línea
     // que empieza con `&&` y la shell no imprimiría el listado-2.
-    await typeInConsole(win, ' && echo listado-$((1+1))\n')
-    await expect(win.locator(ACTIVE_ROWS)).toContainText('listado-2')
+    await typeInConsole(win, ' && echo listado-$((1+1)) pegado-$PEGADO\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('listado-2 pegado-si')
     await expect(win.locator(ACTIVE_ROWS)).not.toContainText('No such file')
 
     await row(win, 'src').click()

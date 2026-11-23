@@ -738,16 +738,19 @@ describe('pestañas de consola y de editor', () => {
 })
 
 describe('escribir una ruta en la consola', () => {
-  it('la escribe citada y sin Enter en la última consola activa, que pasa a verse con el foco', async () => {
+  it('la pega citada y sin Enter en la última consola activa, que pasa a verse con el foco', async () => {
     const store = await loadStore()
     const registry = await import('../../src/renderer/src/terminal/registry')
     await store.addConsole()
     const focus = vi.fn()
-    registry.attachTerminal('id-1', { focus } as unknown as Parameters<typeof registry.attachTerminal>[1], () => {})
+    const paste = vi.fn()
+    registry.attachTerminal('id-1', { focus, paste } as unknown as Parameters<typeof registry.attachTerminal>[1], () => {})
     store.dispatch('id-1', { type: 'promptStart' })
     store.openFile('/p', 'a.ts')
     expect(store.writePathToConsole("/p/it's a.ts")).toBe(true)
-    expect(termia.pty.write).toHaveBeenCalledWith('id-1', "'/p/it'\\''s a.ts'")
+    // Como un pegado de la terminal: con bracketed paste, la shell lo recibe como texto pegado y no como teclas.
+    expect(paste).toHaveBeenCalledWith("'/p/it'\\''s a.ts'")
+    expect(termia.pty.write).not.toHaveBeenCalled()
     expect(store.getState().activeEditorId).toBeNull()
     expect(store.getState().activeId).toBe('id-1')
     // La línea ya no está limpia: un clic en una ruta abre otra consola en vez de pegar un cd.
@@ -755,13 +758,19 @@ describe('escribir una ruta en la consola', () => {
     expect(focus).toHaveBeenCalled()
   })
 
-  it('sin consola, con la shell terminada o con una ruta que no se puede citar no escribe nada', async () => {
+  it('sin consola, sin su terminal, con la shell terminada o con una ruta que no se puede citar no escribe nada', async () => {
     const store = await loadStore()
+    const registry = await import('../../src/renderer/src/terminal/registry')
     expect(store.writePathToConsole('/p/a.ts')).toBe(false)
     await store.addConsole()
+    // La terminal todavía no está montada: no hay dónde pegar.
+    expect(store.writePathToConsole('/p/a.ts')).toBe(false)
+    const paste = vi.fn()
+    registry.attachTerminal('id-1', { focus: vi.fn(), paste, write: vi.fn() } as unknown as Parameters<typeof registry.attachTerminal>[1], () => {})
     expect(store.writePathToConsole('/p/a\nrm -rf ~')).toBe(false)
     store.handleExit('id-1', 1)
     expect(store.writePathToConsole('/p/a.ts')).toBe(false)
+    expect(paste).not.toHaveBeenCalled()
     expect(termia.pty.write).not.toHaveBeenCalled()
   })
 })
