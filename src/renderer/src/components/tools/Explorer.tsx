@@ -82,7 +82,9 @@ function ExplorerMenu({ root, row, x, y, onClose }: MenuProps): React.JSX.Elemen
         return
       }
       // Flechas entre las opciones habilitadas, con vuelta; Inicio y Fin a los extremos.
+      // Solo con el foco en el menú: una flecha en otro lado (el editor) no es suya.
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+      if (!ref.current?.contains(document.activeElement)) return
       const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
       if (items.length === 0) return
       const at = items.indexOf(document.activeElement as HTMLButtonElement)
@@ -130,6 +132,11 @@ function ExplorerMenu({ root, row, x, y, onClose }: MenuProps): React.JSX.Elemen
       role="menu"
       aria-label={`Opciones de ${row.entry.name}`}
       style={{ left: position.left, top: position.top }}
+      // Si el foco sale del menú (un atajo que activa otra pestaña, por ejemplo),
+      // el menú se cierra: abierto y sin foco, se quedaría con Escape y las flechas.
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onClose(false)
+      }}
     >
       <button className="route-menu__item" role="menuitem" onClick={run(() => window.termia.app.copyText(abs))}>
         Copiar ruta

@@ -354,6 +354,47 @@ test('el menú del explorador se recorre con las flechas, y se cierra al desplaz
   }
 })
 
+test('si el foco sale del menú del explorador por un atajo (⌘2 a un editor), el menú se cierra y las flechas quedan en el editor', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home, 'demo')
+    writeFileSync(join(dir, 'lineas.txt'), 'uno\ndos\ntres\n')
+    await openExplorer(win, 'demo')
+    await row(win, 'lineas.txt').click()
+    await expect(win.locator(EDITOR_TABS)).toHaveAttribute('data-active', 'true')
+    const content = win.locator('[data-testid="editor"][data-active="true"] .cm-content')
+    await content.click()
+    await win.keyboard.press('Meta+ArrowUp')
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 1, Col 1')
+    await clickMenu(app, 'go-to-1')
+    await expect(win.locator(CONSOLE_TABS)).toHaveAttribute('data-active', 'true')
+
+    // Con el menú abierto y el foco en él, ⌘2 activa el editor y le da el foco.
+    const menu = win.getByRole('menu')
+    await row(win, 'README.md').click({ button: 'right' })
+    await expect(menu.getByRole('menuitem').first()).toBeFocused()
+    await clickMenu(app, 'go-to-2')
+    await expect(content).toBeFocused()
+
+    // La flecha mueve el cursor del editor, y el menú no se lleva el foco, ni por
+    // un momento (CodeMirror lo recupera al escribir su selección, así que se
+    // anota cada elemento que lo recibe).
+    await win.evaluate(() => {
+      const g = window as unknown as { __focos: string[] }
+      g.__focos = []
+      document.addEventListener('focusin', (e) => g.__focos.push((e.target as HTMLElement).getAttribute('role') ?? (e.target as HTMLElement).className))
+    })
+    await win.keyboard.press('ArrowDown')
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 2, Col 1')
+    await expect(content).toBeFocused()
+    expect(await win.evaluate(() => (window as unknown as { __focos: string[] }).__focos)).not.toContain('menuitem')
+    // Y el menú, que ya no tenía el foco, se cerró.
+    await expect(menu).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('el árbol muestra un indicador de foco visible, también sin fila elegida', async () => {
   const { app, win, home } = await launchApp()
   try {
