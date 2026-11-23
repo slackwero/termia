@@ -277,7 +277,14 @@ void app.whenReady().then(() => {
   // Búsqueda global: ripgrep viene con la app y solo corre en raíces permitidas.
   const search = new SearchService({ rgPath: bundledRgPath(), roots: fileRoots, home: homedir(), env: () => toolEnv.env() })
   app.on('will-quit', () => search.cancelAll())
-  handleChannel(isTrusted, 'search:start', (id, req) => search.search(asRequestId(id), asSearchRequest(req)))
+  const searchSlowMs = testOverrides(process.env, testHooks).searchSlowMs ?? 0
+  handleChannel(isTrusted, 'search:start', async (id, req) => {
+    const request = asSearchRequest(req)
+    const result = await search.search(asRequestId(id), request)
+    // Solo en pruebas: una respuesta tardía de una búsqueda corta.
+    if (searchSlowMs > 0 && request.query.length < 3) await new Promise((r) => setTimeout(r, searchSlowMs))
+    return result
+  })
   onChannel(isTrusted, 'search:cancel', (id) => search.cancel(asRequestId(id)))
   registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)

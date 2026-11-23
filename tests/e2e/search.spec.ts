@@ -128,17 +128,20 @@ test('con más de 2000 coincidencias se avisa del tope', async () => {
   }
 })
 
-test('escribir rápido deja solo los resultados de la última búsqueda', async () => {
-  const { app, win, home } = await launchApp()
+test('escribir con pausas deja solo los resultados de la última búsqueda, aunque las viejas lleguen tarde', async () => {
+  // Las búsquedas de menos de 3 letras responden 1,5 s tarde: llegan después de la de `foo`.
+  const { app, win, home } = await launchApp({ env: { TERMIA_SEARCH_SLOW_MS: '1500' } })
   try {
     makeProject(home, 'demo')
     writeFileSync(join(home, 'proyectos', 'demo', 'otro.txt'), 'fa\nfo\n')
     await openSearch(win, 'demo')
-    await win.locator(INPUT).pressSequentially('foo', { delay: 0 })
+    // Más de 250 ms entre teclas: se lanza una búsqueda por cada una (f, fo, foo).
+    await win.locator(INPUT).pressSequentially('foo', { delay: 400 })
     await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (2)', slow)
-    await expect(file(win, 'notas.md')).toContainText('(1)')
-    // `otro.txt` solo aparece con `f` o `fo`, que ya no valen.
+    // Deja pasar las respuestas tardías de `f` y `fo`: no deben pisar lo de `foo`.
+    await win.waitForTimeout(3000)
     await expect(file(win, 'otro.txt')).toHaveCount(0)
+    await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (2)')
     await expect(win.locator(FILE)).toHaveCount(2)
   } finally {
     await closeApp(app)

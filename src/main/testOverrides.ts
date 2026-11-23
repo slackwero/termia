@@ -5,6 +5,9 @@ export interface TestOverrides {
   gitlabCallbackPort?: number
   dockerBin?: string
   localAddresses?: string[]
+  // Retrasa la respuesta de las búsquedas de menos de 3 letras, para probar que
+  // la interfaz descarta las respuestas viejas.
+  searchSlowMs?: number
 }
 
 // Los programas falsos de las pruebas se indican con variables TERMIA_*. Solo
@@ -22,6 +25,9 @@ export function testOverrides(env: NodeJS.ProcessEnv, allowed: boolean): TestOve
   if (env.TERMIA_DOCKER_BIN) out.dockerBin = env.TERMIA_DOCKER_BIN
   if (env.TERMIA_LOCAL_ADDRESSES) {
     out.localAddresses = env.TERMIA_LOCAL_ADDRESSES.split(',').map((a) => a.trim()).filter(Boolean)
+  }
+  if (env.TERMIA_SEARCH_SLOW_MS && /^\d{1,5}$/.test(env.TERMIA_SEARCH_SLOW_MS)) {
+    out.searchSlowMs = Number(env.TERMIA_SEARCH_SLOW_MS)
   }
   return out
 }
