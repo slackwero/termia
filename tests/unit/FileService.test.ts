@@ -103,9 +103,9 @@ describe('read', () => {
   })
 
   it('conserva el BOM en el texto', async () => {
-    writeFileSync(join(root, 'bom.txt'), '﻿a')
+    writeFileSync(join(root, 'bom.txt'), '\uFEFFa')
     const r = await svc.read(root, 'bom.txt')
-    expect(r).toMatchObject({ status: 'ok', text: '﻿a' })
+    expect(r).toMatchObject({ status: 'ok', text: '\uFEFFa' })
   })
 
   it('inexistente es missing y no permitida es not-allowed', async () => {

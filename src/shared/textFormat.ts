@@ -8,7 +8,7 @@ export interface TextFormat {
 // texto, que queda con LF y sin BOM para el editor. `joinFormat` lo devuelve
 // tal cual estaba.
 export function splitFormat(raw: string): { text: string } & TextFormat {
-  const bom = raw.startsWith('﻿')
+  const bom = raw.startsWith('\uFEFF')
   const sinBom = bom ? raw.slice(1) : raw
   // Gana el salto de línea de la mayoría; un empate se resuelve con LF.
   const crlf = (sinBom.match(/\r\n/g) ?? []).length
@@ -22,5 +22,5 @@ export function splitFormat(raw: string): { text: string } & TextFormat {
 export function joinFormat(text: string, f: TextFormat): string {
   const conSalto = f.finalNewline ? text + '\n' : text
   const cuerpo = f.eol === 'crlf' ? conSalto.replace(/\n/g, '\r\n') : conSalto
-  return f.bom ? '﻿' + cuerpo : cuerpo
+  return f.bom ? '\uFEFF' + cuerpo : cuerpo
 }

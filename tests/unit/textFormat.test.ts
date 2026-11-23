@@ -1,12 +1,27 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { compareEntries, type DirEntry } from '../../src/shared/files'
 import { joinFormat, splitFormat } from '../../src/shared/textFormat'
+
+describe('el código fuente', () => {
+  it('no tiene un BOM literal: es invisible y se borra sin querer; se escribe \\uFEFF', () => {
+    const conBom: string[] = []
+    for (const dir of ['src', 'tests']) {
+      for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+        if (!/\.(ts|tsx)$/.test(f)) continue
+        if (readFileSync(join(dir, f), 'utf8').includes('\uFEFF')) conBom.push(join(dir, f))
+      }
+    }
+    expect(conBom).toEqual([])
+  })
+})
 
 describe('splitFormat y joinFormat', () => {
   it.each([
     ['CRLF con salto final', 'a\r\nb\r\n'],
     ['sin salto final', 'a\nb'],
-    ['con BOM', '﻿a\n'],
+    ['con BOM', '\uFEFFa\n'],
     ['vacío', ''],
     ['solo un salto', '\n']
   ])('devuelven el original byte por byte: %s', (_nombre, raw) => {
@@ -15,7 +30,7 @@ describe('splitFormat y joinFormat', () => {
   })
 
   it('entrega el texto con LF y sin BOM', () => {
-    const f = splitFormat('﻿a\r\nb\r\n')
+    const f = splitFormat('\uFEFFa\r\nb\r\n')
     expect(f).toMatchObject({ eol: 'crlf', finalNewline: true, bom: true })
     expect(f.text).toBe('a\nb')
   })
