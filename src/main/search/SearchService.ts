@@ -145,10 +145,16 @@ export class SearchService {
           child.on('close', (code: number | null) => {
             if (done) return
             endLine()
-            // Código 2 con un error de sintaxis: la regex no es válida. Otros 2
-            // (un archivo ilegible, por ejemplo) no impiden entregar lo hallado.
-            if (code === 2 && /regex parse error|error parsing regex/i.test(stderr)) {
-              return entry.finish({ status: 'invalid-regex' })
+            // Cualquier error de expresión regular de rg (sintaxis, un \n literal...) lo
+            // nombra con «regex» en stderr.
+            if (code === 2 && /regex/i.test(stderr)) return entry.finish({ status: 'invalid-regex' })
+            // Sin código (lo mató una señal externa) o con uno que rg no usa: falló.
+            if (code === null || code > 2) return entry.finish({ status: 'failed' })
+            // Otro 2 (un archivo ilegible, por ejemplo) no impide entregar lo hallado;
+            // sin nada hallado, no se puede decir que no hay coincidencias.
+            if (code === 2) {
+              const parsed = collector.result()
+              if (parsed.total === 0 && skipped === 0) return entry.finish({ status: 'failed' })
             }
             entry.finish(result(false))
           })

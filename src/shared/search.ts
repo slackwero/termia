@@ -41,6 +41,8 @@ export type SearchResult =
   | { status: 'invalid-regex' }
   | { status: 'timeout' }
   | { status: 'no-rg' }
+  // rg terminó mal por algo que no es la expresión: una señal externa, un error propio.
+  | { status: 'failed' }
   | { status: 'canceled' }
   | { status: 'not-allowed' }
   | { status: 'too-broad' }

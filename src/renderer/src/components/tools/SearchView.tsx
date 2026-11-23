@@ -17,12 +17,13 @@ let searchSeq = 0
 // El último pedido de foco ya atendido.
 let focusedSeq = 0
 
-const MESSAGES: Record<'invalid-regex' | 'timeout' | 'no-rg' | 'not-allowed' | 'too-broad', string> = {
+const MESSAGES: Record<'invalid-regex' | 'timeout' | 'no-rg' | 'not-allowed' | 'too-broad' | 'failed', string> = {
   'invalid-regex': 'La expresión regular no es válida.',
   timeout: `La búsqueda tardó más de ${SEARCH_TIMEOUT_MS / 1000} s y se cortó. Afina lo que buscas.`,
   'no-rg': 'No se encontró ripgrep: la búsqueda no está disponible.',
   'not-allowed': 'TermIA no puede buscar en esta carpeta: no es la de ninguna consola abierta.',
-  'too-broad': 'Abre una consola dentro de una carpeta de proyecto.'
+  'too-broad': 'Abre una consola dentro de una carpeta de proyecto.',
+  failed: 'La búsqueda falló.'
 }
 
 // La búsqueda global del proyecto del panel: busca mientras se escribe, cancela

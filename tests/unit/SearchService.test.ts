@@ -90,6 +90,42 @@ describe('SearchService', () => {
     expect(await p).toEqual({ status: 'invalid-regex' })
   })
 
+  it('el error de rg por un \\n en modo regex (otra variante de «regex») da invalid-regex', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', { ...req, regex: true, query: 'a\\nb' })
+    await esperarSpawn(spawn)
+    hijo.stderr.write('rg: the literal "\\n" is not allowed in a regex\n\nConsider enabling multiline mode with the --multiline flag (or -U for short).\n')
+    hijo.end(2)
+    expect(await p).toEqual({ status: 'invalid-regex' })
+  })
+
+  it('un close con código null (señal externa) da failed, no ok vacío', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    hijo.end(null)
+    expect(await p).toEqual({ status: 'failed' })
+  })
+
+  it('un código 2 sin error de regex y sin nada hallado da failed', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    hijo.stderr.write('rg: unrecognized flag --nada\n')
+    hijo.end(2)
+    expect(await p).toEqual({ status: 'failed' })
+  })
+
+  it('un código 2 por un archivo ilegible no descarta lo hallado', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    hijo.stdout.write(lineaJson('./a.txt', 'hola\n', [[0, 4]]))
+    hijo.stderr.write('rg: ./b.txt: Permission denied (os error 13)\n')
+    hijo.end(2)
+    expect(await p).toMatchObject({ status: 'ok', total: 1 })
+  })
+
   it('pasado timeoutMs mata el proceso y da timeout', async () => {
     const { servicio, hijo, spawn } = crear({ timeoutMs: 20 })
     const r = await servicio.search('1', req)
