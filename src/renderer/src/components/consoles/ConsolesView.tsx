@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../../shared/naming'
 import { claudeIndicator } from '../../state/claude'
@@ -48,6 +48,18 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [editing, setEditing] = useState(false)
   const closeMenu = useCallback(() => setMenu(null), [])
+  const dotsRef = useRef<HTMLButtonElement>(null)
+  const rowRef = useRef<HTMLButtonElement>(null)
+  // Terminar de renombrar con Enter o Escape devuelve el foco a la fila. Con un
+  // clic en otro lado (blur), el foco queda donde se hizo clic.
+  const refocusRow = useRef(false)
+  // El campo de renombrar, al desmontarse tras un Enter, dispara su blur: finish
+  // corre una sola vez por edición.
+  const editingRef = useRef(false)
+  const startEditing = (): void => {
+    editingRef.current = true
+    setEditing(true)
+  }
   const name = composeTabName({
     project: c.project?.name ?? null,
     phase: c.phase,
@@ -62,10 +74,18 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
   const claude = claudeIndicator(c.claude)
   const branch = c.git?.branch ?? null
 
-  const finish = (value: string | null): void => {
+  const finish = (value: string | null, refocus = false): void => {
+    if (!editingRef.current) return
+    editingRef.current = false
+    refocusRow.current = refocus
     setEditing(false)
     if (value !== null) appStore.dispatch(c.id, { type: 'rename', name: value })
   }
+  useEffect(() => {
+    if (editing || !refocusRow.current) return
+    refocusRow.current = false
+    rowRef.current?.focus()
+  }, [editing])
 
   const body = (
     <>
@@ -92,8 +112,11 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
             placeholder={name.full}
             autoFocus
             onKeyDown={(e) => {
-              if (e.key === 'Enter') finish(e.currentTarget.value)
-              if (e.key === 'Escape') finish(null)
+              // Sin preventDefault, el Enter terminaría como clic en la fila
+              // (que ya tiene el foco) y activaría la consola.
+              if (e.key === 'Enter' || e.key === 'Escape') e.preventDefault()
+              if (e.key === 'Enter') finish(e.currentTarget.value, true)
+              if (e.key === 'Escape') finish(null, true)
             }}
             onBlur={(e) => finish(e.currentTarget.value)}
           />
@@ -121,7 +144,7 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
   const rowClass = active ? 'console-row console-row--active' : 'console-row'
 
   return (
-    <li className={menu ? 'console-item console-item--menu' : 'console-item'}>
+    <li className={`console-item${menu ? ' console-item--menu' : ''}${editing ? ' console-item--editing' : ''}`}>
       {/* Mientras se renombra, la fila no es un botón: dentro de uno el campo no se podría usar. */}
       {editing ? (
         <div className={rowClass} data-testid="console-row" data-active={active ? 'true' : 'false'}>
@@ -129,6 +152,7 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
         </div>
       ) : (
         <button
+          ref={rowRef}
           className={rowClass}
           data-testid="console-row"
           data-active={active ? 'true' : 'false'}
@@ -153,7 +177,11 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
             aria-label={`Opciones de la consola ${name.full}`}
             title="Opciones"
             aria-haspopup="menu"
+            ref={dotsRef}
+            aria-expanded={menu !== null}
             onClick={(e) => {
+              // Un segundo clic en ⋮ cierra el menú.
+              if (menu) return setMenu(null)
               const r = e.currentTarget.getBoundingClientRect()
               setMenu({ x: r.left, y: r.bottom + 4 })
             }}
@@ -178,7 +206,15 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
       )}
       {menu &&
         createPortal(
-          <ConsoleMenu console={c} name={name.full} x={menu.x} y={menu.y} onClose={closeMenu} onRename={() => setEditing(true)} />,
+          <ConsoleMenu
+            console={c}
+            name={name.full}
+            x={menu.x}
+            y={menu.y}
+            onClose={closeMenu}
+            onRename={startEditing}
+            anchor={dotsRef}
+          />,
           document.body
         )}
     </li>

@@ -267,7 +267,7 @@ button {
   background: var(--accent);
 }
 
-/* Vista Rutas */
+/* Vista Historial */
 .routes {
   display: flex;
   flex-direction: column;
@@ -989,9 +989,10 @@ button {
   opacity: 1;
 }
 
-/* Con los botones a la vista, el nombre se corta antes de llegar a ellos. */
-.console-item:hover .console-row,
-.console-item:focus-within .console-row,
+/* Con los botones a la vista, el nombre se corta antes de llegar a ellos.
+   Mientras se renombra no hay botones: no se reserva su lugar. */
+.console-item:not(.console-item--editing):hover .console-row,
+.console-item:not(.console-item--editing):focus-within .console-row,
 .console-item--menu .console-row {
   padding-right: 64px;
 }

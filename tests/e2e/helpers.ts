@@ -47,11 +47,17 @@ export async function typeInConsole(win: Page, text: string): Promise<void> {
 
 // Lanza la app compilada con una carpeta personal y una de datos temporales,
 // para que las pruebas no lean ni escriban la configuración real.
+// Con `dirs`, reusa las carpetas de una corrida anterior (para probar lo que
+// sobrevive a reiniciar TermIA).
 export async function launchApp(
-  opts: { env?: Record<string, string>; prepare?: (dirs: { home: string; userData: string }) => void } = {}
+  opts: {
+    env?: Record<string, string>
+    prepare?: (dirs: { home: string; userData: string }) => void
+    dirs?: { home: string; userData: string }
+  } = {}
 ): Promise<LaunchedApp> {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'termia-home-')))
-  const userData = realpathSync(mkdtempSync(join(tmpdir(), 'termia-data-')))
+  const home = opts.dirs?.home ?? realpathSync(mkdtempSync(join(tmpdir(), 'termia-home-')))
+  const userData = opts.dirs?.userData ?? realpathSync(mkdtempSync(join(tmpdir(), 'termia-data-')))
   opts.prepare?.({ home, userData })
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
