@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_WATCH_DIRS, MAX_WATCH_FILES, type DirEntry } from '../../src/shared/files'
 import {
+  highlightedRel,
   newTree,
   treeFor,
   updateTree,
@@ -158,5 +159,31 @@ describe('memoria de árboles por raíz', () => {
     updateTree('/p/otra-19', (s) => withExpanded(s, 'docs', true))
     for (let i = 0; i < 18; i++) treeFor(`/p/nueva-${i}`)
     expect(treeFor('/p/otra-19').expanded.has('docs')).toBe(true)
+  })
+})
+
+describe('highlightedRel', () => {
+  it('con el archivo a la vista, es el archivo', () => {
+    const s = withExpanded(tree(), 'src', true)
+    expect(highlightedRel(s, 'src/a.ts')).toBe('src/a.ts')
+  })
+
+  it('con su carpeta plegada, es la carpeta plegada más cercana que lo contiene', () => {
+    const abierto = withExpanded(withExpanded(tree(), 'src', true), 'src/lib', true)
+    expect(highlightedRel(abierto, 'src/lib/b.ts')).toBe('src/lib/b.ts')
+    const libPlegada = withExpanded(abierto, 'src/lib', false)
+    expect(highlightedRel(libPlegada, 'src/lib/b.ts')).toBe('src/lib')
+    const srcPlegada = withExpanded(libPlegada, 'src', false)
+    expect(highlightedRel(srcPlegada, 'src/lib/b.ts')).toBe('src')
+    expect(highlightedRel(withExpanded(srcPlegada, '', false), 'src/lib/b.ts')).toBe('')
+  })
+
+  it('un nombre que solo empieza igual no cuenta como contenido de la carpeta', () => {
+    expect(highlightedRel(withExpanded(tree(), 'src', false), 'src-viejo/x.ts')).toBeNull()
+  })
+
+  it('sin archivo activo o con el archivo fuera de lo listado, nada', () => {
+    expect(highlightedRel(tree(), null)).toBeNull()
+    expect(highlightedRel(tree(), 'no-esta.txt')).toBeNull()
   })
 })

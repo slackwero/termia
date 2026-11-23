@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { absPath, updateTree, useTree, visibleRows, withExpanded, type TreeRow } from '../../state/explorerState'
+import { absPath, highlightedRel, updateTree, useTree, visibleRows, withExpanded, type TreeRow } from '../../state/explorerState'
 import { retryRoot } from '../../state/explorerSync'
 import { RootMemory } from '../../state/rootMemory'
 import { appStore, useAppState } from '../../state/store'
@@ -146,6 +146,8 @@ export function Explorer({ root }: { root: string }): React.JSX.Element {
     const e = s.editors.find((x) => x.id === s.activeEditorId)
     return e && e.root === root ? e.rel : null
   })
+  // La fila del archivo activo; si su carpeta está plegada, esa carpeta.
+  const highlighted = highlightedRel(tree, activeRel)
   const [cursor, setCursor] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ row: TreeRow; x: number; y: number } | null>(null)
   const [view, setView] = useState({ top: 0, height: 0 })
@@ -272,7 +274,7 @@ export function Explorer({ root }: { root: string }): React.JSX.Element {
             const classes = ['explorer__row']
             if (r.rel === '') classes.push('explorer__row--root')
             if (r.rel === cursor) classes.push('explorer__row--cursor')
-            if (r.rel === activeRel) classes.push('explorer__row--active')
+            if (r.rel === highlighted) classes.push('explorer__row--active')
             if (r.entry.ignored) classes.push('explorer__row--ignored')
             if (link) classes.push('explorer__row--link')
             return (
@@ -289,7 +291,7 @@ export function Explorer({ root }: { root: string }): React.JSX.Element {
                 data-kind={r.entry.kind}
                 data-depth={r.depth}
                 data-ignored={r.entry.ignored ? 'true' : 'false'}
-                data-active={r.rel === activeRel ? 'true' : 'false'}
+                data-active={r.rel === highlighted ? 'true' : 'false'}
                 title={link ? LINK_TITLES[r.entry.kind] : r.rel === '' ? root : r.entry.name}
                 style={{ top: index * ROW_HEIGHT, paddingLeft: 6 + r.depth * INDENT }}
                 onClick={() => activate(r)}

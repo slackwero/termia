@@ -279,3 +279,25 @@ test('«Escribir la ruta en la consola» se deshabilita, con su motivo, si el no
     await closeApp(app)
   }
 })
+
+test('el archivo activo se resalta en su carpeta plegada y vuelve a su fila al desplegarla', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo')
+    await openExplorer(win, 'demo')
+    await row(win, 'src').click()
+    await row(win, 'src/a.ts').click()
+    await expect(row(win, 'src/a.ts')).toHaveAttribute('data-active', 'true')
+
+    await row(win, 'src').click()
+    await expect(row(win, 'src/a.ts')).toHaveCount(0)
+    await expect(row(win, 'src')).toHaveAttribute('data-active', 'true')
+    await expect(row(win, 'README.md')).toHaveAttribute('data-active', 'false')
+
+    await row(win, 'src').click()
+    await expect(row(win, 'src/a.ts')).toHaveAttribute('data-active', 'true')
+    await expect(row(win, 'src')).toHaveAttribute('data-active', 'false')
+  } finally {
+    await closeApp(app)
+  }
+})
