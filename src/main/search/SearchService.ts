@@ -3,7 +3,7 @@ import { isTooBroad } from '../../shared/rootRules'
 import { MAX_MATCHES, SEARCH_TIMEOUT_MS, type SearchRequest, type SearchResult } from '../../shared/search'
 import type { RootRegistry } from '../files/RootRegistry'
 import { rgArgs } from './rgArgs'
-import { parseRgJson } from './rgJson'
+import { RgJsonCollector } from './rgJson'
 
 export interface SearchServiceDeps {
   // Ruta del binario de ripgrep; null si no se pudo localizar.
@@ -76,9 +76,9 @@ export class SearchService {
           entry.child = child
           timer = setTimeout(() => entry.finish({ status: 'timeout' }), this.timeoutMs)
 
-          const lines: string[] = []
+          // Cada línea se procesa al llegar: solo se guardan las coincidencias.
+          const collector = new RgJsonCollector(MAX_MATCHES)
           let pending = ''
-          let matches = 0
           let stderr = ''
 
           child.stdout?.setEncoding('utf8')
@@ -90,11 +90,10 @@ export class SearchService {
               const line = pending.slice(0, nl)
               pending = pending.slice(nl + 1)
               if (line.length === 0) continue
-              lines.push(line)
-              if (line.startsWith('{"type":"match"')) matches++
-              if (matches > MAX_MATCHES) {
+              collector.push(line)
+              if (collector.full) {
                 // Ya hay de sobra: se detiene rg y se entrega lo leído.
-                entry.finish({ status: 'ok', ...parseRgJson(lines, MAX_MATCHES) })
+                entry.finish({ status: 'ok', ...collector.result() })
                 this.kill(child)
                 return
               }
@@ -106,13 +105,13 @@ export class SearchService {
           })
           child.on('error', () => entry.finish({ status: 'no-rg' }))
           child.on('close', (code: number | null) => {
-            if (pending.length > 0) lines.push(pending)
+            if (pending.length > 0) collector.push(pending)
             // Código 2 con un error de sintaxis: la regex no es válida. Otros 2
             // (un archivo ilegible, por ejemplo) no impiden entregar lo hallado.
             if (code === 2 && /regex parse error|error parsing regex/i.test(stderr)) {
               return entry.finish({ status: 'invalid-regex' })
             }
-            entry.finish({ status: 'ok', ...parseRgJson(lines, MAX_MATCHES) })
+            entry.finish({ status: 'ok', ...collector.result() })
           })
         } catch {
           entry.finish({ status: 'no-rg' })

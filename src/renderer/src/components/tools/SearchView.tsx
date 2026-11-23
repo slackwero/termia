@@ -11,8 +11,9 @@ const DEBOUNCE_MS = 250
 const RETRIES = 4
 const RETRY_MS = 700
 
-// Lo encontrado en un archivo: cada coincidencia cuenta, aunque haya varias en una línea.
-const countHits = (f: SearchFile): number => f.matches.reduce((n, m) => n + Math.max(1, m.ranges.length), 0)
+// Lo encontrado en un archivo: cada coincidencia cuenta, aunque haya varias en
+// una línea y el recorte deje ver menos. Es lo mismo que cuenta el tope.
+const countHits = (f: SearchFile): number => f.matches.reduce((n, m) => n + m.hits, 0)
 
 let searchSeq = 0
 // El último pedido de foco ya atendido.

@@ -56,30 +56,59 @@ function trim(text: string, ranges: Array<[number, number]>): { text: string; ra
   return { text: prefix + visible + suffix, ranges: shifted }
 }
 
-// Convierte las líneas `--json` de ripgrep en coincidencias por archivo. Cuenta
-// todas las que lee en `total`, pero conserva solo las primeras `limit`.
-export function parseRgJson(lines: string[], limit: number): { files: SearchFile[]; total: number; truncated: boolean } {
-  const byFile = new Map<string, SearchFile>()
-  const files: SearchFile[] = []
-  let total = 0
-  for (const raw of lines) {
+export interface RgJsonResult {
+  files: SearchFile[]
+  // Coincidencias leídas, también las que no se guardaron.
+  total: number
+  truncated: boolean
+}
+
+// Convierte, línea a línea, la salida `--json` de ripgrep en coincidencias por
+// archivo. El tope cuenta coincidencias (no líneas): se guardan las primeras
+// `limit` y la línea que lo cruza conserva solo las que caben. `total` cuenta
+// todas las que se leyeron.
+export class RgJsonCollector {
+  private readonly byFile = new Map<string, SearchFile>()
+  private readonly files: SearchFile[] = []
+  private total = 0
+  private kept = 0
+
+  constructor(private readonly limit: number) {}
+
+  // Ya se leyeron más coincidencias de las que se guardan.
+  get full(): boolean {
+    return this.total > this.limit
+  }
+
+  push(raw: string): void {
     let ev: { type?: string; data?: Record<string, unknown> }
     try {
       ev = JSON.parse(raw)
     } catch {
-      continue // una línea cortada al matar el proceso
+      return // una línea cortada al matar el proceso
     }
-    if (ev.type !== 'match' || !ev.data) continue
+    if (ev.type !== 'match' || !ev.data) return
     const pathBytes = rawBytes(ev.data.path as RgText | undefined)
     const lineBytes = rawBytes(ev.data.lines as RgText | undefined)
     const lineNumber = ev.data.line_number
-    if (pathBytes === null || lineBytes === null || typeof lineNumber !== 'number') continue
-    const path = pathBytes.toString('utf8')
-    total++
-    if (total > limit) continue
-
+    if (pathBytes === null || lineBytes === null || typeof lineNumber !== 'number') return
     const subs = Array.isArray(ev.data.submatches) ? (ev.data.submatches as Array<{ start: number; end: number }>) : []
-    const validos = subs.filter((x) => typeof x.start === 'number' && typeof x.end === 'number')
+    const validos = subs.filter((x) => typeof x?.start === 'number' && typeof x?.end === 'number')
+    // Una línea sin rangos válidos cuenta como una coincidencia.
+    const count = Math.max(1, validos.length)
+    this.total += count
+    const room = this.limit - this.kept
+    if (room <= 0) return
+    const hits = Math.min(count, room)
+    this.kept += hits
+    this.add(pathBytes.toString('utf8'), lineNumber, lineBytes, validos.slice(0, room), hits)
+  }
+
+  result(): RgJsonResult {
+    return { files: this.files, total: this.total, truncated: this.full }
+  }
+
+  private add(path: string, lineNumber: number, lineBytes: Buffer, validos: Array<{ start: number; end: number }>, hits: number): void {
     const { text: lineText, index } = decodeWithOffsets(lineBytes, validos.flatMap((x) => [x.start, x.end]))
     const clean = lineText.replace(/\r?\n$/, '')
     const ranges: Array<[number, number]> = []
@@ -98,16 +127,22 @@ export function parseRgJson(lines: string[], limit: number): { files: SearchFile
       const b = index.get(Math.max(0, Math.min(target.end, lineBytes.length))) ?? 0
       columns = [Math.min(a, clean.length), Math.min(b, clean.length)]
     }
-    const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges, columns }
+    const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges, hits, columns }
 
     const rel = path.replace(/^\.\//, '')
-    let file = byFile.get(rel)
+    let file = this.byFile.get(rel)
     if (!file) {
       file = { rel, matches: [] }
-      byFile.set(rel, file)
-      files.push(file)
+      this.byFile.set(rel, file)
+      this.files.push(file)
     }
     file.matches.push(match)
   }
-  return { files, total, truncated: total > limit }
+}
+
+// Todas las líneas de una vez (para las pruebas y para quien ya las tiene).
+export function parseRgJson(lines: string[], limit: number): RgJsonResult {
+  const c = new RgJsonCollector(limit)
+  for (const raw of lines) c.push(raw)
+  return c.result()
 }

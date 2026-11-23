@@ -14,6 +14,9 @@ export interface SearchMatch {
   text: string
   // Rangos en unidades de JS (UTF-16) sobre `text`.
   ranges: Array<[number, number]>
+  // Cuántas coincidencias de la línea cuentan para el tope: todas las que se
+  // guardaron, aunque el recorte deje ver menos rangos.
+  hits: number
   // Columnas (desde 0, en unidades de JS) de la coincidencia que se selecciona
   // al abrir el archivo, sobre la línea completa: no dependen del recorte.
   columns: [number, number] | null

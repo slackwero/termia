@@ -18,7 +18,7 @@ describe('parseRgJson', () => {
   it('agrupa por archivo, quita ./ y el salto de línea', () => {
     const r = parseRgJson([match('./src/a.ts', 3, 'hola mundo\n', [['mundo', 5, 10]])], 2000)
     expect(r).toEqual({
-      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]], columns: [5, 10] }] }],
+      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]], hits: 1, columns: [5, 10] }] }],
       total: 1,
       truncated: false
     })
@@ -47,6 +47,35 @@ describe('parseRgJson', () => {
     expect(r.truncated).toBe(true)
     expect(r.total).toBeGreaterThanOrEqual(2001)
     expect(r.files[0]!.matches).toHaveLength(2000)
+  })
+
+  it('el tope cuenta coincidencias, no líneas: 1500 líneas con dos cada una dejan 2000 exactas', () => {
+    const lineas = Array.from({ length: 1500 }, (_, i) => match('./a.txt', i + 1, 'x x\n', [['x', 0, 1], ['x', 2, 3]]))
+    const r = parseRgJson(lineas, 2000)
+    expect(r.truncated).toBe(true)
+    expect(r.total).toBe(3000)
+    const matches = r.files[0]!.matches
+    expect(matches).toHaveLength(1000)
+    expect(matches.reduce((n, m) => n + m.hits, 0)).toBe(2000)
+  })
+
+  it('la línea que cruza el tope conserva solo las coincidencias que caben', () => {
+    const lineas = Array.from({ length: 1999 }, (_, i) => match('./a.txt', i + 1, 'x\n', [['x', 0, 1]]))
+    lineas.push(match('./b.txt', 1, 'x x x\n', [['x', 0, 1], ['x', 2, 3], ['x', 4, 5]]))
+    const r = parseRgJson(lineas, 2000)
+    expect(r.truncated).toBe(true)
+    expect(r.total).toBe(2002)
+    const ultima = r.files[1]!.matches[0]!
+    expect(ultima.hits).toBe(1)
+    expect(ultima.ranges).toEqual([[0, 1]])
+  })
+
+  it('cada línea dice cuántas coincidencias tiene, aunque el recorte deje ver menos', () => {
+    const texto = 'AGUJA' + 'b'.repeat(4000) + 'AGUJA'
+    const r = parseRgJson([match('./a.txt', 1, texto, [['AGUJA', 0, 5], ['AGUJA', 4005, 4010]])], 2000)
+    const m = r.files[0]!.matches[0]!
+    expect(m.ranges).toHaveLength(1)
+    expect(m.hits).toBe(2)
   })
 
   it('recorta una línea de 5000 caracteres alrededor de la coincidencia', () => {
@@ -152,7 +181,9 @@ describe('parseRgJson', () => {
     const t0 = performance.now()
     const r = parseRgJson([linea], 2000)
     const ms = performance.now() - t0
-    expect(r.total).toBe(1)
-    expect(ms).toBeLessThan(200)
+    // El tope cuenta coincidencias: la línea las trae todas, se guardan 2000.
+    expect(r.total).toBe(125_000)
+    expect(r.files[0]!.matches[0]!.hits).toBe(2000)
+    expect(ms).toBeLessThan(1000)
   })
 })

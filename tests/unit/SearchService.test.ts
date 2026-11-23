@@ -123,6 +123,26 @@ describe('SearchService', () => {
     expect(hijo.kill).toHaveBeenCalled()
   })
 
+  it('el tope cuenta coincidencias: 1001 líneas con dos cada una ya lo pasan y se detiene rg', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    const dos = JSON.stringify({
+      type: 'match',
+      data: {
+        path: { text: './a.txt' },
+        lines: { text: 'x x\n' },
+        line_number: 1,
+        submatches: [{ match: { text: 'x' }, start: 0, end: 1 }, { match: { text: 'x' }, start: 2, end: 3 }]
+      }
+    })
+    hijo.stdout.write((dos + '\n').repeat(1001))
+    await vi.waitFor(() => expect(hijo.kill).toHaveBeenCalled())
+    const r = await p
+    expect(r).toMatchObject({ status: 'ok', truncated: true })
+    if (r.status === 'ok') expect(r.files[0]!.matches.reduce((n, m) => n + m.hits, 0)).toBe(2000)
+  })
+
   it('con rgPath null da no-rg sin lanzar nada', async () => {
     const { servicio, spawn } = crear({ rgPath: null })
     expect(await servicio.search('1', req)).toEqual({ status: 'no-rg' })
