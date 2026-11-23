@@ -634,11 +634,43 @@ describe('pestañas de consola y de editor', () => {
     expect(store.getState().activeId).toBe('id-2')
   })
 
+  it('cerrar la última consola de la tira con un editor a su izquierda activa ese editor', async () => {
+    const { store, ed } = await mixedTabs()
+    // [id-1, editor, id-2]: se cierra id-2, la de más a la derecha.
+    store.activate('id-2')
+    store.closeConsole('id-2')
+    expect(order(store)).toEqual(['console:id-1', `editor:${ed}`])
+    expect(active(store)).toBe(`editor:${ed}`)
+    // La última consola activa pasa a ser la que queda.
+    expect(store.getState().activeId).toBe('id-1')
+
+    // Y si era la única consola: queda el editor solo, sin consola activa, y la ventana sigue.
+    store.activate('id-1')
+    store.closeConsole('id-1')
+    expect(order(store)).toEqual([`editor:${ed}`])
+    expect(active(store)).toBe(`editor:${ed}`)
+    expect(store.getState().activeId).toBeNull()
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
+  })
+
   it('cerrar el editor activo activa la vecina según tabOrder', async () => {
     const { store, ed } = await mixedTabs()
     store.closeEditor(ed)
     expect(order(store)).toEqual(['console:id-1', 'console:id-2'])
     expect(active(store)).toBe('console:id-2')
+  })
+
+  it('cerrar el editor activo pide git fresco de la consola que pasa a verse', async () => {
+    const { store, ed } = await mixedTabs()
+    termia.projects.resolve.mockResolvedValue({ root: '/r', name: 'r', inRepo: true })
+    store.dispatch('id-2', { type: 'cwd', cwd: '/r' })
+    await vi.waitFor(() => expect(store.getState().consoles[1]?.project?.inRepo).toBe(true))
+    await vi.waitFor(() => expect(termia.git.status).toHaveBeenCalled())
+    termia.git.status.mockClear()
+    store.closeEditor(ed)
+    expect(active(store)).toBe('console:id-2')
+    await vi.waitFor(() => expect(termia.git.status).toHaveBeenCalledWith('/r', { fresh: true }))
+    expect(termia.git.status).toHaveBeenCalledTimes(1)
   })
 
   it('requestCloseEditor de un editor sucio no lo cierra y deja la confirmación', async () => {
