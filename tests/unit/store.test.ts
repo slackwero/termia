@@ -71,12 +71,56 @@ describe('appStore', () => {
     expect(store.getState().consoles).toHaveLength(1)
   })
 
-  it('una shell que sale con 0 cierra su pestaña', async () => {
+  it('una shell que sale con 0 cierra su pestaña; si era la última, abre una consola nueva en ~', async () => {
     const store = await loadStore()
     await store.addConsole()
     store.handleExit('id-1', 0)
+    await vi.waitFor(() => expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-2']))
+    // Sin carpeta: el proceso principal la abre en la carpeta personal.
+    expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24 })
+    expect(store.getState().activeId).toBe('id-2')
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
+  })
+
+  it('si la consola de reemplazo termina sola enseguida, se cierra la ventana en vez de abrir otra', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+    const store = await loadStore()
+    await store.addConsole()
+    store.handleExit('id-1', 0)
+    await vi.waitFor(() => expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-2']))
+    // Una shell que sale apenas arranca (un exit en el .zshrc) no debe abrir consolas sin fin.
+    now.mockReturnValue(11_000)
+    store.handleExit('id-2', 0)
     expect(store.getState().consoles).toHaveLength(0)
+    expect(termia.pty.spawn).toHaveBeenCalledTimes(2)
     expect(termia.app.closeWindow).toHaveBeenCalled()
+    now.mockRestore()
+  })
+
+  it('si la consola de reemplazo termina sola después de un rato, se reemplaza otra vez', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+    const store = await loadStore()
+    await store.addConsole()
+    store.handleExit('id-1', 0)
+    await vi.waitFor(() => expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-2']))
+    now.mockReturnValue(20_000)
+    store.handleExit('id-2', 0)
+    await vi.waitFor(() => expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-3']))
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
+    now.mockRestore()
+  })
+
+  it('cerrar a mano la consola de reemplazo enseguida abre otra: solo ⌘Q o la ventana cierran TermIA', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+    const store = await loadStore()
+    await store.addConsole()
+    store.closeConsole('id-1')
+    await vi.waitFor(() => expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-2']))
+    now.mockReturnValue(10_500)
+    store.closeConsole('id-2')
+    await vi.waitFor(() => expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-3']))
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
+    now.mockRestore()
   })
 
   it('una shell que sale con error deja la pestaña marcada', async () => {
@@ -88,13 +132,23 @@ describe('appStore', () => {
     expect(termia.app.closeWindow).not.toHaveBeenCalled()
   })
 
-  it('después de escribir un cd, un segundo clic abre otra consola', async () => {
+  it('abrir una ruta sin pedir «esta consola» abre una consola nueva aunque la activa esté libre', async () => {
     const store = await loadStore()
     await store.addConsole()
     store.dispatch('id-1', { type: 'promptStart' })
     store.openRoute('/a', false)
+    expect(termia.pty.write).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(termia.pty.spawn).toHaveBeenCalledTimes(2))
+    expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24, cwd: '/a' })
+  })
+
+  it('después de escribir un cd, un segundo clic abre otra consola', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.openRoute('/a', true)
     expect(termia.pty.write).toHaveBeenCalledWith('id-1', "cd -- '/a'\r")
-    store.openRoute('/b', false)
+    store.openRoute('/b', true)
     expect(termia.pty.write).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(termia.pty.spawn).toHaveBeenCalledTimes(2))
     expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24, cwd: '/b' })
@@ -703,16 +757,19 @@ describe('pestañas de consola y de editor', () => {
     expect(termia.app.setDirtyCount.mock.calls).toEqual([[1], [2], [1], [0]])
   })
 
-  it('sin pestañas se cierra la ventana; un editor abierto la mantiene', async () => {
+  it('sin pestañas se abre una consola nueva en ~; un editor abierto basta para no abrirla', async () => {
     const store = await loadStore()
     await store.addConsole()
     const ed = store.openFile('/p', 'a.ts')
     store.closeConsole('id-1')
-    expect(termia.app.closeWindow).not.toHaveBeenCalled()
     expect(store.getState().activeId).toBeNull()
     expect(active(store)).toBe(`editor:${ed}`)
+    expect(termia.pty.spawn).toHaveBeenCalledTimes(1)
     store.closeEditor(ed)
-    expect(termia.app.closeWindow).toHaveBeenCalled()
+    await vi.waitFor(() => expect(order(store)).toEqual(['console:id-2']))
+    expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24 })
+    expect(active(store)).toBe('console:id-2')
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
   })
 
   it('una consola nueva va al final de tabOrder y queda activa', async () => {
@@ -794,7 +851,7 @@ describe('pestañas de consola y de editor', () => {
     await store.addConsole()
     store.dispatch('id-1', { type: 'promptStart' })
     store.openFile('/p', 'a.ts')
-    store.openRoute('/a', false)
+    store.openRoute('/a', true)
     expect(termia.pty.write).toHaveBeenCalledWith('id-1', "cd -- '/a'\r")
     expect(store.getState().activeEditorId).toBeNull()
     expect(store.getState().activeId).toBe('id-1')

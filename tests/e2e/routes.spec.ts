@@ -68,24 +68,24 @@ test('+ con Cancelar en el selector no agrega nada', async () => {
   }
 })
 
-test('clic en una favorita hace cd en la consola activa', async () => {
+test('⌘ clic en una favorita hace cd en la consola activa', async () => {
   const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
   await addDemoFavorite(win)
   await typeInConsole(win, 'cd ~\n')
   await expect(win.locator(activeTab)).toContainText('~ · zsh')
-  await win.locator(favorites).first().click()
+  await win.locator(favorites).first().click({ modifiers: ['Meta'] })
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await expect(win.locator(tabs)).toHaveCount(1)
   await closeApp(app)
 })
 
-test('clic con texto escrito abre una consola nueva', async () => {
+test('⌘ clic con texto escrito abre una consola nueva', async () => {
   const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
   await addDemoFavorite(win)
   await typeInConsole(win, 'cd ~\n')
   await expect(win.locator(activeTab)).toContainText('~ · zsh')
   await typeInConsole(win, 'ech')
-  await win.locator(favorites).first().click()
+  await win.locator(favorites).first().click({ modifiers: ['Meta'] })
   await expect(win.locator(tabs)).toHaveCount(2)
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await expect(win.locator(tabs).first()).toContainText('~ · zsh')
@@ -100,16 +100,33 @@ test('lo escrito durante un comando no recibe el cd', async () => {
   // Escrito por adelantado: zsh lo pondrá en la línea del prompt siguiente.
   await typeInConsole(win, 'echo previo')
   await expect(win.locator(activeTab)).toContainText('demo · zsh', { timeout: 5000 })
-  await win.locator(favorites).first().click()
+  await win.locator(favorites).first().click({ modifiers: ['Meta'] })
   await expect(win.locator(tabs)).toHaveCount(2)
   await closeApp(app)
 })
 
-test('⌘ clic abre siempre una consola nueva', async () => {
+test('clic abre una consola nueva aunque la activa esté libre', async () => {
   const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
   await addDemoFavorite(win)
-  await win.locator(favorites).first().click({ modifiers: ['Meta'] })
+  await typeInConsole(win, 'cd ~\n')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await win.locator(favorites).first().click()
   await expect(win.locator(tabs)).toHaveCount(2)
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await expect(win.locator(tabs).first()).toContainText('~ · zsh')
+  await expect(win.getByText('Clic: abrir en una consola nueva · ⌘ clic: en esta consola')).toBeVisible()
+  await closeApp(app)
+})
+
+test('«Abrir en esta consola» del menú de una favorita hace cd en la activa', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await typeInConsole(win, 'cd ~\n')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await win.locator(favorites).first().click({ button: 'right' })
+  await win.getByRole('button', { name: 'Abrir en esta consola' }).click()
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await expect(win.locator(tabs)).toHaveCount(1)
   await closeApp(app)
 })
 

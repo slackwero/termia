@@ -72,7 +72,7 @@ export function RoutesView(): React.JSX.Element {
               displayPath={abbreviate(f.path, home)}
               color={f.color ?? colorForProject(f.path, overrides)}
               missing={!!missing[f.path]}
-              onOpen={(forceNew) => (missing[f.path] ? setAskRemove(f.path) : appStore.openRoute(f.path, forceNew))}
+              onOpen={(here) => (missing[f.path] ? setAskRemove(f.path) : appStore.openRoute(f.path, here))}
               onContextMenu={(x, y) => setMenu({ favorite: f, x, y })}
             />
             {askRemove === f.path && (
@@ -107,13 +107,13 @@ export function RoutesView(): React.JSX.Element {
               color={colorForProject(r.path, overrides)}
               meta={relativeTime(r.lastUsedAt, now)}
               missing={false}
-              onOpen={(forceNew) => appStore.openRoute(r.path, forceNew)}
+              onOpen={(here) => appStore.openRoute(r.path, here)}
             />
           </li>
         ))}
       </ul>
 
-      <p className="routes__hint">Clic: abrir en esta consola · ⌘ clic: en una consola nueva</p>
+      <p className="routes__hint">Clic: abrir en una consola nueva · ⌘ clic: en esta consola</p>
       {menu && <RouteMenu favorite={menu.favorite} x={menu.x} y={menu.y} onClose={closeMenu} />}
     </div>
   )

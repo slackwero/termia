@@ -73,7 +73,7 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
           onClose()
         }}
       >
-        Abrir en una consola nueva
+        Abrir en esta consola
       </button>
       <div className="route-menu__colors" aria-label="Elegir color">
         {PALETTE.map((c) => (

@@ -5,7 +5,8 @@ interface RouteItemProps {
   color: string
   meta?: string
   missing: boolean
-  onOpen: (forceNew: boolean) => void
+  // `here`: ⌘ clic, abrir en la consola activa en vez de en una nueva.
+  onOpen: (here: boolean) => void
   onContextMenu?: (x: number, y: number) => void
 }
 

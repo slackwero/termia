@@ -168,12 +168,32 @@ let lastAttentionCount = 0
 let lastDirtyCount = 0
 let editorSeq = 0
 let revealSeq = 0
+// Cuándo se abrió la última consola de reemplazo, la que aparece al quedar la
+// tira sin pestañas.
+let replacedAt = -Infinity
+// Si la consola de reemplazo termina sola antes de esto, la shell sale apenas
+// arranca (un exit en el .zshrc, por ejemplo): se cierra la ventana en vez de
+// abrir consolas sin fin.
+const REPLACEMENT_GRACE_MS = 2000
 
 // Guardar lo hace la vista del editor, que conoce el texto y su formato. Se
 // registra aquí para que el menú (⌘S) y la confirmación de cierre la encuentren.
 // Devuelve si guardó.
 export type EditorSaver = (id: EditorId) => Promise<boolean>
 let editorSaver: EditorSaver | null = null
+
+// La tira quedó sin pestañas (ni consolas ni editores): TermIA sigue abierta con
+// una consola nueva en la carpeta personal. Solo se cierra la ventana si la
+// shell anterior era la de reemplazo y terminó sola enseguida (`byShell`).
+function replaceLastTab(byShell: boolean): void {
+  const now = Date.now()
+  if (byShell && now - replacedAt < REPLACEMENT_GRACE_MS) {
+    window.termia.app.closeWindow()
+    return
+  }
+  replacedAt = now
+  void appStore.addConsole()
+}
 
 // La consola que el usuario tiene a la vista: la activa, si la pestaña activa
 // no es un editor y la ventana tiene el foco.
@@ -307,7 +327,7 @@ export const appStore = {
   // la pestaña queda abierta con el aviso, para que se pueda leer qué pasó.
   handleExit(id: ConsoleId, exitCode: number): void {
     if (exitCode === 0) {
-      appStore.removeConsole(id)
+      appStore.removeConsole(id, { byShell: true })
       return
     }
     appStore.dispatch(id, { type: 'exited', exitCode })
@@ -381,10 +401,11 @@ export const appStore = {
     if (slot.rerun) await appStore.refreshGit(id, { fresh: slot.fresh })
   },
 
-  // Abre una ruta: `cd` en la consola activa si está libre, o una consola nueva.
-  openRoute(path: string, forceNew: boolean): void {
+  // Abre una ruta en una consola nueva. Con `here` (⌘ clic), hace `cd` en la
+  // consola activa si está libre; si está ocupada, también abre una nueva.
+  openRoute(path: string, here: boolean): void {
     const active = findConsole(state.activeId) ?? null
-    if (routeClickAction(active, forceNew) === 'cd' && active) {
+    if (routeClickAction(active, !here) === 'cd' && active) {
       const command = quoteForCd(path)
       if (command) {
         window.termia.pty.write(active.id, `${command}\r`)
@@ -549,9 +570,9 @@ export const appStore = {
     appStore.removeConsole(id)
   },
 
-  // Saca la pestaña. Sin pestañas (ni consolas ni editores), se cierra la
-  // ventana y con ella la app.
-  removeConsole(id: ConsoleId): void {
+  // Saca la pestaña. Sin pestañas (ni consolas ni editores), abre una consola
+  // nueva en la carpeta personal. `byShell`: la shell terminó sola.
+  removeConsole(id: ConsoleId, opts: { byShell?: boolean } = {}): void {
     const index = state.consoles.findIndex((c) => c.id === id)
     if (index === -1) return
     const consoles = state.consoles.filter((c) => c.id !== id)
@@ -574,7 +595,7 @@ export const appStore = {
     pendingCommands.delete(id)
     if (state.explain?.consoleId === id) appStore.closeExplain()
     setState({ consoles, tabOrder, activeId, activeEditorId, confirmCloseId })
-    if (tabOrder.length === 0) window.termia.app.closeWindow()
+    if (tabOrder.length === 0) replaceLastTab(opts.byShell === true)
   },
 
   // Abre un archivo en una pestaña de editor, a la derecha de la activa, y la
@@ -613,7 +634,7 @@ export const appStore = {
   },
 
   // Cierra el editor sin guardar. Si era la pestaña activa, se activa la que
-  // queda en su lugar en la tira. Sin pestañas, se cierra la ventana.
+  // queda en su lugar en la tira. Sin pestañas, abre una consola nueva.
   closeEditor(id: EditorId): void {
     if (!state.editors.some((e) => e.id === id)) return
     const tabIndex = state.tabOrder.findIndex((t) => t.kind === 'editor' && t.id === id)
@@ -637,7 +658,7 @@ export const appStore = {
     })
     // Como al activarla con un clic: su estado de git se pide fresco.
     if (shown) void appStore.refreshGit(shown, { fresh: true })
-    if (tabOrder.length === 0) window.termia.app.closeWindow()
+    if (tabOrder.length === 0) replaceLastTab(false)
   },
 
   setEditorDirty(id: EditorId, dirty: boolean): void {

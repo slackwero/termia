@@ -85,7 +85,7 @@ Tres capas:
 - Atajos: ⌘T nueva consola, ⌘W cerrar, ⌘1 a ⌘9 ir a una pestaña, ⌘⇧[ y ⌘⇧] anterior y siguiente, ⌘C copiar (con selección), ⌘V pegar, ⌘K limpiar, ⌘B mostrar u ocultar la barra lateral.
 - Cerrar una consola con un comando en curso pide confirmación. Se sabe por las marcas OSC 133 o porque el proceso en primer plano no es la shell. Cuando la shell termina, la pestaña se cierra.
 - Cerrar una pestaña le manda `SIGHUP` a su shell, igual que Terminal.app: los trabajos de esa consola terminan con ella.
-- **Una sola ventana.** Cerrar la última pestaña cierra la ventana, y cerrar la ventana termina la app. ⌘Q con comandos en curso pide confirmación. No hay ⌘N en el prototipo 1.
+- **Una sola ventana.** Cerrar la última pestaña (o un `exit` en ella) deja una consola nueva en la carpeta personal: la app se cierra con ⌘Q o cerrando la ventana. Si esa consola de reemplazo termina sola en menos de 2 s (un `exit` en el `.zshrc`, por ejemplo), se cierra la ventana en vez de abrir consolas sin fin. ⌘Q con comandos en curso pide confirmación. No hay ⌘N en el prototipo 1.
 - **Barra de título integrada:** `titleBarStyle: 'hiddenInset'`. La barra superior de TermIA lleva los botones de macOS a la izquierda y sirve para arrastrar la ventana.
 - **Control de flujo:** el proceso principal agrupa la salida del PTY y la envía cada pocos milisegundos. Si la interfaz acumula demasiados bytes sin confirmar, pausa el PTY. La interfaz confirma cuando xterm.js terminó de escribirlos. Así `yes` no congela la ventana.
 
@@ -124,9 +124,10 @@ xterm.js pinta una grilla de caracteres, así que encerrar la salida de cada com
 - **Barra de actividad** de 48 px con seis íconos: Consolas, Rutas, Merge requests, Sesiones de Claude, Puertos y Sistema. En el prototipo 1 solo funciona Rutas. Los demás aparecen deshabilitados, con el texto "más adelante" al pasar el mouse. Hacer clic en el ícono activo oculta la barra lateral, como en VS Code.
 - **Barra lateral** de 280 px.
 - **Vista Rutas:**
-  - **Favoritas:** rutas fijadas por el usuario. El botón "+" agrega la carpeta de la consola activa. Cada una muestra su cuadrito de color, su nombre y la ruta abreviada con `~`. Con clic derecho: abrir en una consola nueva, elegir color, renombrar y quitar.
+  - **Favoritas:** rutas fijadas por el usuario. El botón "+" agrega la carpeta de la consola activa. Cada una muestra su cuadrito de color, su nombre y la ruta abreviada con `~`. Con clic derecho: abrir en esta consola, elegir color, renombrar y quitar.
   - **Recientes:** las últimas 15 rutas distintas que informó OSC 7, sin las favoritas y con hace cuánto se usaron. Se guarda la raíz del proyecto si la carpeta está en un repo, para no llenar la lista de subcarpetas.
-  - **Clic:** si la consola activa está en el prompt (según OSC 133), le escribe `cd -- '<ruta>'` y Enter. Si hay un comando en curso o no hay integración, abre una consola nueva en esa ruta. ⌘ clic abre siempre una consola nueva.
+  - **Clic:** abre una consola nueva en esa ruta.
+  - **⌘ clic:** si la consola activa está en el prompt (según OSC 133), le escribe `cd -- '<ruta>'` y Enter. Si hay un comando en curso o no hay integración, abre una consola nueva en esa ruta.
   - Una ruta que ya no existe aparece atenuada y, al hacer clic, ofrece quitarla.
 - **Persistencia:** `favorites.json` y `recents.json` en la carpeta de datos de la app (`~/Library/Application Support/TermIA`). Escritura atómica (archivo temporal y `rename`). Al leer se valida el formato. Si está dañado, se renombra a `.bak` y se empieza vacío.
 
@@ -211,6 +212,6 @@ xterm.js pinta una grilla de caracteres, así que encerrar la salida de cada com
 - Al renombrar, el nombre queda fijo. Si se borra, vuelve el automático.
 - La paleta de 8 colores elegidos por hash, con color fijo opcional para las favoritas.
 - `OSC 133;B` se omite (ver "Integración de shell").
-- Una sola ventana. Cerrar la última pestaña termina la app, y ⌘Q con comandos en curso pide confirmación.
+- Una sola ventana. Cerrar la última pestaña deja una consola nueva en la carpeta personal, y ⌘Q con comandos en curso pide confirmación.
 - Cerrar una pestaña manda `SIGHUP`: sus trabajos terminan con ella.
 - Barra de título integrada con `hiddenInset`.

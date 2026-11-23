@@ -13,11 +13,12 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - Cada pestaña muestra `proyecto · lo que corre`, por ejemplo `termia · npm run dev`.
   - Cada proyecto tiene su color, el mismo en todas sus pestañas.
   - Con doble clic le pones un nombre fijo.
+  - Cerrar la última pestaña no cierra TermIA: queda una consola nueva en tu carpeta personal. Para salir, ⌘Q o el botón rojo de la ventana.
 - **Barra de actividad y vista Rutas:**
   - **Favoritas** (con su color) y **recientes**.
   - El **+** abre el selector de carpetas de macOS, parado en la carpeta de la consola activa: agregar esa es un Enter, y también se puede elegir cualquier otra.
-  - Un clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada.
-  - ⌘ clic abre siempre una consola nueva.
+  - Un clic abre una consola nueva en esa carpeta.
+  - ⌘ clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada. El clic derecho lo ofrece como «Abrir en esta consola».
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
 - **Límites de uso de Claude** en la barra superior, junto a Clawd, la mascota de Claude Code. La antigüedad del dato aparece al pasar el mouse (ver más abajo cómo activarlos).
 - **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y GitLab (secciones siguientes).
