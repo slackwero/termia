@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, type Dirent, type Stats } from 'node:fs'
-import { access, lstat, open, readdir, realpath, rename, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { access, lstat, open, readdir, readFile, realpath, rename, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DirEntry, DirListing, FileRead, FileWrite } from '../../shared/files'
 import { MAX_EDIT_BYTES } from '../../shared/files'
@@ -54,6 +54,25 @@ async function hashOfFile(path: string): Promise<string> {
     return await hashOfHandle(fh)
   } finally {
     await fh.close()
+  }
+}
+
+// El hash que la vigilancia compara con el último conocido de un archivo
+// abierto, o null si ya no existe. Si existe pero no se puede leer (perdió el
+// permiso, un error de disco), lanza: la vigilancia no avisa nada, porque
+// decir «ya no existe» sería falso y ⌘S no lo «volvería a crear».
+export async function watchedFileHash(root: string, rel: string): Promise<string | null> {
+  const target = await resolveInside(root, rel)
+  if (!target) return null
+  try {
+    const st = await stat(target.real)
+    if (!st.isFile()) return null
+    // Un archivo que el editor no abre no se lee entero: basta con detectar que cambió.
+    if (st.size > MAX_EDIT_BYTES) return hashOf(Buffer.from(`${st.size}:${st.mtimeMs}`))
+    return hashOf(await readFile(target.real))
+  } catch (e) {
+    if (noExiste(e)) return null
+    throw e
   }
 }
 

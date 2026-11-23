@@ -163,6 +163,18 @@ describe('FileWatcher', () => {
     expect(emitidos).toEqual([{ root: '/p', rel: 'a.ts', kind: 'file', hash: null }])
   })
 
+  it('si no se pudo leer el archivo (existe, pero sin permiso), no avisa nada: no es un borrado', async () => {
+    const readHash = vi.fn(async () => {
+      throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
+    })
+    const { fw, abiertos, emitidos } = crear(readHash)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(readHash).toHaveBeenCalledTimes(1)
+    expect(emitidos).toEqual([])
+  })
+
   it('un evento de otro archivo de la misma carpeta no dispara la lectura del archivo', async () => {
     const readHash = vi.fn(async () => H2)
     const { fw, abiertos, emitidos } = crear(readHash)

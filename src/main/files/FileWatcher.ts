@@ -4,7 +4,8 @@ import type { FilesChange, WatchSet } from '../../shared/files'
 
 export interface FileWatcherDeps {
   watch: typeof fsWatch
-  // Hash actual del archivo, o null si ya no existe.
+  // Hash actual del archivo, o null si ya no existe. Si no se pudo leer, lanza
+  // y no se avisa nada.
   readHash: (root: string, rel: string) => Promise<string | null>
   emit: (e: FilesChange) => void
   debounceMs?: number
@@ -255,6 +256,7 @@ export class FileWatcher {
     try {
       hash = await this.deps.readHash(entry.root, entry.rel)
     } catch {
+      // Existe pero no se pudo leer: no es un borrado ni se sabe si cambió.
       return
     }
     // Pudo dejar de vigilarse mientras se leía.

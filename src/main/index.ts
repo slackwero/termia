@@ -1,6 +1,5 @@
 import { app, dialog, ipcMain, Menu, Notification, shell, type BrowserWindow, type WebContents } from 'electron'
 import { mkdirSync, readFileSync, watch as fsWatch } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
 import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join, sep } from 'node:path'
 import * as pty from 'node-pty'
@@ -8,12 +7,10 @@ import { limitsFile, testHooksAllowed, userDataDir } from './paths'
 import { handleChannel, onChannel, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { killAllRunning, runCommand } from './exec/run'
-import { FileService, gitIgnoredNames, hashOf } from './files/FileService'
+import { FileService, gitIgnoredNames, watchedFileHash } from './files/FileService'
 import { FileWatcher } from './files/FileWatcher'
 import { registerFilesIpc } from './files/ipc'
-import { resolveInside } from './files/paths'
 import { RootRegistry, lsofCwds } from './files/RootRegistry'
-import { MAX_EDIT_BYTES } from '../shared/files'
 import { createToolEnv } from './exec/toolEnv'
 import { SearchService } from './search/SearchService'
 import { asRequestId, asSearchRequest } from './validate'
@@ -248,19 +245,7 @@ void app.whenReady().then(() => {
   })
   const fileWatcher = new FileWatcher({
     watch: fsWatch,
-    readHash: async (root, rel) => {
-      const target = await resolveInside(root, rel)
-      if (!target) return null
-      try {
-        const st = await stat(target.real)
-        if (!st.isFile()) return null
-        // Un archivo que el editor no abre no se lee entero: basta con detectar que cambió.
-        if (st.size > MAX_EDIT_BYTES) return hashOf(Buffer.from(`${st.size}:${st.mtimeMs}`))
-        return hashOf(await readFile(target.real))
-      } catch {
-        return null
-      }
-    },
+    readHash: watchedFileHash,
     emit: (e) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('files:changed', e)
     }

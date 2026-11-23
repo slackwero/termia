@@ -16,7 +16,7 @@ import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FileService, gitIgnoredNames, hashOf } from '../../src/main/files/FileService'
+import { FileService, gitIgnoredNames, hashOf, watchedFileHash } from '../../src/main/files/FileService'
 import type { RootRegistry } from '../../src/main/files/RootRegistry'
 import { MAX_EDIT_BYTES } from '../../src/shared/files'
 
@@ -356,6 +356,38 @@ describe('un enlace simbólico que sale de la raíz', () => {
     expect(await svc.write(root, 'carpeta-enlazada/nuevo.txt', 'x', null)).toEqual({ status: 'not-allowed' })
     expect(readFileSync(join(fuera, 'secreto.txt'), 'utf8')).toBe('de afuera')
     expect(readdirSync(fuera)).toEqual(['secreto.txt'])
+  })
+})
+
+describe('watchedFileHash (lo que compara la vigilancia)', () => {
+  it('da el hash del contenido, y null si el archivo se borró o una parte de la ruta ya no es carpeta', async () => {
+    writeFileSync(join(root, 'a.txt'), 'hola')
+    expect(await watchedFileHash(root, 'a.txt')).toBe(hashOf(Buffer.from('hola')))
+    expect(await watchedFileHash(root, 'no-esta.txt')).toBeNull()
+    writeFileSync(join(root, 'f.txt'), 'x')
+    expect(await watchedFileHash(root, 'f.txt/a.txt')).toBeNull()
+  })
+
+  it('un archivo que existe pero perdió el permiso de lectura no cuenta como borrado: la lectura falla', async () => {
+    const p = join(root, 'cerrado.txt')
+    writeFileSync(p, 'secreto')
+    chmodSync(p, 0o000)
+    try {
+      await expect(watchedFileHash(root, 'cerrado.txt')).rejects.toThrow()
+    } finally {
+      chmodSync(p, 0o644)
+    }
+  })
+
+  it('tampoco cuenta como borrado si su carpeta perdió el permiso de paso', async () => {
+    mkdirSync(join(root, 'cerrada'))
+    writeFileSync(join(root, 'cerrada', 'a.txt'), 'x')
+    chmodSync(join(root, 'cerrada'), 0o000)
+    try {
+      await expect(watchedFileHash(root, 'cerrada/a.txt')).rejects.toThrow()
+    } finally {
+      chmodSync(join(root, 'cerrada'), 0o755)
+    }
   })
 })
 
