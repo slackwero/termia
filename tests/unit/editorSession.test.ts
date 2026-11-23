@@ -323,6 +323,30 @@ describe('sesión del editor: guardar', () => {
     expect(u.ui().outside).toBeNull()
   })
 
+  it('si el aviso de borrado llega mientras se guarda, el guardado no lo contradice: sigue sin guardar y ⌘S lo vuelve a crear', async () => {
+    const t = setup()
+    t.type('x')
+    const saving = t.session.save()
+    // El archivo se borra mientras se guarda y la vigilancia avisa antes de la respuesta.
+    t.session.fileChanged(null)
+    expect(t.ui().outside).toEqual({ kind: 'deleted' })
+    t.writes[0]!.resolve({ status: 'saved', hash: 'X' })
+    expect(await saving).toBe(true)
+    // El aviso dice que ya no existe: el editor no lo da por guardado.
+    expect(t.ui().outside).toEqual({ kind: 'deleted' })
+    expect(t.entry.diskHash).toBeNull()
+    expect(t.dirty()).toBe(true)
+    // ⌘S escribe, esperando que el archivo no exista, aunque el texto sea el guardado.
+    const again = t.session.save()
+    expect(t.files.write).toHaveBeenCalledTimes(2)
+    expect(t.writes[1]).toMatchObject({ text: 'xuno\ndos\ntres', expected: null })
+    t.writes[1]!.resolve({ status: 'saved', hash: 'X' })
+    expect(await again).toBe(true)
+    expect(t.ui().outside).toBeNull()
+    expect(t.entry.diskHash).toBe('X')
+    expect(t.dirty()).toBe(false)
+  })
+
   it('el aviso del archivo borrado que había al empezar se quita cuando ⌘S lo vuelve a crear', async () => {
     const t = setup()
     t.session.fileChanged(null)

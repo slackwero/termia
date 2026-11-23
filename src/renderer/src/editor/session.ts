@@ -165,10 +165,14 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
     }
     saved = doc
     entry.keepMine = false
-    deps.setDiskHash(result.hash)
+    // Un aviso de borrado que llegó mientras se guardaba es más nuevo que este
+    // guardado: el archivo ya no está. Se queda como lo dejó el aviso (sin hash
+    // del disco y sin guardar), así ⌘S lo vuelve a crear y cerrar pregunta.
+    const deletedMeanwhile = outside !== outsideAtStart && outside?.kind === 'deleted'
+    if (!deletedMeanwhile) deps.setDiskHash(result.hash)
     if (alive) {
       // Lo escrito mientras se guardaba sigue sin guardar.
-      deps.setDirty(!view.state.doc.eq(doc))
+      deps.setDirty(deletedMeanwhile || !view.state.doc.eq(doc))
       // Se quitan los avisos que había al empezar. Uno que llegó mientras se
       // guardaba (una recarga que falló, un cambio de fuera posterior) sigue a
       // la vista; el de un cambio que es este mismo guardado ya no dice nada.
