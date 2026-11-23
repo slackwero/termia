@@ -6,6 +6,7 @@ import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { ListeningPort, RouterResult } from './ports'
 import type { ClaudeSession } from './sessions'
+import type { PaletteColor } from './palette'
 import type { ServiceAction, SystemSnapshot } from './system'
 import type {
   ConsoleId,
@@ -42,6 +43,8 @@ export interface TermiaRoutesApi {
   addFavorite(path: string): Promise<RoutesSnapshot>
   updateFavorite(path: string, patch: FavoritePatch): Promise<RoutesSnapshot>
   removeFavorite(path: string): Promise<RoutesSnapshot>
+  // El color elegido para un proyecto, favorita o no; null lo quita.
+  setColor(path: string, color: PaletteColor | null): Promise<RoutesSnapshot>
   touchRecent(path: string): Promise<RoutesSnapshot>
   exists(paths: string[]): Promise<Record<string, boolean>>
   onChange(cb: (s: RoutesSnapshot) => void): Unsubscribe

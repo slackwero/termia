@@ -22,7 +22,7 @@ function fakeTermia() {
     app: { setBusyCount: vi.fn(), setDirtyCount: vi.fn(), setAttentionCount: vi.fn(), closeWindow: vi.fn() },
     projects: { resolve: vi.fn(async (cwd: string) => ({ root: cwd, name: 'proyecto', inRepo: false })) },
     git: { status: vi.fn(async () => null) },
-    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [] })) }
+    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [], colors: {} })) }
   }
 }
 

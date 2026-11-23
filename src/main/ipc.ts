@@ -27,6 +27,7 @@ import {
   asExplainRequest,
   asRequestId,
   asExternalUrl,
+  asColorChoice,
   asFavoritePatch,
   asPathList,
   asNonNegativeInt,
@@ -94,6 +95,7 @@ export function registerRoutesIpc(
   handleChannel(isTrusted, 'routes:updateFavorite', (path, patch) =>
     changed(store.updateFavorite(asAbsolutePath(path), asFavoritePatch(patch)))
   )
+  handleChannel(isTrusted, 'routes:setColor', (path, color) => changed(store.setColor(asAbsolutePath(path), asColorChoice(color))))
   handleChannel(isTrusted, 'routes:removeFavorite', (path) => changed(store.removeFavorite(asAbsolutePath(path))))
   handleChannel(isTrusted, 'routes:touchRecent', (path) => changed(store.touchRecent(asAbsolutePath(path))))
   handleChannel(isTrusted, 'routes:exists', (paths) => store.exists(asPathList(paths)))

@@ -86,7 +86,7 @@ export interface AppState {
   routes: RoutesSnapshot
   // Rutas que ya no existen en el disco.
   missing: Readonly<Record<string, boolean>>
-  // Colores que el usuario eligió para sus favoritas, por ruta.
+  // Colores que el usuario eligió para sus proyectos y favoritas, por ruta.
   colorOverrides: Readonly<Record<string, PaletteColor>>
   // El color de cada proyecto abierto (en consolas o editores), sin que dos
   // compartan color mientras alcance la paleta. Ver projectColorOf.
@@ -99,8 +99,10 @@ export interface AppState {
   explain: ExplainState | null
 }
 
+// Los colores elegidos: los de proyectos guardados aparte y los de las
+// favoritas, que mandan si una ruta tiene los dos.
 function overridesFrom(snapshot: RoutesSnapshot): Record<string, PaletteColor> {
-  const out: Record<string, PaletteColor> = {}
+  const out: Record<string, PaletteColor> = { ...snapshot.colors }
   for (const f of snapshot.favorites) if (f.color) out[f.path] = f.color
   return out
 }
@@ -147,7 +149,7 @@ let state: AppState = {
   sidebarVisible: true,
   sidebarView: 'routes',
   confirmCloseId: null,
-  routes: { favorites: [], recents: [] },
+  routes: { favorites: [], recents: [], colors: {} },
   missing: {},
   colorOverrides: {},
   projectColors: {},
@@ -467,6 +469,12 @@ export const appStore = {
 
   setRoutes(routes: RoutesSnapshot): void {
     setState({ routes, colorOverrides: overridesFrom(routes) })
+  },
+
+  // Elige el color de un proyecto (null vuelve al automático). Se guarda, y el
+  // cambio llega de vuelta por routes.onChange.
+  setProjectColor(root: string, color: PaletteColor | null): void {
+    void window.termia.routes.setColor(root, color).catch(() => {})
   },
 
   // Revisa qué rutas guardadas ya no existen.

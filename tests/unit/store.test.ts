@@ -34,7 +34,7 @@ function fakeTermia() {
     },
     projects: { resolve: vi.fn(async (cwd: string) => ({ root: cwd, name: 'x', inRepo: false })) },
     git: { status: vi.fn(async (_cwd: string): Promise<GitInfo | null> => null) },
-    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [] })) }
+    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [], colors: {} })) }
   }
 }
 
@@ -908,5 +908,29 @@ describe('colores de proyecto', () => {
     expect(Object.keys(before)).toEqual(['/r'])
     store.toggleSidebar()
     expect(store.getState().projectColors).toBe(before)
+  })
+})
+
+describe('colores elegidos', () => {
+  it('los colores guardados aparte cuentan como elegidos y el de una favorita manda', async () => {
+    const store = await loadStore()
+    store.setRoutes({
+      favorites: [{ path: '/fav', name: null, color: '#79B8FF', addedAt: 1 }],
+      recents: [],
+      colors: { '/fav': '#C792EA', '/otro': '#F78FB3' }
+    })
+    expect(store.getState().colorOverrides).toEqual({ '/fav': '#79B8FF', '/otro': '#F78FB3' })
+  })
+
+  it('setProjectColor guarda el color por el proceso principal', async () => {
+    const store = await loadStore()
+    const setColor = vi.fn(async () => ({ favorites: [], recents: [], colors: {} }))
+    ;(termia.routes as Record<string, unknown>).setColor = setColor
+    store.setProjectColor('/r', '#F78FB3')
+    store.setProjectColor('/r', null)
+    expect(setColor.mock.calls).toEqual([
+      ['/r', '#F78FB3'],
+      ['/r', null]
+    ])
   })
 })

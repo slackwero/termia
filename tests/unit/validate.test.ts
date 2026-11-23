@@ -15,6 +15,7 @@ import {
   asClipboardText,
   asExternalUrl,
   asFavoritePatch,
+  asColorChoice,
   asPathList,
   asPtyBytes,
   asPtyInput,
@@ -61,6 +62,13 @@ describe('validadores de IPC', () => {
     expect(() => asPtyBytes('texto')).toThrow()
     expect(() => asPtyBytes(new Uint8Array(1_000_001))).toThrow()
   })
+  it('asColorChoice acepta un color de la paleta o null', () => {
+    expect(asColorChoice('#F78FB3')).toBe('#F78FB3')
+    expect(asColorChoice(null)).toBeNull()
+    expect(() => asColorChoice('#000000')).toThrow(InvalidInputError)
+    expect(() => asColorChoice(undefined)).toThrow(InvalidInputError)
+  })
+
   it('asFavoritePatch valida nombre y color', () => {
     expect(asFavoritePatch({ name: ' Demo ', color: '#C792EA' })).toEqual({ name: 'Demo', color: '#C792EA' })
     expect(asFavoritePatch({ name: null, color: null })).toEqual({ name: null, color: null })

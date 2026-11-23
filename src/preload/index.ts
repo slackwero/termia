@@ -82,6 +82,7 @@ const api: TermiaApi = {
     addFavorite: (path) => ipcRenderer.invoke('routes:addFavorite', path),
     updateFavorite: (path, patch) => ipcRenderer.invoke('routes:updateFavorite', path, patch),
     removeFavorite: (path) => ipcRenderer.invoke('routes:removeFavorite', path),
+    setColor: (path, color) => ipcRenderer.invoke('routes:setColor', path, color),
     touchRecent: (path) => ipcRenderer.invoke('routes:touchRecent', path),
     exists: (paths) => ipcRenderer.invoke('routes:exists', paths),
     onChange: (cb) => subscribe('routes:changed', cb)

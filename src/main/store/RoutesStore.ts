@@ -31,7 +31,18 @@ function isRecents(x: unknown): x is RecentRoute[] {
   )
 }
 
-// Las rutas favoritas y recientes, en dos JSON dentro de la carpeta de datos.
+function isColors(x: unknown): x is Record<string, PaletteColor> {
+  return (
+    typeof x === 'object' &&
+    x !== null &&
+    !Array.isArray(x) &&
+    Object.entries(x).every(([path, color]) => isAbsolute(path) && isPaletteColor(color))
+  )
+}
+
+const FILES = ['favorites', 'recents', 'colors'] as const
+
+// Las rutas favoritas y recientes y los colores elegidos, en tres JSON dentro de la carpeta de datos.
 // Las operaciones se encadenan una tras otra para que dos escrituras no se pisen.
 export class RoutesStore {
   private snapshot: RoutesSnapshot | null = null
@@ -47,7 +58,7 @@ export class RoutesStore {
   }
 
   addFavorite(path: string): Promise<RoutesSnapshot> {
-    return this.mutate('favorites', (s) =>
+    return this.mutate((s) =>
       s.favorites.some((f) => f.path === path)
         ? s
         : { ...s, favorites: [...s.favorites, { path, name: null, color: null, addedAt: this.now() }] }
@@ -58,7 +69,7 @@ export class RoutesStore {
     if (patch.color !== undefined && patch.color !== null && !isPaletteColor(patch.color)) {
       return Promise.reject(new Error('color fuera de la paleta'))
     }
-    return this.mutate('favorites', (s) => ({
+    return this.mutate((s) => ({
       ...s,
       favorites: s.favorites.map((f) =>
         f.path !== path
@@ -73,11 +84,30 @@ export class RoutesStore {
   }
 
   removeFavorite(path: string): Promise<RoutesSnapshot> {
-    return this.mutate('favorites', (s) => ({ ...s, favorites: s.favorites.filter((f) => f.path !== path) }))
+    return this.mutate((s) => ({ ...s, favorites: s.favorites.filter((f) => f.path !== path) }))
   }
 
   touchRecent(path: string): Promise<RoutesSnapshot> {
-    return this.mutate('recents', (s) => ({ ...s, recents: pushRecent(s.recents, path, this.now()) }))
+    return this.mutate((s) => ({ ...s, recents: pushRecent(s.recents, path, this.now()) }))
+  }
+
+  // El color elegido para un proyecto (null lo quita). Si es una favorita, va en
+  // ella; si no, en el mapa de colores.
+  setColor(path: string, color: PaletteColor | null): Promise<RoutesSnapshot> {
+    if (!isAbsolute(path)) return Promise.reject(new Error('ruta relativa'))
+    if (color !== null && !isPaletteColor(color)) return Promise.reject(new Error('color fuera de la paleta'))
+    return this.mutate((s) => {
+      const { [path]: had, ...rest } = s.colors
+      if (s.favorites.some((f) => f.path === path)) {
+        return {
+          ...s,
+          favorites: s.favorites.map((f) => (f.path === path ? { ...f, color } : f)),
+          colors: had === undefined ? s.colors : rest
+        }
+      }
+      if (color === null) return had === undefined ? s : { ...s, colors: rest }
+      return { ...s, colors: { ...s.colors, [path]: color } }
+    })
   }
 
   async exists(paths: string[]): Promise<Record<string, boolean>> {
@@ -103,19 +133,21 @@ export class RoutesStore {
     if (!this.snapshot) {
       const favorites = await readJson(join(this.dir, 'favorites.json'), isFavorites, [])
       const recents = await readJson(join(this.dir, 'recents.json'), isRecents, [])
-      this.snapshot = { favorites, recents }
+      const colors = await readJson(join(this.dir, 'colors.json'), isColors, {})
+      this.snapshot = { favorites, recents, colors }
     }
     return this.snapshot
   }
 
-  private mutate(which: 'favorites' | 'recents', fn: (s: RoutesSnapshot) => RoutesSnapshot): Promise<RoutesSnapshot> {
+  // Aplica el cambio y escribe solo los archivos que cambiaron.
+  private mutate(fn: (s: RoutesSnapshot) => RoutesSnapshot): Promise<RoutesSnapshot> {
     return this.enqueue(async () => {
       const before = await this.current()
       const next = fn(before)
-      if (next !== before) {
-        await writeJsonAtomic(join(this.dir, `${which}.json`), next[which])
-        this.snapshot = next
+      for (const which of FILES) {
+        if (next[which] !== before[which]) await writeJsonAtomic(join(this.dir, `${which}.json`), next[which])
       }
+      this.snapshot = next
       return next
     })
   }

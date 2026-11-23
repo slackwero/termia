@@ -10,7 +10,7 @@ function dir(): string {
 
 describe('RoutesStore', () => {
   it('arranca vacío si no hay archivos', async () => {
-    expect(await new RoutesStore(dir()).load()).toEqual({ favorites: [], recents: [] })
+    expect(await new RoutesStore(dir()).load()).toEqual({ favorites: [], recents: [], colors: {} })
   })
 
   it('agrega, renombra, colorea y quita favoritas', async () => {
@@ -47,6 +47,37 @@ describe('RoutesStore', () => {
     const store = new RoutesStore(dir())
     await store.addFavorite('/a')
     await expect(store.updateFavorite('/a', { color: '#000000' as never })).rejects.toThrow()
+  })
+
+  it('setColor de una ruta que no es favorita se guarda y con null se borra', async () => {
+    const d = dir()
+    const store = new RoutesStore(d)
+    await store.setColor('/Users/ana/proyectos/demo', '#F78FB3')
+    expect((await new RoutesStore(d).load()).colors).toEqual({ '/Users/ana/proyectos/demo': '#F78FB3' })
+    await store.setColor('/Users/ana/proyectos/demo', null)
+    expect((await new RoutesStore(d).load()).colors).toEqual({})
+  })
+
+  it('setColor de una favorita cambia su color y no deja entrada en el mapa', async () => {
+    const store = new RoutesStore(dir())
+    await store.setColor('/a', '#79B8FF')
+    await store.addFavorite('/a')
+    await store.setColor('/a', '#C792EA')
+    const s = await store.load()
+    expect(s.favorites[0]?.color).toBe('#C792EA')
+    expect(s.colors).toEqual({})
+  })
+
+  it('setColor rechaza un color fuera de la paleta y una ruta relativa', async () => {
+    const store = new RoutesStore(dir())
+    await expect(store.setColor('/a', '#000000' as never)).rejects.toThrow()
+    await expect(store.setColor('relativa', '#79B8FF')).rejects.toThrow()
+  })
+
+  it('un colors.json inválido se lee como vacío', async () => {
+    const d = dir()
+    writeFileSync(join(d, 'colors.json'), JSON.stringify({ '/a': '#000000' }))
+    expect((await new RoutesStore(d).load()).colors).toEqual({})
   })
 
   it('dos escrituras simultáneas no se pierden', async () => {

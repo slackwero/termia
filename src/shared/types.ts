@@ -51,6 +51,9 @@ export interface FavoritePatch {
 export interface RoutesSnapshot {
   favorites: FavoriteRoute[]
   recents: RecentRoute[]
+  // Colores elegidos para proyectos que no son favoritas, por ruta. El de una
+  // favorita va en la favorita.
+  colors: Record<string, PaletteColor>
 }
 
 // Acciones del menú de la app. Los atajos de teclado pasan por el menú. Las que

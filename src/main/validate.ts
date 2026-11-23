@@ -1,4 +1,4 @@
-import { isPaletteColor } from '../shared/palette'
+import { isPaletteColor, type PaletteColor } from '../shared/palette'
 import { isContainerName } from '../shared/ports'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { ExplainRequest } from '../shared/explain'
@@ -163,6 +163,13 @@ export function asExternalUrl(x: unknown): string {
 
 const MAX_NAME = 80
 const MAX_PATHS = 200
+
+// El color elegido para un proyecto: uno de la paleta, o null para quitarlo.
+export function asColorChoice(x: unknown): PaletteColor | null {
+  if (x === null) return null
+  if (isPaletteColor(x)) return x
+  throw new InvalidInputError('color inválido')
+}
 
 export function asFavoritePatch(x: unknown): FavoritePatch {
   if (typeof x !== 'object' || x === null) throw new InvalidInputError('cambio inválido')
