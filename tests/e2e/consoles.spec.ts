@@ -198,3 +198,15 @@ test('ocultar la barra lateral y achicar la ventana no rompe', async () => {
   await expect(win.locator(ACTIVE_ROWS)).toContainText('ok-7')
   await closeApp(app)
 })
+
+test('las líneas de la consola tienen aire: cada fila mide al menos 1,35 veces la letra', async () => {
+  const { app, win } = await launchApp()
+  await typeInConsole(win, 'echo fila-$((1+1))\n')
+  await expect(win.locator(ACTIVE_ROWS)).toContainText('fila-2')
+  const ratio = await win.locator(`${ACTIVE_ROWS} > div`).first().evaluate((row) => {
+    const size = parseFloat(getComputedStyle(row).fontSize)
+    return row.getBoundingClientRect().height / size
+  })
+  expect(ratio).toBeGreaterThanOrEqual(1.35)
+  await closeApp(app)
+})

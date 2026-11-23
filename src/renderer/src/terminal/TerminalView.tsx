@@ -54,6 +54,8 @@ export function TerminalView({ id, nonce, active }: { id: ConsoleId; nonce: stri
       scrollback: 10_000,
       fontFamily: "'SF Mono', Menlo, monospace",
       fontSize: 13,
+      // Un poco de aire entre líneas, como en Warp.
+      lineHeight: 1.25,
       cursorBlink: true,
       allowProposedApi: true,
       theme: THEME,
