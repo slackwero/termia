@@ -42,6 +42,8 @@ function saveFailure(r: Exclude<FileWrite, { status: 'saved' | 'conflict' }>): s
   switch (r.status) {
     case 'not-allowed':
       return 'No se guardó: TermIA ya no tiene acceso a la carpeta de este archivo.'
+    case 'read-only':
+      return 'El archivo es de solo lectura.'
     case 'error':
       return SAVE_FAILED
   }

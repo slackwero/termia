@@ -19,6 +19,8 @@ export type FileWrite =
   | { status: 'saved'; hash: string }
   | { status: 'conflict'; diskHash: string | null }
   | { status: 'not-allowed' }
+  // El archivo existe pero no tiene permiso de escritura: no se reemplaza.
+  | { status: 'read-only' }
   | { status: 'error' }
 
 // Por encima de este tamaño el editor no abre el archivo.

@@ -1,4 +1,18 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  chownSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -215,6 +229,85 @@ describe('write', () => {
     expect(r.status).toBe('saved')
     expect(readFileSync(join(root, 'real.txt'), 'utf8')).toBe('b')
     expect(readdirSync(root).sort()).toEqual(['enlace.txt', 'real.txt'])
+  })
+
+  it('un archivo de solo lectura no se reemplaza: devuelve read-only y el disco queda igual', async () => {
+    const p = join(root, 'ro.txt')
+    writeFileSync(p, 'fijo')
+    chmodSync(p, 0o444)
+    const antes = statSync(p)
+    try {
+      expect(await svc.write(root, 'ro.txt', 'cambio', hashOf(Buffer.from('fijo')))).toEqual({ status: 'read-only' })
+      expect(readFileSync(p, 'utf8')).toBe('fijo')
+      const despues = statSync(p)
+      expect(despues.ino).toBe(antes.ino)
+      expect(despues.mode & 0o777).toBe(0o444)
+      expect(readdirSync(root)).toEqual(['ro.txt'])
+    } finally {
+      chmodSync(p, 0o644)
+    }
+  })
+
+  it('un archivo con un enlace duro se escribe en su lugar: el enlace sigue compartiendo el contenido', async () => {
+    const p = join(root, 'h.txt')
+    const otro = join(root, 'h-enlace.txt')
+    writeFileSync(p, 'contenido largo de antes')
+    linkSync(p, otro)
+    const ino = statSync(p).ino
+    const r = await svc.write(root, 'h.txt', 'corto', hashOf(Buffer.from('contenido largo de antes')))
+    expect(r).toEqual({ status: 'saved', hash: hashOf(Buffer.from('corto')) })
+    // Mismo inodo y el texto exacto: sin restos del contenido anterior, que era más largo.
+    expect(statSync(p).ino).toBe(ino)
+    expect(statSync(p).nlink).toBe(2)
+    expect(readFileSync(p, 'utf8')).toBe('corto')
+    expect(readFileSync(otro, 'utf8')).toBe('corto')
+    expect(readdirSync(root).sort()).toEqual(['h-enlace.txt', 'h.txt'])
+  })
+
+  it('un archivo con un enlace duro que cambió en el disco devuelve conflict y no se toca', async () => {
+    const p = join(root, 'hc.txt')
+    writeFileSync(p, 'actual')
+    linkSync(p, join(root, 'hc-enlace.txt'))
+    const r = await svc.write(root, 'hc.txt', 'mio', hashOf(Buffer.from('viejo')))
+    expect(r).toEqual({ status: 'conflict', diskHash: hashOf(Buffer.from('actual')) })
+    expect(readFileSync(p, 'utf8')).toBe('actual')
+  })
+
+  it('conserva el grupo del archivo', async () => {
+    const p = join(root, 'g.txt')
+    writeFileSync(p, 'a')
+    // Otro grupo del usuario: cualquiera puede pasarle a un archivo suyo un grupo al que pertenece.
+    const otro = process.getgroups?.().find((g) => g !== statSync(p).gid)
+    if (otro === undefined) return
+    chownSync(p, statSync(p).uid, otro)
+    expect((await svc.write(root, 'g.txt', 'b', hashOf(Buffer.from('a')))).status).toBe('saved')
+    expect(statSync(p).gid).toBe(otro)
+    expect(readFileSync(p, 'utf8')).toBe('b')
+  })
+
+  it('un nombre de 250 caracteres se guarda: el temporal tiene un nombre corto', async () => {
+    const nombre = 'n'.repeat(246) + '.txt'
+    writeFileSync(join(root, nombre), 'a')
+    const r = await svc.write(root, nombre, 'b', hashOf(Buffer.from('a')))
+    expect(r).toEqual({ status: 'saved', hash: hashOf(Buffer.from('b')) })
+    expect(readFileSync(join(root, nombre), 'utf8')).toBe('b')
+    expect(readdirSync(root)).toEqual([nombre])
+  })
+
+  it('el temporal se llama .termia-<aleatorio>.tmp', async () => {
+    writeFileSync(join(root, 'tmp.txt'), 'a')
+    let visto: string[] = []
+    const espia = new FileService({
+      roots,
+      gitIgnored: async () => ignorados,
+      rename: async (desde, hacia) => {
+        visto = readdirSync(root).filter((x) => x !== 'tmp.txt')
+        await rename(desde, hacia)
+      }
+    })
+    expect((await espia.write(root, 'tmp.txt', 'b', hashOf(Buffer.from('a')))).status).toBe('saved')
+    expect(visto).toHaveLength(1)
+    expect(visto[0]).toMatch(/^\.termia-[0-9a-f]{12}\.tmp$/)
   })
 
   it('en una raíz no permitida devuelve not-allowed', async () => {

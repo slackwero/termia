@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { chmod, lstat, open, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
-import type { Dirent } from 'node:fs'
+import { constants, type Dirent, type Stats } from 'node:fs'
+import { access, lstat, open, readdir, realpath, rename, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { DirEntry, DirListing, FileRead, FileWrite } from '../../shared/files'
 import { MAX_EDIT_BYTES } from '../../shared/files'
 import type { runCommand } from '../exec/run'
@@ -23,10 +23,60 @@ export const hashOf = (data: Buffer): string => createHash('sha256').update(data
 
 const decoder = (): TextDecoder => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
+const codeOf = (e: unknown): string | undefined => (e as NodeJS.ErrnoException | null)?.code
+
 // El archivo no está: no existe, o una parte de la ruta es un archivo y no una carpeta.
 function noExiste(e: unknown): boolean {
-  const code = (e as NodeJS.ErrnoException | null)?.code
+  const code = codeOf(e)
   return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+const CHUNK_BYTES = 64 * 1024
+
+// Hash de un archivo abierto, leído por partes desde el principio: el del disco
+// puede ser enorme (otro programa lo reemplazó) y no hace falta tenerlo entero
+// en memoria para saber que no es el que se leyó.
+async function hashOfHandle(fh: FileHandle): Promise<string> {
+  const h = createHash('sha256')
+  const buf = Buffer.allocUnsafe(CHUNK_BYTES)
+  for (let pos = 0; ; ) {
+    const { bytesRead } = await fh.read(buf, 0, buf.length, pos)
+    if (bytesRead === 0) return h.digest('hex')
+    h.update(buf.subarray(0, bytesRead))
+    pos += bytesRead
+  }
+}
+
+async function hashOfFile(path: string): Promise<string> {
+  const fh = await open(path, 'r')
+  try {
+    return await hashOfHandle(fh)
+  } finally {
+    await fh.close()
+  }
+}
+
+// Escribe todo `data` desde el principio del archivo.
+async function writeAll(fh: FileHandle, data: Buffer): Promise<void> {
+  for (let off = 0; off < data.length; ) {
+    const { bytesWritten } = await fh.write(data, off, data.length - off, off)
+    off += bytesWritten
+  }
+}
+
+async function writable(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Conservar el dueño y el grupo es un intento: sin permiso para eso (el archivo
+// es de otro usuario) se guarda igual.
+function ignorarEPERM(e: unknown): void {
+  if (codeOf(e) !== 'EPERM') throw e
 }
 
 // Qué nombres de una carpeta ignora git. Fuera de un repositorio, o si git
@@ -119,25 +169,41 @@ export class FileService {
     const target = await resolveInside(root, rel)
     if (!target) return { status: 'not-allowed' }
     const real = target.real
+    const data = Buffer.from(text, 'utf8')
     let temporal: string | null = null
     try {
-      let diskHash: string | null = null
-      let mode = 0o644
+      let st: Stats | null = null
       try {
-        const st = await stat(real)
-        if (!st.isFile()) return { status: 'error' }
-        mode = st.mode & 0o7777
-        diskHash = hashOf(await this.readAll(real))
+        st = await stat(real)
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return { status: 'error' }
+        if (codeOf(e) !== 'ENOENT') return { status: 'error' }
       }
+      if (st && !st.isFile()) return { status: 'error' }
+      const diskHash = st ? await hashOfFile(real) : null
       if (diskHash !== expectedHash) return { status: 'conflict', diskHash }
+      if (st) {
+        // Renombrar encima solo pide permiso sobre la carpeta: sin esta
+        // comprobación, un archivo de solo lectura se reemplazaría igual.
+        if (!(await writable(real))) return { status: 'read-only' }
+        // Con otro enlace duro, reemplazarlo lo separaría de los demás nombres.
+        if (st.nlink > 1) return await this.writeInPlace(real, data, expectedHash)
+      }
 
-      const data = Buffer.from(text, 'utf8')
-      temporal = join(dirname(real), `.${basename(real)}.termia-${randomBytes(6).toString('hex')}`)
-      await writeFile(temporal, data, { mode, flag: 'wx' })
-      // writeFile respeta el umask: se fija el modo exacto del original.
-      await chmod(temporal, mode)
+      // Un nombre corto y fijo: uno derivado del original pasaría de 255
+      // caracteres con un nombre largo.
+      temporal = join(dirname(real), `.termia-${randomBytes(6).toString('hex')}.tmp`)
+      const mode = st ? st.mode & 0o7777 : 0o644
+      const fh = await open(temporal, 'wx', mode)
+      try {
+        await writeAll(fh, data)
+        if (st) await fh.chown(st.uid, st.gid).catch(ignorarEPERM)
+        // open respeta el umask y chown puede quitar setuid: el modo exacto, al final.
+        await fh.chmod(mode)
+        // El contenido queda en el disco antes de que el nombre apunte a él.
+        await fh.sync()
+      } finally {
+        await fh.close()
+      }
       await (this.deps.rename ?? rename)(temporal, real)
       temporal = null
       return { status: 'saved', hash: hashOf(data) }
@@ -148,13 +214,22 @@ export class FileService {
     }
   }
 
-  private async readAll(path: string): Promise<Buffer> {
-    const fh = await open(path, 'r')
+  // Escribe sobre el mismo archivo, sin temporal: no es atómico, pero conserva
+  // los enlaces duros (y el dueño, el grupo y el modo). El hash se vuelve a
+  // comprobar sobre el archivo ya abierto, justo antes de escribir.
+  private async writeInPlace(real: string, data: Buffer, expectedHash: string | null): Promise<FileWrite> {
+    const fh = await open(real, 'r+')
     try {
-      return await fh.readFile()
+      const diskHash = await hashOfHandle(fh)
+      if (diskHash !== expectedHash) return { status: 'conflict', diskHash }
+      // Primero el contenido y después el corte: el archivo nunca queda vacío a medio guardar.
+      await writeAll(fh, data)
+      await fh.truncate(data.length)
+      await fh.sync()
     } finally {
       await fh.close()
     }
+    return { status: 'saved', hash: hashOf(data) }
   }
 
   private async kindOf(root: string, rel: string, d: Dirent): Promise<DirEntry['kind']> {
