@@ -17,7 +17,7 @@ import { joinFormat, splitFormat } from '../../../shared/textFormat'
 import { appStore, useAppState, type EditorTab } from '../state/store'
 import { languageExtension, languageFor } from './languages'
 import { cursorAt, rangeFor } from './position'
-import { decideOnChange, remapSelection, replacementFor, type OnChangeDecision } from './reload'
+import { decideOnChange, isTabDirty, remapSelection, replacementFor, type OnChangeDecision } from './reload'
 import { forgetEditor, registerEditor, setCursor, setDiskHash, type EditorEntry } from './registry'
 import { termiaTheme } from './theme'
 
@@ -127,7 +127,7 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
             languageExtension(languageFor(rel)),
             termiaTheme,
             CodeMirror.updateListener.of((u) => {
-              if (u.docChanged) appStore.setEditorDirty(id, !u.state.doc.eq(saved))
+              if (u.docChanged) appStore.setEditorDirty(id, isTabDirty(!u.state.doc.eq(saved), entry.diskHash))
               if (u.docChanged || u.selectionSet) setCursor(id, cursorAt(u.state.doc, u.state.selection.main.head))
             })
           ]
@@ -145,7 +145,9 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
         const show = (d: Exclude<OnChangeDecision, 'reload'>, hash: string | null): void => {
           if (d === 'banner-deleted') {
             // ⌘S lo vuelve a crear: se escribe esperando que el archivo no exista.
+            // Mientras tanto el texto solo vive en el editor: cuenta como sin guardar.
             setDiskHash(id, null)
+            appStore.setEditorDirty(id, true)
             setOutside({ kind: 'deleted' })
           } else if (d === 'banner-changed' && hash !== null) {
             setOutside({ kind: 'changed', hash })

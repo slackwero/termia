@@ -1,6 +1,6 @@
 import { EditorSelection } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { decideOnChange, remapSelection, replacementFor } from '../../src/renderer/src/editor/reload'
+import { decideOnChange, isTabDirty, remapSelection, replacementFor } from '../../src/renderer/src/editor/reload'
 
 const A = 'a'.repeat(64)
 const B = 'b'.repeat(64)
@@ -117,5 +117,13 @@ describe('replacementFor', () => {
     // 😀 y 😃 comparten la primera unidad (el sustituto alto).
     const c = replacementFor('a😀b', 'a😃b')
     expect(c).toEqual({ from: 1, to: 3, insert: '😃' })
+  })
+})
+
+describe('isTabDirty', () => {
+  it('un archivo borrado por fuera cuenta como sin guardar, aunque el texto no haya cambiado', () => {
+    expect(isTabDirty(false, null)).toBe(true)
+    expect(isTabDirty(false, A)).toBe(false)
+    expect(isTabDirty(true, A)).toBe(true)
   })
 })

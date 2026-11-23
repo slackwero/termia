@@ -575,6 +575,14 @@ test('un archivo borrado por fuera muestra el aviso y ⌘S lo vuelve a crear', a
     await expect(banner.getByRole('button', { name: 'Recargar' })).toHaveCount(0)
     // Lo que se veía sigue en el editor.
     await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3'])
+    // Solo vive en el editor: la pestaña cuenta como sin guardar y cerrarla pregunta.
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    await clickMenu(app, 'close-console')
+    const dialog = win.getByRole('dialog')
+    await expect(dialog).toContainText('«a.ts» ya no existe en el disco.')
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(editorTab(win)).toHaveCount(1)
 
     // La pestaña no tenía cambios, pero ⌘S igual vuelve a crear el archivo.
     await clickMenu(app, 'save')

@@ -24,6 +24,13 @@ export function decideOnChange(
   return 'reload'
 }
 
+// La pestaña tiene algo sin guardar si su texto difiere del que conoce del
+// disco o si el archivo se borró (`diskHash` nulo): ahí el texto solo vive en
+// el editor, así que cerrarla o salir de TermIA pregunta antes.
+export function isTabDirty(textChanged: boolean, diskHash: string | null): boolean {
+  return textChanged || diskHash === null
+}
+
 const toText = (text: string): Text => Text.of(text.split('\n'))
 
 // La misma línea y columna en el texto nuevo, acotadas a su largo.

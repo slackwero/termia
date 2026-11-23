@@ -119,9 +119,15 @@ function EditorCloseConfirmation(): React.JSX.Element | null {
   const editor = useAppState((s) => s.editors.find((e) => e.id === s.confirmCloseEditorId) ?? null)
   if (!editor) return null
   const name = editor.rel.split('/').pop() || editor.rel
+  // Un archivo borrado por fuera también pregunta: Guardar lo vuelve a crear.
+  const deleted = getEditor(editor.id)?.diskHash === null
   return (
     <ConfirmDialog
-      message={`«${name}» tiene cambios sin guardar. ¿Guardarlos antes de cerrar?`}
+      message={
+        deleted
+          ? `«${name}» ya no existe en el disco. ¿Guardarlo antes de cerrar?`
+          : `«${name}» tiene cambios sin guardar. ¿Guardarlos antes de cerrar?`
+      }
       confirmLabel="Guardar"
       confirmKind="primary"
       cancelLabel="Cancelar"
