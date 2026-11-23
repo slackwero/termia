@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { compareEntries, MAX_WATCH_DIRS, MAX_WATCH_FILES, type DirEntry, type WatchSet } from '../../../shared/files'
+import { RootMemory } from './rootMemory'
 import type { EditorTab } from './store'
 
 // El árbol del explorador de un proyecto. Las rutas son relativas a `root`, con
@@ -93,8 +94,8 @@ export function watchSetFor(
 }
 
 // Los árboles se recuerdan por raíz mientras TermIA está abierta: al volver a
-// un proyecto se ve como se dejó.
-const trees = new Map<string, TreeState>()
+// un proyecto se ve como se dejó. Solo los de las últimas raíces usadas.
+const trees = new RootMemory<TreeState>()
 const listeners = new Set<() => void>()
 
 export function treeFor(root: string): TreeState {

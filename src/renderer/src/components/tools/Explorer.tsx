@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom'
 import { absPath, updateTree, useTree, visibleRows, withExpanded, type TreeRow } from '../../state/explorerState'
 import { retryRoot } from '../../state/explorerSync'
+import { RootMemory } from '../../state/rootMemory'
 import { appStore, useAppState } from '../../state/store'
 import { quotePath } from '../../../../shared/shellQuote'
 import { clampMenuPosition } from '../routes/menuPosition'
@@ -19,7 +20,7 @@ const LINK_TITLES: Record<string, string> = {
 }
 
 // Dónde quedó el desplazamiento de cada árbol, para verlo igual al volver.
-const scrollByRoot = new Map<string, number>()
+const scrollByRoot = new RootMemory<number>()
 
 const isDir = (r: TreeRow): boolean => r.entry.kind === 'dir'
 const isLink = (r: TreeRow): boolean => r.entry.kind === 'link-outside' || r.entry.kind === 'link-broken'

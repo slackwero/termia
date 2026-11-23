@@ -170,4 +170,17 @@ describe('explorerSync', () => {
     expect(state.treeFor(ROOT).denied).toBe(false)
     expect(state.treeFor(ROOT).entries.get('')).toEqual([{ name: 'README.md', kind: 'file', ignored: false }])
   })
+
+  it('los pedidos pendientes se recuerdan solo de las últimas 20 raíces', async () => {
+    vi.useFakeTimers()
+    const { store, start } = await load()
+    const { requestedRootCount } = await import('../../src/renderer/src/state/explorerSync')
+    start()
+    await flush()
+    for (let i = 0; i < 25; i++) {
+      store.dispatch('id-1', { type: 'cwd', cwd: `/Users/ana/proyecto-${i}` })
+      await flush()
+    }
+    expect(requestedRootCount()).toBe(20)
+  })
 })

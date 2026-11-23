@@ -1,6 +1,7 @@
 import type { DirListing } from '../../../shared/files'
 import { isTooBroad } from '../../../shared/rootRules'
 import { diskHashOf, editorsVersion, subscribeEditors } from '../editor/registry'
+import { RootMemory } from './rootMemory'
 import { subscribeTrees, treeFor, updateTree, visibleDirs, watchSetFor, withDenied, withEntries, type TreeState } from './explorerState'
 import { appStore, panelRootOf, type AppState, type EditorTab } from './store'
 
@@ -25,7 +26,23 @@ const key = (root: string, rel: string): string => `${root}\0${rel}`
 // desplegarla, al volver a un proyecto o al abrir el panel.
 let shown = new Set<string>()
 // Número del último pedido de cada carpeta: una respuesta vieja no pisa a una nueva.
-const requests = new Map<string, number>()
+// Por raíz, y solo de las últimas raíces usadas.
+const requests = new RootMemory<Map<string, number>>()
+
+function nextRequest(root: string, rel: string): number {
+  let byDir = requests.get(root)
+  if (!byDir) requests.set(root, (byDir = new Map()))
+  const n = (byDir.get(rel) ?? 0) + 1
+  byDir.set(rel, n)
+  return n
+}
+
+const isLatestRequest = (root: string, rel: string, n: number): boolean => requests.get(root)?.get(rel) === n
+
+// Cuántas raíces tienen pedidos recordados (para las pruebas).
+export function requestedRootCount(): number {
+  return requests.size
+}
 let lastTree: TreeState | null = null
 let lastEditors: EditorTab[] | null = null
 let lastEditorsVersion = -1
@@ -34,15 +51,14 @@ let started = false
 
 async function loadDir(root: string, rel: string, attempt = 0): Promise<void> {
   const k = key(root, rel)
-  const n = (requests.get(k) ?? 0) + 1
-  requests.set(k, n)
+  const n = nextRequest(root, rel)
   let listing: DirListing
   try {
     listing = await window.termia.files.list(root, rel)
   } catch {
     return
   }
-  if (requests.get(k) !== n) return
+  if (!isLatestRequest(root, rel, n)) return
   if (listing.status === 'ok') {
     const entries = listing.entries
     const wasDenied = rel === '' && treeFor(root).denied
@@ -53,7 +69,7 @@ async function loadDir(root: string, rel: string, attempt = 0): Promise<void> {
     updateTree(root, (s) => withEntries(s, rel, null))
   } else if (attempt === 0) {
     setTimeout(() => {
-      if (shown.has(k) && requests.get(k) === n) void loadDir(root, rel, 1)
+      if (shown.has(k) && isLatestRequest(root, rel, n)) void loadDir(root, rel, 1)
     }, RETRY_MS)
   } else if (rel === '') {
     updateTree(root, (s) => withDenied(s, true))

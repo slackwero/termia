@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { MAX_WATCH_DIRS, MAX_WATCH_FILES, type DirEntry } from '../../src/shared/files'
 import {
   newTree,
+  treeFor,
+  updateTree,
   visibleRows,
   watchSetFor,
   withEntries,
@@ -142,5 +144,19 @@ describe('watchSetFor', () => {
     expect(set.dirs).toHaveLength(MAX_WATCH_DIRS)
     expect(set.dirs[0]).toBe('')
     expect(set.files).toHaveLength(MAX_WATCH_FILES)
+  })
+})
+
+describe('memoria de árboles por raíz', () => {
+  it('recuerda las últimas 20 raíces y olvida las más viejas', () => {
+    updateTree('/p/vieja', (s) => withExpanded(s, 'src', true))
+    expect(treeFor('/p/vieja').expanded.has('src')).toBe(true)
+    for (let i = 0; i < 20; i++) treeFor(`/p/otra-${i}`)
+    // La vieja quedó fuera: vuelve a empezar, sin lo que tenía desplegado.
+    expect(treeFor('/p/vieja').expanded.has('src')).toBe(false)
+    // Una raíz usada hace poco sigue como se dejó.
+    updateTree('/p/otra-19', (s) => withExpanded(s, 'docs', true))
+    for (let i = 0; i < 18; i++) treeFor(`/p/nueva-${i}`)
+    expect(treeFor('/p/otra-19').expanded.has('docs')).toBe(true)
   })
 })
