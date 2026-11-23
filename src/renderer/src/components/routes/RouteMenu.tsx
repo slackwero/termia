@@ -15,8 +15,13 @@ interface RouteMenuProps {
 export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JSX.Element {
   const [renaming, setRenaming] = useState(false)
 
-  const update = (patch: { name?: string | null; color?: PaletteColor | null }): void => {
+  const update = (patch: { name?: string | null }): void => {
     void window.termia.routes.updateFavorite(favorite.path, patch)
+    onClose()
+  }
+  // El color va por el mismo camino que el del menú de la consola.
+  const setColor = (color: PaletteColor | null): void => {
+    appStore.setProjectColor(favorite.path, color)
     onClose()
   }
 
@@ -39,10 +44,15 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
             style={{ background: c }}
             aria-label={`Color ${COLOR_NAMES[c]}`}
             title={COLOR_NAMES[c]}
-            onClick={() => update({ color: c })}
+            onClick={() => setColor(c)}
           />
         ))}
-        <button className="swatch swatch--auto" aria-label="Color automático" title="automático" onClick={() => update({ color: null })} />
+        <button
+          className={favorite.color === null ? 'swatch swatch--auto swatch--selected' : 'swatch swatch--auto'}
+          aria-label="Color automático"
+          title="automático"
+          onClick={() => setColor(null)}
+        />
       </div>
       {renaming ? (
         <input

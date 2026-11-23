@@ -138,9 +138,19 @@ test('una favorita que ya no existe se atenúa y ofrece quitarla', async () => {
 test('el color elegido para una favorita pinta las pestañas de ese proyecto', async () => {
   const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
   await addDemoFavorite(win)
+  const tabColor = win.locator(`${activeTab} [data-testid="tab-color"]`)
+  const auto = await tabColor.evaluate((el) => getComputedStyle(el).backgroundColor)
   await win.locator(favorites).first().click({ button: 'right' })
+  // Sin color elegido, el menú marca «automático».
+  await expect(win.getByRole('button', { name: 'Color automático' })).toHaveClass(/swatch--selected/)
   await win.getByRole('button', { name: 'Color rosa' }).click()
   await expect(win.locator(`${activeTab} [data-testid="tab-color"]`)).toHaveCSS('background-color', 'rgb(247, 143, 179)')
+  // Y «automático» lo quita.
+  await win.locator(favorites).first().click({ button: 'right' })
+  await expect(win.getByRole('button', { name: 'Color rosa' })).toHaveClass(/swatch--selected/)
+  await win.getByRole('button', { name: 'Color automático' }).click()
+  // Y vuelve el automático de antes (que puede ser rosa: depende de la ruta temporal).
+  await expect(tabColor).toHaveCSS('background-color', auto)
   await closeApp(app)
 })
 

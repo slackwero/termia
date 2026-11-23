@@ -180,8 +180,9 @@ let revealSeq = 0
 export type EditorSaver = (id: EditorId) => Promise<boolean>
 let editorSaver: EditorSaver | null = null
 
-// Todo color que tuvo un proyecto en esta sesión: al volver a abrirlo, recupera
-// el suyo si está libre.
+// El último color automático de cada proyecto en esta sesión: al volver a
+// abrirlo, o al quitarle el color elegido, recupera ese si está libre. Los
+// elegidos no se recuerdan aquí: si no, «automático» dejaría el elegido.
 const colorMemory: Record<string, PaletteColor> = {}
 
 function sameColors(a: Readonly<Record<string, PaletteColor>>, b: Readonly<Record<string, PaletteColor>>): boolean {
@@ -201,7 +202,7 @@ function withProjectColors(s: AppState): AppState {
   const kept = Object.keys(s.projectColors).filter((r) => open.has(r))
   const added = [...open].filter((r) => !(r in s.projectColors))
   const next = assignProjectColors([...kept, ...added], s.colorOverrides, colorMemory)
-  Object.assign(colorMemory, next)
+  for (const [root, color] of Object.entries(next)) if (!s.colorOverrides[root]) colorMemory[root] = color
   return sameColors(next, s.projectColors) ? s : { ...s, projectColors: next }
 }
 

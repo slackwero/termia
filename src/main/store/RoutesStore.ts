@@ -57,12 +57,18 @@ export class RoutesStore {
     return this.enqueue(() => this.current())
   }
 
+  // Agrega una favorita. Si la ruta tenía un color guardado, pasa a la favorita:
+  // así un color nunca queda en los dos lados.
   addFavorite(path: string): Promise<RoutesSnapshot> {
-    return this.mutate((s) =>
-      s.favorites.some((f) => f.path === path)
-        ? s
-        : { ...s, favorites: [...s.favorites, { path, name: null, color: null, addedAt: this.now() }] }
-    )
+    return this.mutate((s) => {
+      if (s.favorites.some((f) => f.path === path)) return s
+      const { [path]: color, ...colors } = s.colors
+      return {
+        ...s,
+        favorites: [...s.favorites, { path, name: null, color: color ?? null, addedAt: this.now() }],
+        colors: color === undefined ? s.colors : colors
+      }
+    })
   }
 
   updateFavorite(path: string, patch: FavoritePatch): Promise<RoutesSnapshot> {

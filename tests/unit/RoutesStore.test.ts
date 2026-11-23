@@ -68,6 +68,20 @@ describe('RoutesStore', () => {
     expect(s.colors).toEqual({})
   })
 
+  it('agregar a Favoritas una ruta con color guardado pasa el color a la favorita', async () => {
+    const store = new RoutesStore(dir())
+    await store.setColor('/p', '#F78FB3')
+    await store.addFavorite('/p')
+    let s = await store.load()
+    expect(s.favorites[0]?.color).toBe('#F78FB3')
+    expect(s.colors).toEqual({})
+    // Y desde el menú de la favorita se puede volver a automático.
+    await store.updateFavorite('/p', { color: null })
+    s = await store.load()
+    expect(s.favorites[0]?.color).toBeNull()
+    expect(s.colors).toEqual({})
+  })
+
   it('setColor rechaza un color fuera de la paleta y una ruta relativa', async () => {
     const store = new RoutesStore(dir())
     await expect(store.setColor('/a', '#000000' as never)).rejects.toThrow()

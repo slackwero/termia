@@ -974,3 +974,21 @@ describe('fijar consolas', () => {
     expect(order(store)).toEqual(['console:id-1', 'console:id-2', `editor:${ed}`, 'console:id-3'])
   })
 })
+
+describe('volver al color automático', () => {
+  it('elegir un color y volver a automático recupera el color automático de antes', async () => {
+    const { colorForProject, PALETTE } = await import('../../src/shared/palette')
+    const store = await loadStore()
+    const { projectColorOf } = await import('../../src/renderer/src/state/store')
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'cwd', cwd: '/r' })
+    await vi.waitFor(() => expect(store.getState().consoles[0]?.project?.root).toBe('/r'))
+    const auto = projectColorOf(store.getState(), '/r')
+    expect(auto).toBe(colorForProject('/r', {}))
+    const chosen = PALETTE.find((c) => c !== auto)!
+    store.setRoutes({ favorites: [], recents: [], colors: { '/r': chosen } })
+    expect(projectColorOf(store.getState(), '/r')).toBe(chosen)
+    store.setRoutes({ favorites: [], recents: [], colors: {} })
+    expect(projectColorOf(store.getState(), '/r')).toBe(auto)
+  })
+})
