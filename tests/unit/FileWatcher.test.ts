@@ -199,6 +199,25 @@ describe('FileWatcher', () => {
     expect(abiertos.every((w) => w.cerrado)).toBe(true)
   })
 
+  it('tras dispose, una lectura que estaba en vuelo no emite', async () => {
+    let soltar: (h: string) => void = () => {}
+    const { fw, abiertos, emitidos } = crear(() => new Promise<string>((r) => (soltar = r)))
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(200)
+    fw.dispose()
+    soltar(H2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(emitidos).toEqual([])
+  })
+
+  it('un set que llega después de dispose no abre nada', () => {
+    const { fw, abiertos } = crear()
+    fw.dispose()
+    fw.set({ root: '/p', dirs: ['a'], files: [{ root: '/q', rel: 'f', hash: null }] })
+    expect(abiertos).toEqual([])
+  })
+
   it('si watch lanza (carpeta inexistente) se ignora y sigue con las demás', () => {
     const emitidos: FilesChange[] = []
     let n = 0

@@ -55,6 +55,7 @@ export class FileWatcher {
   private readonly parents = new Map<string, ParentWatch>()
   private readonly debounceMs: number
   private readonly maxWaitMs: number
+  private disposed = false
 
   constructor(private readonly deps: FileWatcherDeps) {
     this.debounceMs = deps.debounceMs ?? 150
@@ -62,6 +63,7 @@ export class FileWatcher {
   }
 
   set(desired: WatchSet): void {
+    if (this.disposed) return
     const wantDirs = new Map<string, { root: string; rel: string }>()
     if (desired.root !== null) {
       for (const rel of desired.dirs) wantDirs.set(desired.root + SEP + rel, { root: desired.root, rel })
@@ -128,11 +130,15 @@ export class FileWatcher {
     entry.gen++
   }
 
+  // Suelta todo y no vuelve a avisar: una lectura en vuelo encuentra su
+  // archivo fuera de la lista y se descarta, y un set tardío no abre nada.
   dispose(): void {
+    this.disposed = true
     for (const d of this.dirs.values()) this.closeDir(d)
     this.dirs.clear()
     for (const p of this.parents.values()) {
       for (const e of p.files.values()) this.cancel(e)
+      p.files.clear()
       p.handle.close()
     }
     this.parents.clear()
