@@ -10,9 +10,11 @@ export interface SearchInput {
   regex: boolean
   // Cada pedido de llevar el foco al campo (⇧⌘F) trae un número nuevo.
   focusSeq: number
+  // Cuándo se hizo el último pedido de foco (Date.now()).
+  focusAt: number
 }
 
-let input: SearchInput = { query: '', caseSensitive: false, regex: false, focusSeq: 0 }
+let input: SearchInput = { query: '', caseSensitive: false, regex: false, focusSeq: 0, focusAt: 0 }
 const listeners = new Set<() => void>()
 
 function set(next: Partial<SearchInput>): void {
@@ -44,5 +46,5 @@ export function toggleSearchRegex(): void {
 
 // ⇧⌘F: lleva el foco al campo y, si hay texto seleccionado, lo deja como búsqueda.
 export function requestSearchFocus(prefill?: string): void {
-  set({ focusSeq: input.focusSeq + 1, ...(prefill ? { query: prefill } : {}) })
+  set({ focusSeq: input.focusSeq + 1, focusAt: Date.now(), ...(prefill ? { query: prefill } : {}) })
 }

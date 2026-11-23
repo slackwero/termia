@@ -1,108 +1,74 @@
 import { useEffect, useRef, useState } from 'react'
-import { SEARCH_TIMEOUT_MS, type SearchResult } from '../../../../shared/search'
 import { setSearchQuery, toggleSearchCase, toggleSearchRegex, useSearchInput } from '../../state/searchState'
 import { appStore } from '../../state/store'
 import { FileIcon } from './fileIcons'
 import { countHits, searchNotes } from './searchNotes'
 import { lineSegments } from './searchSegments'
-
-// La pausa tras cada tecla antes de buscar.
-const DEBOUNCE_MS = 250
-// Ante «carpeta no permitida» se reintenta una sola vez, pasado este tiempo: el
-// proceso principal recalcula las carpetas de las consolas cuando le piden una
-// que no conoce, y el reintento cubre la que pidió justo durante otro cálculo.
-const RETRY_MS = 500
+import {
+  foldedIn,
+  messageFor,
+  runSearch,
+  shouldApplyFocus,
+  toggleFolded,
+  visibleResult,
+  type ErrorStatus,
+  type Folded,
+  type SearchOutcome
+} from './searchFlow'
 
 let searchSeq = 0
-// El último pedido de foco ya atendido.
+// El último pedido de foco ya atendido (o descartado por viejo).
 let focusedSeq = 0
-
-const MESSAGES: Record<'invalid-regex' | 'timeout' | 'no-rg' | 'not-allowed' | 'too-broad' | 'failed', string> = {
-  'invalid-regex': 'La expresión regular no es válida.',
-  timeout: `La búsqueda tardó más de ${SEARCH_TIMEOUT_MS / 1000} s y se cortó. Afina lo que buscas.`,
-  'no-rg': 'No se encontró ripgrep: la búsqueda no está disponible.',
-  'not-allowed': 'TermIA no puede buscar en esta carpeta: no es la de ninguna consola abierta.',
-  'too-broad': 'Abre una consola dentro de una carpeta de proyecto.',
-  failed: 'La búsqueda falló.'
-}
 
 // La búsqueda global del proyecto del panel: busca mientras se escribe, cancela
 // la anterior y agrupa los resultados por archivo.
 export function SearchView({ root }: { root: string }): React.JSX.Element {
   const input = useSearchInput()
   const { query, caseSensitive, regex, focusSeq } = input
-  const [result, setResult] = useState<SearchResult | null>(null)
+  // El último resultado con la raíz con la que se pidió: solo se pinta si es la actual.
+  const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
   const [pending, setPending] = useState(false)
-  // Los archivos plegados, de la búsqueda de este proyecto.
-  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  // Los archivos plegados de este proyecto: se conservan entre búsquedas.
+  const [foldedState, setFolded] = useState<Folded | null>(null)
   const fieldRef = useRef<HTMLInputElement>(null)
-  const rootRef = useRef(root)
 
-  // Solo un pedido nuevo (⇧⌘F) mueve el foco: abrir la pestaña o volver a ella
-  // no le quita el foco a lo que lo tenía.
+  // Solo un pedido nuevo y reciente (⇧⌘F) mueve el foco: abrir la pestaña o volver a
+  // ella no le quita el foco a lo que lo tenía, ni un pedido viejo que nadie atendió.
   useEffect(() => {
     if (focusSeq === focusedSeq) return
+    const apply = shouldApplyFocus(input, focusedSeq, Date.now())
     focusedSeq = focusSeq
+    if (!apply) return
     fieldRef.current?.focus()
     fieldRef.current?.select()
-  }, [focusSeq])
+  }, [focusSeq, input])
 
   useEffect(() => {
-    if (rootRef.current !== root) {
-      rootRef.current = root
-      setResult(null)
-      setFolded(new Set())
-    }
     if (query === '') {
-      setResult(null)
+      setOutcome(null)
       setPending(false)
       return
     }
     setPending(true)
-    let stale = false
-    let id = ''
-    let timer: ReturnType<typeof setTimeout> | undefined
-    // Cada intento lleva un id nuevo y cancela el anterior (si sigue en curso).
-    const run = (attempt: number): void => {
-      const mine = `search-${++searchSeq}`
-      id = mine
-      void window.termia.search.start(mine, { root, query, caseSensitive, regex }).then(
-        (r) => {
-          // Una respuesta de una búsqueda vieja o cancelada se descarta.
-          if (stale || id !== mine || r.status === 'canceled') return
-          // Una carpeta recién cambiada pudo pedirse durante otro cálculo: se
-          // reintenta una vez antes de decir que no se puede buscar.
-          if (r.status === 'not-allowed' && attempt === 1) {
-            timer = setTimeout(() => run(attempt + 1), RETRY_MS)
-            return
-          }
-          setResult(r)
+    return runSearch(
+      window.termia.search,
+      { root, query, caseSensitive, regex },
+      {
+        onResult: (r, result) => {
+          setOutcome({ root: r, result })
           setPending(false)
-          setFolded(new Set())
         },
-        () => {
-          if (stale || id !== mine) return
-          setResult({ status: 'no-rg' })
-          setPending(false)
-        }
-      )
-    }
-    timer = setTimeout(() => run(1), DEBOUNCE_MS)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-      if (id !== '') window.termia.search.cancel(id)
-    }
+        onSettled: () => setPending(false)
+      },
+      () => `search-${++searchSeq}`
+    )
   }, [root, query, caseSensitive, regex])
 
+  const result = visibleResult(outcome, root)
+  const folded = foldedIn(foldedState, root)
   const notes = result?.status === 'ok' ? searchNotes(result) : null
 
-  const toggleFold = (rel: string): void =>
-    setFolded((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(rel)) next.add(rel)
-      return next
-    })
+  const toggleFold = (rel: string): void => setFolded((prev) => toggleFolded(prev, root, rel))
 
   return (
     <div className="search" data-testid="search-view">
@@ -139,9 +105,14 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
           .*
         </button>
       </div>
+      {pending && (
+        <p className="search__note" data-testid="search-pending" role="status">
+          Buscando…
+        </p>
+      )}
       {result !== null && result.status !== 'ok' && (
         <p className="search__note search__note--error" data-testid="search-error" role="alert">
-          {MESSAGES[result.status as keyof typeof MESSAGES]}
+          {messageFor(result.status as ErrorStatus)}
         </p>
       )}
       {result?.status === 'ok' && notes !== null && (
