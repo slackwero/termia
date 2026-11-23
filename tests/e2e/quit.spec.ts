@@ -45,3 +45,51 @@ test('al salir no quedan procesos huérfanos', async () => {
   await closed
   await expect.poll(() => pgrep('sleep 3077'), { timeout: 5000 }).toBe('')
 })
+
+test('después de recargar la interfaz, salir no pregunta por los comandos ni los archivos de la interfaz anterior', async () => {
+  const { app, win } = await launchApp()
+  let closed = false
+  app.on('close', () => (closed = true))
+  try {
+    await expect(win.locator(activeTab)).toContainText('~ · zsh')
+    // Lo que informa una interfaz con dos comandos en curso y un editor sin guardar.
+    await win.evaluate(() => {
+      window.termia.app.setBusyCount(2)
+      window.termia.app.setDirtyCount(1)
+    })
+    // El diálogo de salida queda anotado y siempre responde Cancelar.
+    await app.evaluate(({ dialog }) => {
+      const g = globalThis as unknown as { __quitAsked: string[] }
+      g.__quitAsked = []
+      ;(dialog as unknown as { showMessageBoxSync: (w: unknown, o: { message: string }) => number }).showMessageBoxSync = (_w, o) => {
+        g.__quitAsked.push(o.message)
+        return 1
+      }
+    })
+    const asked = (): Promise<string[]> => app.evaluate(() => (globalThis as unknown as { __quitAsked: string[] }).__quitAsked)
+    const tryClose = (): Promise<void> => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
+    // Antes de recargar, cerrar pregunta: el proceso principal tiene los conteos.
+    await tryClose()
+    await expect.poll(async () => (await asked()).at(-1)).toBe('Hay 2 comandos en curso. 1 archivo sin guardar.')
+    const before = (await asked()).length
+
+    // La interfaz se recarga sin caerse: la nueva no tiene comandos ni editores.
+    await win.evaluate(() => ((window as unknown as { __anterior: boolean }).__anterior = true))
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.reload())
+    await expect
+      .poll(() => win.evaluate(() => (window as unknown as { __anterior?: boolean }).__anterior ?? false).catch(() => true))
+      .toBe(false)
+    await expect(win.locator(activeTab)).toContainText('~ · zsh')
+
+    await tryClose()
+    await expect
+      .poll(async () => {
+        if (closed) return 'se cerró'
+        const now = await asked().catch(() => null)
+        return now && now.length > before ? `preguntó: ${now.at(-1)}` : 'esperando'
+      })
+      .toBe('se cerró')
+  } finally {
+    if (!closed) await closeApp(app)
+  }
+})

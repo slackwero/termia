@@ -62,17 +62,21 @@ app.setPath(
 
 let mainWindow: BrowserWindow | null = null
 
+// Los conteos que informa la interfaz son de esa interfaz: una que se cae o se
+// recarga se lleva sus comandos y sus editores, y la nueva informa los suyos
+// solo cuando cambian.
+function resetRendererCounts(): void {
+  busyCount = 0
+  dirtyCount = 0
+}
+
 // Si la interfaz se cae, sus consolas quedarían huérfanas: se cierran, se borran
 // el conteo de ocupadas y el número del Dock, y la ventana se recarga (ver
 // rendererCrash.ts).
 function watchRendererCrash(win: BrowserWindow): void {
   const onGone = createRendererGoneHandler({
     disposeConsoles: () => ptyManager.disposeAll(),
-    resetBusy: () => {
-      busyCount = 0
-      // Los editores de la interfaz caída también se perdieron.
-      dirtyCount = 0
-    },
+    resetBusy: resetRendererCounts,
     resetBadge: () => dockBadge.set(0),
     reload: () => {
       if (!win.isDestroyed()) win.webContents.reload()
@@ -389,7 +393,12 @@ void app.whenReady().then(() => {
   )
   mainWindow = createMainWindow({ renderer: testHooks && process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl' })
   watchRendererCrash(mainWindow)
-  mainWindow.webContents.on('did-start-loading', () => menuQueue.reset())
+  mainWindow.webContents.on('did-start-loading', () => {
+    menuQueue.reset()
+    // También al recargar sin caída: si no, salir seguiría preguntando por
+    // comandos y archivos sin guardar de la interfaz anterior.
+    resetRendererCounts()
+  })
   mainWindow.on('close', (event) => {
     if (closingWithoutTabs || !mainWindow) return
     // Lo que informa la interfaz, más los procesos en primer plano que ve el
