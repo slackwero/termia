@@ -179,6 +179,31 @@ test('pegar texto con CRLF en un archivo LF no deja \\r sueltos', async () => {
   }
 })
 
+test('arrastrar y soltar texto con CRLF en un archivo LF no deja \\r sueltos', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    // Un texto que llega arrastrado de otra app, soltado al principio de la primera línea.
+    await win.locator(`${EDITOR} .cm-content`).evaluate((content) => {
+      const line = content.querySelector('.cm-line')!.getBoundingClientRect()
+      const data = new DataTransfer()
+      data.setData('text/plain', 'uno\r\ndos\r\n')
+      content.dispatchEvent(
+        new DragEvent('drop', { dataTransfer: data, clientX: line.left + 1, clientY: line.top + line.height / 2, bubbles: true, cancelable: true })
+      )
+    })
+    await expect(win.locator(LINES).nth(2)).toHaveText('export const a = 1')
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(dir, 'src', 'a.ts'), 'utf8')).toBe('uno\ndos\n' + A_TS)
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('"Deshacer" del menú Editar deshace lo escrito en el editor', async () => {
   const { app, win, home } = await launchApp()
   try {
