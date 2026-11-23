@@ -109,11 +109,11 @@ const UNKNOWN_POLL_MS = 2000
 
 // El panel de herramientas se recuerda entre sesiones: si estaba abierto y en
 // qué pestaña. Sin almacenamiento (o con algo inválido), arranca cerrado.
-const TOOLS_KEY = 'termia.toolsView'
+const TOOLS_VIEW_KEY = 'termia.toolsView'
 
 function loadToolsPanel(): { visible: boolean; view: ToolsView } {
   try {
-    const raw: unknown = JSON.parse(globalThis.localStorage.getItem(TOOLS_KEY) ?? 'null')
+    const raw: unknown = JSON.parse(globalThis.localStorage.getItem(TOOLS_VIEW_KEY) ?? 'null')
     if (raw && typeof raw === 'object') {
       const o = raw as { visible?: unknown; view?: unknown }
       return { visible: o.visible === true, view: o.view === 'search' ? 'search' : 'explorer' }
@@ -126,7 +126,7 @@ function loadToolsPanel(): { visible: boolean; view: ToolsView } {
 
 function saveToolsPanel(v: { visible: boolean; view: ToolsView }): void {
   try {
-    globalThis.localStorage.setItem(TOOLS_KEY, JSON.stringify(v))
+    globalThis.localStorage.setItem(TOOLS_VIEW_KEY, JSON.stringify(v))
   } catch {
     // Sin almacenamiento, dura lo que dure la ventana.
   }
