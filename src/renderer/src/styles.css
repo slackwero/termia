@@ -279,6 +279,8 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  /* La altura de un icon-button: el título no salta entre vistas con y sin botón. */
+  min-height: 32px;
   padding: 12px 10px 6px 16px;
 }
 

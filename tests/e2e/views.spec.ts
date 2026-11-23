@@ -166,3 +166,15 @@ test('las vistas se llaman Consolas e Historial', async () => {
     await closeApp(app)
   }
 })
+
+test('el título de Historial queda a la misma altura que el de Consolas, aunque no tenga botón', async () => {
+  const { app, win } = await launchApp()
+  try {
+    const top = async (name: string): Promise<number> => (await win.getByRole('heading', { name, exact: true }).boundingBox())?.y ?? -1
+    const historial = await top('HISTORIAL')
+    await win.getByRole('button', { name: 'Consolas', exact: true }).click()
+    expect(await top('CONSOLAS')).toBe(historial)
+  } finally {
+    await closeApp(app)
+  }
+})
