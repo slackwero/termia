@@ -35,6 +35,18 @@ describe('splitFormat y joinFormat', () => {
     expect(f.text).toBe('a\nb')
   })
 
+  it.each([
+    ['en un archivo LF', '10%\r20%\r100%\nlisto\n', 'lf', '10%\r20%\r100%\nlisto'],
+    ['en un archivo CRLF', 'a\rb\r\nc\r\n', 'crlf', 'a\rb\nc'],
+    ['justo antes de un CRLF', 'a\r\r\nb\r\n', 'crlf', 'a\r\nb'],
+    ['al final, sin salto final', 'a\nb\r', 'lf', 'a\nb\r']
+  ])('un \\r suelto es parte de su línea y vuelve tal cual: %s', (_nombre, raw, eol, texto) => {
+    const { text, ...formato } = splitFormat(raw)
+    expect(formato.eol).toBe(eol)
+    expect(text).toBe(texto)
+    expect(joinFormat(text, formato)).toBe(raw)
+  })
+
   it('editar el texto LF y unir conserva CRLF', () => {
     const { text, ...formato } = splitFormat('a\r\nb\r\n')
     expect(joinFormat(text + '\nc', formato)).toBe('a\r\nb\r\nc\r\n')
