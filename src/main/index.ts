@@ -88,8 +88,7 @@ const dockBadge = new DockBadge((n) => app.setBadgeCount(n))
 let busyCount = 0
 // Editores con cambios sin guardar, según la interfaz.
 let dirtyCount = 0
-// La interfaz pidió cerrar: se quedó sin pestañas porque la shell de su consola
-// de reemplazo terminó apenas arrancó.
+// La interfaz pidió cerrar porque se quedó sin pestañas (ni consolas ni editores).
 let closingWithoutTabs = false
 
 // IPv4 de esta Mac (sin loopback): las reglas del router que apuntan aquí.
@@ -351,8 +350,7 @@ void app.whenReady().then(() => {
   registerLimitsIpc(limits, isTrusted)
   registerAppIpc(isTrusted, {
     closeWindow: () => {
-      // La interfaz la cierra al quedar sin pestañas y sin poder reemplazarlas:
-      // no hay nada que confirmar.
+      // La interfaz la cierra al quedar sin pestañas: no hay nada que confirmar.
       closingWithoutTabs = true
       mainWindow?.close()
     },

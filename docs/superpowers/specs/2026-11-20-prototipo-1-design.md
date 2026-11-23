@@ -85,7 +85,7 @@ Tres capas:
 - Atajos: ⌘T nueva consola, ⌘W cerrar, ⌘1 a ⌘9 ir a una pestaña, ⌘⇧[ y ⌘⇧] anterior y siguiente, ⌘C copiar (con selección), ⌘V pegar, ⌘K limpiar, ⌘B mostrar u ocultar la barra lateral.
 - Cerrar una consola con un comando en curso pide confirmación. Se sabe por las marcas OSC 133 o porque el proceso en primer plano no es la shell. Cuando la shell termina, la pestaña se cierra.
 - Cerrar una pestaña le manda `SIGHUP` a su shell, igual que Terminal.app: los trabajos de esa consola terminan con ella.
-- **Una sola ventana.** Cerrar la última pestaña (o un `exit` en ella) deja una consola nueva en la carpeta personal: la app se cierra con ⌘Q o cerrando la ventana. Si esa consola de reemplazo termina sola en menos de 2 s (un `exit` en el `.zshrc`, por ejemplo), se cierra la ventana en vez de abrir consolas sin fin. ⌘Q con comandos en curso pide confirmación. No hay ⌘N en el prototipo 1.
+- **Una sola ventana.** Cerrar la última pestaña (o un `exit` en ella) cierra la ventana, y cerrar la ventana termina la app. ⌘Q con comandos en curso pide confirmación. No hay ⌘N en el prototipo 1.
 - **Barra de título integrada:** `titleBarStyle: 'hiddenInset'`. La barra superior de TermIA lleva los botones de macOS a la izquierda y sirve para arrastrar la ventana.
 - **Control de flujo:** el proceso principal agrupa la salida del PTY y la envía cada pocos milisegundos. Si la interfaz acumula demasiados bytes sin confirmar, pausa el PTY. La interfaz confirma cuando xterm.js terminó de escribirlos. Así `yes` no congela la ventana.
 
@@ -212,6 +212,6 @@ xterm.js pinta una grilla de caracteres, así que encerrar la salida de cada com
 - Al renombrar, el nombre queda fijo. Si se borra, vuelve el automático.
 - La paleta de 8 colores elegidos por hash, con color fijo opcional para las favoritas.
 - `OSC 133;B` se omite (ver "Integración de shell").
-- Una sola ventana. Cerrar la última pestaña deja una consola nueva en la carpeta personal, y ⌘Q con comandos en curso pide confirmación.
+- Una sola ventana. Cerrar la última pestaña termina la app, y ⌘Q con comandos en curso pide confirmación.
 - Cerrar una pestaña manda `SIGHUP`: sus trabajos terminan con ella.
 - Barra de título integrada con `hiddenInset`.

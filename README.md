@@ -13,7 +13,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - Cada pestaña muestra `proyecto · lo que corre`, por ejemplo `termia · npm run dev`.
   - Cada proyecto tiene su color, el mismo en todas sus pestañas.
   - Con doble clic le pones un nombre fijo.
-  - Cerrar la última pestaña no cierra TermIA: queda una consola nueva en tu carpeta personal. Para salir, ⌘Q o el botón rojo de la ventana.
+  - Cerrar la última pestaña (con la X, ⌘W o `exit`) cierra TermIA. Si queda un archivo abierto en el editor, TermIA sigue con él.
 - **Barra de actividad y vista Rutas:**
   - **Favoritas** (con su color) y **recientes**.
   - El **+** abre el selector de carpetas de macOS, parado en la carpeta de la consola activa: agregar esa es un Enter, y también se puede elegir cualquier otra.

@@ -85,39 +85,20 @@ test('exit cierra la pestaña y la app sigue viva', async () => {
   await closeApp(app)
 })
 
-test('exit en la última pestaña deja TermIA abierta con una consola nueva en ~', async () => {
-  const { app, win, home } = await launchApp()
-  let closed = false
-  app.on('close', () => (closed = true))
-  await expect(win.locator(tabs).first()).toContainText('~ · zsh')
-  await typeInConsole(win, `cd '${home}' && mkdir -p otra && cd otra\n`)
-  await expect(win.locator(tabs).first()).toContainText('otra · zsh')
-  // Pasado el margen que distingue una shell que sale apenas arranca.
-  await win.waitForTimeout(2200)
+test('exit en la última pestaña cierra la app', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator(ACTIVE_ROWS)).toBeVisible()
+  const closed = app.waitForEvent('close')
   await typeInConsole(win, 'exit\n')
-  await expect(win.locator(tabs)).toHaveCount(1)
-  await expect(win.locator(tabs).first()).toContainText('~ · zsh')
-  await typeInConsole(win, 'echo nueva-$((6+6))\n')
-  await expect(win.locator(ACTIVE_ROWS)).toContainText('nueva-12')
-  expect(closed).toBe(false)
-  await closeApp(app)
+  await closed
 })
 
-test('la X de la última pestaña deja TermIA abierta con una consola nueva en ~', async () => {
+test('la X de la última pestaña cierra la app', async () => {
   const { app, win } = await launchApp()
-  let closed = false
-  app.on('close', () => (closed = true))
   await expect(win.locator(tabs).first()).toContainText('~ · zsh')
-  await typeInConsole(win, 'echo vieja-$((1+1))\n')
-  await expect(win.locator(ACTIVE_ROWS)).toContainText('vieja-2')
+  const closed = app.waitForEvent('close')
   await win.locator(tabs).first().locator('.tab__close').click()
-  await expect(win.locator(ACTIVE_ROWS)).not.toContainText('vieja-2')
-  await expect(win.locator(tabs)).toHaveCount(1)
-  await expect(win.locator(tabs).first()).toContainText('~ · zsh')
-  await typeInConsole(win, 'echo nueva-$((6+6))\n')
-  await expect(win.locator(ACTIVE_ROWS)).toContainText('nueva-12')
-  expect(closed).toBe(false)
-  await closeApp(app)
+  await closed
 })
 
 test('con dos pestañas, la X de una deja la otra y la app sigue viva', async () => {
