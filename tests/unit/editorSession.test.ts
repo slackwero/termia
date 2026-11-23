@@ -240,6 +240,18 @@ describe('sesión del editor: guardar', () => {
     expect(t.dirty()).toBe(true)
   })
 
+  it('el aviso tardío de la vigilancia sobre el mismo cambio no lee ni quita el aviso del conflicto', async () => {
+    const t = setup()
+    t.type('mio ')
+    const saving = t.session.save()
+    t.writes[0]!.resolve({ status: 'conflict', diskHash: 'B' })
+    await saving
+    t.session.fileChanged('B')
+    expect(t.files.read).not.toHaveBeenCalled()
+    expect(t.ui().outside).toEqual({ kind: 'changed', hash: 'B' })
+    expect(t.text()).toBe('mio uno\ndos\ntres')
+  })
+
   it('un fallo al escribir deja el aviso en español y la pestaña sin guardar', async () => {
     const t = setup()
     t.type('x')

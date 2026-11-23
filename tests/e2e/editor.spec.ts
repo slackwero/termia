@@ -61,6 +61,11 @@ async function focusEditorStart(win: Page): Promise<void> {
 
 const editorTab = (win: Page) => win.locator(EDITOR_TABS)
 
+// Espera dos cuadros de la página: lo que la interfaz recibió antes ya está dibujado.
+async function nextFrames(win: Page): Promise<void> {
+  await win.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+}
+
 // Pasa a la consola, corre un comando y espera a que termine; después vuelve
 // al editor. La marca distingue cada comando de los anteriores en la pantalla.
 async function runInConsole(win: Page, command: string, mark: string): Promise<void> {
@@ -681,16 +686,27 @@ test('si el archivo cambió justo antes de ⌘S, sin que llegue el aviso, guarda
     await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
     expect(readFileSync(file, 'utf8')).toBe('de fuera\n')
 
-    // Llega, tarde, el aviso de la vigilancia: el aviso sigue igual.
+    // Llega, tarde, el aviso de la vigilancia: el aviso sigue igual. La señal de
+    // que llegó: la página también cuenta los avisos, después del editor, que se
+    // suscribió antes y los atiende sin esperar nada.
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { __heldFiles: () => number }).__heldFiles())).toBeGreaterThan(0)
+    const held = await app.evaluate(() => (globalThis as unknown as { __heldFiles: () => number }).__heldFiles())
+    await win.evaluate(() => {
+      const g = window as unknown as { __changes: number }
+      g.__changes = 0
+      window.termia.files.onChange(() => g.__changes++)
+    })
     await app.evaluate(() => (globalThis as unknown as { __releaseFiles: () => void }).__releaseFiles())
-    await win.waitForTimeout(300)
+    await expect.poll(() => win.evaluate(() => (window as unknown as { __changes: number }).__changes)).toBeGreaterThanOrEqual(held)
+    await nextFrames(win)
     await expect(banner).toContainText('Este archivo cambió en el disco.')
     await expect(win.locator(LINES).first()).toHaveText('mio export const a = 1')
 
-    // Mientras el aviso siga sin resolver, otro ⌘S tampoco pisa.
+    // Mientras el aviso siga sin resolver, otro ⌘S tampoco pisa. La señal de que
+    // el guardado terminó: el editor cuenta los guardados terminados.
+    const saves = Number(await win.locator(EDITOR).getAttribute('data-saves'))
     await clickMenu(app, 'save')
-    await win.waitForTimeout(500)
+    await expect(win.locator(EDITOR)).toHaveAttribute('data-saves', String(saves + 1))
     expect(readFileSync(file, 'utf8')).toBe('de fuera\n')
     await expect(banner).toContainText('Este archivo cambió en el disco.')
 

@@ -49,6 +49,9 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
   const revealSeqRef = useRef(0)
   const [load, setLoad] = useState<LoadState>('loading')
   const [ui, setUi] = useState<SessionUi>({ notice: null, outside: null })
+  // Cuántos guardados terminaron, bien o no: la señal que esperan las pruebas
+  // para saber que un ⌘S ya se resolvió, en vez de esperar un tiempo.
+  const [saves, setSaves] = useState(0)
   const sessionRef = useRef<EditorSession | null>(null)
   const reveal = useAppState((s) => (s.editorReveal?.id === id ? s.editorReveal : null))
 
@@ -117,7 +120,11 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
         sessionRef.current = current
         viewRef.current = view
         setCursor(id, cursorAt(state.doc, 0))
-        unregister = registerEditor(id, entry, () => current.save())
+        unregister = registerEditor(id, entry, () =>
+          current.save().finally(() => {
+            if (alive) setSaves((n) => n + 1)
+          })
+        )
         setLoad('ok')
       },
       () => {
@@ -169,6 +176,7 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
       data-editor-id={id}
       data-state={load}
       data-active={active ? 'true' : 'false'}
+      data-saves={saves}
       style={{ display: active ? 'flex' : 'none' }}
     >
       {outside && (
