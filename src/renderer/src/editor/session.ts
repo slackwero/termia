@@ -12,10 +12,12 @@ const SAVE_FAILED = 'No se pudo guardar el archivo.'
 const RELOAD_FAILED = 'No se pudo recargar el archivo.'
 
 // Un conflicto no llega aquí: se muestra con el aviso de los cambios de fuera.
+// «Sin acceso» es también lo que responde el disco cuando la carpeta del
+// archivo ya no existe: el aviso nombra las dos cosas.
 function saveFailure(r: Exclude<FileWrite, { status: 'saved' | 'conflict' }>): string {
   switch (r.status) {
     case 'not-allowed':
-      return 'No se guardó: TermIA ya no tiene acceso a la carpeta de este archivo.'
+      return 'No se guardó: la carpeta de este archivo ya no existe o TermIA ya no tiene acceso a ella.'
     case 'read-only':
       return 'El archivo es de solo lectura.'
     case 'error':
@@ -31,7 +33,7 @@ function reloadFailure(r: Exclude<FileRead, { status: 'ok' | 'missing' }>): stri
     case 'binary':
       return 'El archivo cambió en el disco y ya no es texto UTF-8: no se recarga en TermIA.'
     case 'not-allowed':
-      return 'No se pudo recargar: TermIA ya no tiene acceso a la carpeta de este archivo.'
+      return 'No se pudo recargar: la carpeta de este archivo ya no existe o TermIA ya no tiene acceso a ella.'
     case 'unreadable':
       return RELOAD_FAILED
   }

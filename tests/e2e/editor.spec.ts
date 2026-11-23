@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
@@ -329,6 +329,48 @@ test('Guardar en la confirmación de cierre: mientras guarda, ningún botón res
     expect(readFileSync(join(src, 'a.ts'), 'utf8')).toBe(A_TS)
   } finally {
     chmodSync(src, 0o755)
+    await closeApp(app)
+  }
+})
+
+test('si guardar falla (carpeta de solo lectura o que desapareció), el aviso lo dice en español, nada se pierde y no hay errores sin manejar', async () => {
+  const { app, win, home } = await launchApp()
+  const dir = makeProject(home)
+  const src = join(dir, 'src')
+  const errors: string[] = []
+  win.on('pageerror', (e) => errors.push(e.message))
+  win.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  try {
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+
+    // La carpeta queda de solo lectura: no se puede escribir el temporal.
+    chmodSync(src, 0o555)
+    await clickMenu(app, 'save')
+    const notice = win.locator(`${EDITOR} [data-testid="editor-notice"]`)
+    await expect(notice).toContainText('No se pudo guardar el archivo.')
+    await expect(notice).toHaveAttribute('role', 'alert')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    expect(readFileSync(join(src, 'a.ts'), 'utf8')).toBe(A_TS)
+    await notice.getByRole('button', { name: 'Cerrar el aviso' }).click()
+    await expect(notice).toHaveCount(0)
+
+    // La carpeta desaparece: primero el aviso del archivo borrado, y ⌘S no puede volver a crearlo.
+    chmodSync(src, 0o755)
+    rmSync(src, { recursive: true, force: true })
+    await expect(win.locator(BANNER)).toContainText('El archivo ya no existe.')
+    await clickMenu(app, 'save')
+    await expect(notice).toContainText('No se guardó: la carpeta de este archivo ya no existe o TermIA ya no tiene acceso a ella.')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    await expect(win.locator(LINES).first()).toHaveText('mio export const a = 1')
+    expect(existsSync(src)).toBe(false)
+    expect(errors).toEqual([])
+  } finally {
+    if (existsSync(src)) chmodSync(src, 0o755)
     await closeApp(app)
   }
 })

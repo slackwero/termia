@@ -250,6 +250,16 @@ describe('sesión del editor: guardar', () => {
     expect(t.dirty()).toBe(true)
   })
 
+  it('sin acceso a la carpeta (o si ya no existe), el aviso nombra las dos cosas', async () => {
+    const t = setup()
+    t.type('x')
+    const saving = t.session.save()
+    t.writes[0]!.resolve({ status: 'not-allowed' })
+    expect(await saving).toBe(false)
+    expect(t.ui().notice).toBe('No se guardó: la carpeta de este archivo ya no existe o TermIA ya no tiene acceso a ella.')
+    expect(t.dirty()).toBe(true)
+  })
+
   it('un guardado exitoso borra el aviso que había al empezar', async () => {
     const t = setup()
     t.type('x')
