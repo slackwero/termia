@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { composeTabName } from '../../shared/naming'
 import type { MenuAction } from '../../shared/types'
 import { ActivityBar } from './components/ActivityBar'
@@ -10,7 +10,6 @@ import { StatusBar } from './components/StatusBar'
 import { TabStrip } from './components/TabStrip'
 import { ToolsPanel } from './components/tools/ToolsPanel'
 import { TopBar } from './components/TopBar'
-import { EditorView } from './editor/EditorView'
 import { focusEditor, getEditor, saveEditor } from './editor/registry'
 import { startExplorerSync } from './state/explorerSync'
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
@@ -21,6 +20,10 @@ import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
 
 let bootstrapped = false
+
+// El editor (CodeMirror) se carga al abrir el primer archivo: la ventana
+// arranca sin él y la consola no lo espera.
+const EditorView = lazy(() => import('./editor/EditorView').then((m) => ({ default: m.EditorView })))
 
 // Ir a una pestaña de editor con el teclado le da el foco, aunque estuviera en
 // el panel de herramientas. Se espera a que la pestaña se vea: un editor oculto
@@ -244,9 +247,13 @@ export function App(): React.JSX.Element {
             {consoles.map((c) => (
               <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={activeEditorId === null && c.id === activeId} />
             ))}
-            {editors.map((e) => (
-              <EditorView key={e.id} editor={e} active={e.id === activeEditorId} />
-            ))}
+            {editors.length > 0 && (
+              <Suspense fallback={null}>
+                {editors.map((e) => (
+                  <EditorView key={e.id} editor={e} active={e.id === activeEditorId} />
+                ))}
+              </Suspense>
+            )}
           </div>
           <ExplainPanel />
           <StatusBar />
