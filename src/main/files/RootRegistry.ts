@@ -42,13 +42,18 @@ export class RootRegistry {
     this.now = deps.now ?? Date.now
   }
 
-  // Se fija la ruta canónica: un enlace a otra carpeta no cambia lo permitido.
-  async pin(root: string): Promise<void> {
-    this.pinned.add(await canonica(root))
+  // Se fija la ruta canónica (un enlace a otra carpeta no cambia lo permitido) y
+  // se devuelve: es la clave para soltarla después.
+  async pin(root: string): Promise<string> {
+    const key = await canonica(root)
+    this.pinned.add(key)
+    return key
   }
 
-  async unpin(root: string): Promise<void> {
-    this.pinned.delete(await canonica(root))
+  // Suelta la clave que devolvió pin, tal cual: resolverla de nuevo daría otra
+  // si la carpeta se movió o el enlace cambió, y el pin quedaría colgado.
+  unpin(key: string): void {
+    this.pinned.delete(key)
   }
 
   async isAllowed(root: string): Promise<boolean> {

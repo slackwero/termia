@@ -46,11 +46,11 @@ describe('RootRegistry', () => {
     expect(await reg.isAllowed('/Users/u/Library/x')).toBe(false)
   })
 
-  it('pin permite y unpin vuelve a negar', async () => {
+  it('pin permite y unpin con su clave vuelve a negar', async () => {
     const { reg } = crear()
-    await reg.pin('/Users/u/otra')
+    const key = await reg.pin('/Users/u/otra')
     expect(await reg.isAllowed('/Users/u/otra')).toBe(true)
-    await reg.unpin('/Users/u/otra')
+    reg.unpin(key)
     expect(await reg.isAllowed('/Users/u/otra')).toBe(false)
   })
 
@@ -216,6 +216,19 @@ describe('RootRegistry con enlaces simbólicos reales', () => {
     const reg = crearEn(home)
     await reg.pin(real)
     expect(await reg.isAllowed(real)).toBe(false)
+  })
+
+  it('pin devuelve la ruta canónica, y unpin suelta esa clave aunque el enlace ya no exista', async () => {
+    const home = join(base, 'home5')
+    mkdirSync(join(home, 'p'), { recursive: true })
+    const enlace = join(base, 'enlace-a-p5')
+    symlinkSync(join(home, 'p'), enlace)
+    const reg = crearEn(home)
+    const key = await reg.pin(enlace)
+    expect(key).toBe(join(home, 'p'))
+    rmSync(enlace)
+    reg.unpin(key)
+    expect(await reg.isAllowed(join(home, 'p'))).toBe(false)
   })
 
   it('una carpeta normal fijada se permite, entre el enlace y la ruta real', async () => {
