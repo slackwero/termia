@@ -64,6 +64,8 @@ export class SearchService {
         }
       }
       this.running.set(id, entry)
+      // El plazo cuenta desde aquí: comprobar la raíz y esperar el entorno también gastan de él.
+      timer = setTimeout(() => entry.finish({ status: 'timeout' }), this.timeoutMs)
 
       void (async () => {
         try {
@@ -79,7 +81,6 @@ export class SearchService {
             return entry.finish({ status: 'no-rg' })
           }
           entry.child = child
-          timer = setTimeout(() => entry.finish({ status: 'timeout' }), this.timeoutMs)
 
           // Cada línea se procesa al llegar: solo se guardan las coincidencias.
           // La salida se lee en bytes y nada crece sin tope: la línea en curso

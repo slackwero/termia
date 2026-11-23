@@ -22,16 +22,23 @@ class FakeChild extends EventEmitter {
 const HOME = '/Users/u'
 const req = { root: '/Users/u/proyectos/app', query: 'hola', caseSensitive: false, regex: false }
 
-function crear(o: { allowed?: boolean; rgPath?: string | null; timeoutMs?: number } = {}) {
+function crear(o: { allowed?: boolean; rgPath?: string | null; timeoutMs?: number; allowedAfterMs?: number; envAfterMs?: number } = {}) {
   const hijo = new FakeChild()
   const spawn = vi.fn(() => hijo)
-  const roots = { isAllowed: vi.fn(async () => o.allowed ?? true) } as unknown as RootRegistry
+  const espera = (ms: number | undefined): Promise<void> => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve())
+  const roots = {
+    isAllowed: vi.fn(async () => {
+      await espera(o.allowedAfterMs)
+      return o.allowed ?? true
+    })
+  } as unknown as RootRegistry
   const servicio = new SearchService({
     rgPath: o.rgPath === undefined ? '/rg' : o.rgPath,
     roots,
     home: HOME,
     spawn: spawn as never,
-    timeoutMs: o.timeoutMs
+    timeoutMs: o.timeoutMs,
+    ...(o.envAfterMs ? { env: async () => (await espera(o.envAfterMs), {}) } : {})
   })
   return { servicio, hijo, spawn }
 }
@@ -278,6 +285,34 @@ describe('SearchService', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(resultado).toEqual({ status: 'timeout' })
       expect(hijo.kill).toHaveBeenCalled()
+    })
+
+    it('los 20 s cuentan desde el inicio de search(): isAllowed y env() lentos gastan del mismo plazo', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      // 12 s comprobando la raíz + 6 s esperando el entorno = 18 s antes de lanzar rg.
+      const { servicio, hijo, spawn } = crear({ allowedAfterMs: 12_000, envAfterMs: 6_000 })
+      const p = servicio.search('1', req)
+      let resultado: unknown = null
+      void p.then((r) => (resultado = r))
+      await vi.advanceTimersByTimeAsync(18_000)
+      expect(spawn).toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1_999)
+      expect(resultado).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(resultado).toEqual({ status: 'timeout' })
+      expect(hijo.kill).toHaveBeenCalled()
+    })
+
+    it('si el plazo vence antes de lanzar rg, da timeout y no lanza nada', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { servicio, spawn } = crear({ allowedAfterMs: 25_000 })
+      const p = servicio.search('1', req)
+      let resultado: unknown = null
+      void p.then((r) => (resultado = r))
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(resultado).toEqual({ status: 'timeout' })
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(spawn).not.toHaveBeenCalled()
     })
   })
 })
