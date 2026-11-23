@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -80,6 +80,20 @@ describe('RoutesStore', () => {
     s = await store.load()
     expect(s.favorites[0]?.color).toBeNull()
     expect(s.colors).toEqual({})
+  })
+
+  it('si falla la escritura de un segundo archivo, la memoria queda igual que el disco', async () => {
+    const d = dir()
+    const store = new RoutesStore(d)
+    await store.setColor('/p', '#F78FB3')
+    // colors.json pasa a ser una carpeta con algo dentro: reemplazarlo falla.
+    rmSync(join(d, 'colors.json'))
+    mkdirSync(join(d, 'colors.json', 'x'), { recursive: true })
+    // Agregar la favorita escribe favorites.json (bien) y colors.json (falla).
+    await expect(store.addFavorite('/p')).rejects.toThrow()
+    const onDisk = JSON.parse(readFileSync(join(d, 'favorites.json'), 'utf8')) as unknown
+    expect((await store.load()).favorites).toEqual(onDisk)
+    expect((await store.load()).favorites.map((f) => f.path)).toEqual(['/p'])
   })
 
   it('setColor rechaza un color fuera de la paleta y una ruta relativa', async () => {

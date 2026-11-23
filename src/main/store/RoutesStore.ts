@@ -145,16 +145,19 @@ export class RoutesStore {
     return this.snapshot
   }
 
-  // Aplica el cambio y escribe solo los archivos que cambiaron.
+  // Aplica el cambio y escribe solo los archivos que cambiaron. La memoria se
+  // pone al día archivo por archivo: si falla una escritura, queda igual que el
+  // disco (con lo que sí se escribió) y el error sube.
   private mutate(fn: (s: RoutesSnapshot) => RoutesSnapshot): Promise<RoutesSnapshot> {
     return this.enqueue(async () => {
       const before = await this.current()
       const next = fn(before)
       for (const which of FILES) {
-        if (next[which] !== before[which]) await writeJsonAtomic(join(this.dir, `${which}.json`), next[which])
+        if (next[which] === before[which]) continue
+        await writeJsonAtomic(join(this.dir, `${which}.json`), next[which])
+        this.snapshot = { ...(this.snapshot ?? before), [which]: next[which] }
       }
-      this.snapshot = next
-      return next
+      return this.snapshot ?? next
     })
   }
 }
