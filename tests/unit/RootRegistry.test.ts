@@ -31,6 +31,13 @@ describe('RootRegistry', () => {
     expect(await reg.isAllowed('/Users/u/otra')).toBe(false)
   })
 
+  it('niega una subcarpeta del cwd: se permite la carpeta de la shell, no lo que cuelga de ella', async () => {
+    const { reg } = crear('/Users/u/proyectos/app')
+    expect(await reg.isAllowed('/Users/u/proyectos/app')).toBe(true)
+    expect(await reg.isAllowed('/Users/u/proyectos/app/src')).toBe(false)
+    expect(await reg.isAllowed('/Users/u/proyectos/app/src/lib')).toBe(false)
+  })
+
   it('isTooBroad gana siempre, aunque una shell esté en el home', async () => {
     const { reg } = crear(HOME)
     expect(await reg.isAllowed(HOME)).toBe(false)
@@ -51,6 +58,9 @@ describe('RootRegistry', () => {
     const { reg } = crear()
     await reg.pin('/Users/u/Library/Application Support/x')
     expect(await reg.isAllowed('/Users/u/Library/Application Support/x')).toBe(false)
+    // Ni Library misma.
+    await reg.pin('/Users/u/Library')
+    expect(await reg.isAllowed('/Users/u/Library')).toBe(false)
   })
 
   it('una consulta fallida de cwds no se guarda en caché', async () => {
@@ -243,6 +253,15 @@ describe('lsofCwds', () => {
     const m = await lsofCwds(run, [123])
     expect([...m.keys()]).toEqual([123])
     expect(m.get(123)).toBe('/tmp/x\np999\nn/Users/u/falso')
+  })
+
+  it('un pid que no es un entero de solo dígitos se ignora, con su cwd', async () => {
+    // Number() aceptaría todos estos como 100: ninguno debe pasar por el pid pedido.
+    const raros = ['p100.0', 'p1e2', 'p 100', 'p0x64', 'p+100', 'p']
+    const salida = raros.map((p) => `${p}\0\nfcwd\0n/ajeno\0\n`).join('') + 'p7\0\nfcwd\0n/tmp/bueno\0\n'
+    const run = vi.fn(async () => ok(salida))
+    const m = await lsofCwds(run, [100, 7])
+    expect([...m.entries()]).toEqual([[7, '/tmp/bueno']])
   })
 
   it('código 1 con salida parcial devuelve los pids vivos y solo los pedidos', async () => {
