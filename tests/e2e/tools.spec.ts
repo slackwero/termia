@@ -128,3 +128,45 @@ test('con la ventana angosta, arrastrar más allá del espacio disponible deja e
     await closeApp(app)
   }
 })
+
+test('las pestañas del panel siguen el patrón de tabs: ids enlazados, foco itinerante y flechas', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await win.getByTestId('toggle-tools').click()
+    const panel = win.getByTestId('tools-panel')
+    const explorador = panel.getByRole('tab', { name: 'Explorador' })
+    const busqueda = panel.getByRole('tab', { name: 'Búsqueda' })
+    const cuerpo = panel.getByRole('tabpanel')
+
+    // La pestaña elegida controla el cuerpo y el cuerpo se nombra por ella.
+    const idExplorador = await explorador.getAttribute('id')
+    const idCuerpo = await cuerpo.getAttribute('id')
+    expect(idExplorador).toBeTruthy()
+    expect(idCuerpo).toBeTruthy()
+    await expect(explorador).toHaveAttribute('aria-controls', idCuerpo!)
+    await expect(cuerpo).toHaveAttribute('aria-labelledby', idExplorador!)
+    // Solo la pestaña elegida entra con Tab.
+    await expect(explorador).toHaveAttribute('tabindex', '0')
+    await expect(busqueda).toHaveAttribute('tabindex', '-1')
+
+    // → elige y enfoca la siguiente; ← la anterior.
+    await explorador.focus()
+    await win.keyboard.press('ArrowRight')
+    await expect(busqueda).toHaveAttribute('aria-selected', 'true')
+    await expect(busqueda).toBeFocused()
+    await expect(busqueda).toHaveAttribute('tabindex', '0')
+    await expect(explorador).toHaveAttribute('tabindex', '-1')
+    await expect(cuerpo).toHaveAttribute('aria-labelledby', (await busqueda.getAttribute('id'))!)
+    await win.keyboard.press('ArrowRight')
+    await expect(explorador).toHaveAttribute('aria-selected', 'true')
+    await expect(explorador).toBeFocused()
+    await win.keyboard.press('ArrowLeft')
+    await expect(busqueda).toBeFocused()
+    await win.keyboard.press('Home')
+    await expect(explorador).toBeFocused()
+    await win.keyboard.press('End')
+    await expect(busqueda).toBeFocused()
+  } finally {
+    await closeApp(app)
+  }
+})
