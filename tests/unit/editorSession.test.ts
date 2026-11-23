@@ -204,4 +204,67 @@ describe('sesión del editor: guardar', () => {
     expect(t.ui().notice).toBe('No se pudo guardar el archivo.')
     expect(t.dirty()).toBe(true)
   })
+
+  it('un guardado exitoso borra el aviso que había al empezar', async () => {
+    const t = setup()
+    t.type('x')
+    const first = t.session.save()
+    t.writes[0]!.resolve({ status: 'error' })
+    await first
+    expect(t.ui().notice).toBe('No se pudo guardar el archivo.')
+    const second = t.session.save()
+    t.writes[1]!.resolve({ status: 'saved', hash: 'X' })
+    expect(await second).toBe(true)
+    expect(t.ui().notice).toBeNull()
+  })
+
+  it('un aviso que llegó mientras se guardaba sigue a la vista después de guardar', async () => {
+    const t = setup()
+    // Un cambio de fuera con la pestaña limpia empieza una recarga...
+    t.session.fileChanged('B')
+    // ...el usuario escribe y guarda antes de que termine de leerse...
+    t.type('x')
+    const saving = t.session.save()
+    // ...la recarga falla mientras se guarda, y después el guardado termina bien.
+    t.reads[0]!.reject(new Error('sin respuesta'))
+    await settle()
+    expect(t.ui().notice).toBe('No se pudo recargar el archivo.')
+    t.writes[0]!.resolve({ status: 'saved', hash: 'X' })
+    expect(await saving).toBe(true)
+    expect(t.ui().notice).toBe('No se pudo recargar el archivo.')
+  })
+
+  it('el aviso de un cambio de fuera que llegó mientras se guardaba sigue; el del propio guardado se quita', async () => {
+    const t = setup()
+    t.type('x')
+    const saving = t.session.save()
+    // Otro programa escribió después de este guardado: su aviso debe quedar.
+    t.session.fileChanged('C')
+    expect(t.ui().outside).toEqual({ kind: 'changed', hash: 'C' })
+    t.writes[0]!.resolve({ status: 'saved', hash: 'X' })
+    expect(await saving).toBe(true)
+    expect(t.ui().outside).toEqual({ kind: 'changed', hash: 'C' })
+
+    // La vigilancia avisa del propio guardado antes de que llegue su respuesta.
+    const u = setup()
+    u.type('x')
+    const own = u.session.save()
+    u.session.fileChanged('X')
+    expect(u.ui().outside).toEqual({ kind: 'changed', hash: 'X' })
+    u.writes[0]!.resolve({ status: 'saved', hash: 'X' })
+    expect(await own).toBe(true)
+    expect(u.ui().outside).toBeNull()
+  })
+
+  it('el aviso del archivo borrado que había al empezar se quita cuando ⌘S lo vuelve a crear', async () => {
+    const t = setup()
+    t.session.fileChanged(null)
+    expect(t.ui().outside).toEqual({ kind: 'deleted' })
+    const saving = t.session.save()
+    expect(t.writes[0]).toMatchObject({ expected: null })
+    t.writes[0]!.resolve({ status: 'saved', hash: 'A' })
+    expect(await saving).toBe(true)
+    expect(t.ui().outside).toBeNull()
+    expect(t.dirty()).toBe(false)
+  })
 })

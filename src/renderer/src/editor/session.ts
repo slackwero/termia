@@ -91,14 +91,16 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
   const { root, rel, view, entry, files } = deps
   let saved = deps.saved
   let alive = true
-  let notice: string | null = null
+  // Cada aviso es un objeto propio: guardar compara si es el mismo que había al
+  // empezar, aunque otro tenga el mismo texto.
+  let notice: { text: string } | null = null
   let outside: Outside | null = null
 
   const render = (): void => {
-    if (alive) deps.render({ notice, outside })
+    if (alive) deps.render({ notice: notice?.text ?? null, outside })
   }
   const setNotice = (text: string | null): void => {
-    notice = text
+    notice = text === null ? null : { text }
     render()
   }
   const setOutside = (next: Outside | null): void => {
@@ -137,6 +139,9 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
       setNotice('No se guardó: el archivo pasaría de 2 MB, lo máximo que se edita en TermIA.')
       return false
     }
+    // Lo que se ve al empezar: es lo único que este guardado puede dar por resuelto.
+    const noticeAtStart = notice
+    const outsideAtStart = outside
     let result: FileWrite
     try {
       // Se escribe solo si el disco sigue con lo que el editor conoce. Con
@@ -162,8 +167,11 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
     if (alive) {
       // Lo escrito mientras se guardaba sigue sin guardar.
       deps.setDirty(!view.state.doc.eq(doc))
-      notice = null
-      outside = null
+      // Se quitan los avisos que había al empezar. Uno que llegó mientras se
+      // guardaba (una recarga que falló, un cambio de fuera posterior) sigue a
+      // la vista; el de un cambio que es este mismo guardado ya no dice nada.
+      if (notice === noticeAtStart) notice = null
+      if (outside === outsideAtStart || (outside?.kind === 'changed' && outside.hash === result.hash)) outside = null
       render()
     }
     return true
