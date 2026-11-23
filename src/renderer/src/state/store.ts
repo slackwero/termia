@@ -228,6 +228,16 @@ function withActiveSeen(s: AppState): AppState {
   return { ...s, consoles: s.consoles.map((x) => (x.id === c.id ? seen : x)) }
 }
 
+// Cuántas pestañas fijadas hay al principio de la tira (siempre van juntas ahí).
+function pinnedCount(s: Pick<AppState, 'tabOrder' | 'consoles'>): number {
+  let n = 0
+  for (const t of s.tabOrder) {
+    if (t.kind !== 'console' || !s.consoles.find((c) => c.id === t.id)?.pinned) break
+    n++
+  }
+  return n
+}
+
 // La posición de la pestaña activa en la tira, o -1.
 function activeTabIndex(s: AppState): number {
   return s.activeEditorId !== null
@@ -633,9 +643,21 @@ export const appStore = {
     }
     const tabOrder = [...state.tabOrder]
     const index = activeTabIndex(state)
-    tabOrder.splice(index === -1 ? tabOrder.length : index + 1, 0, { kind: 'editor', id })
+    // Nunca entre las fijadas: a la derecha de la activa, o después de ellas.
+    tabOrder.splice(index === -1 ? tabOrder.length : Math.max(index + 1, pinnedCount(state)), 0, { kind: 'editor', id })
     setState({ editors: [...state.editors, { id, root, rel, dirty: false }], tabOrder, activeEditorId: id, ...reveal })
     return id
+  },
+
+  // Fija o desfija una consola. Fijarla la lleva al final de las fijadas, al
+  // principio de la tira; desfijarla la deja justo después de ellas.
+  togglePin(id: ConsoleId): void {
+    const c = findConsole(id)
+    if (!c) return
+    const consoles = state.consoles.map((x) => (x.id === id ? { ...x, pinned: !x.pinned } : x))
+    const tabOrder = state.tabOrder.filter((t) => !(t.kind === 'console' && t.id === id))
+    tabOrder.splice(pinnedCount({ tabOrder, consoles }), 0, { kind: 'console', id })
+    setState({ consoles, tabOrder })
   },
 
   activateEditor(id: EditorId): void {

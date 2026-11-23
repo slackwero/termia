@@ -6,6 +6,7 @@ import { secretsLabel, type ConsoleState } from '../state/consoleState'
 import { appStore, projectColorOf, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
 import { EditorTabLabel } from './EditorTabLabel'
+import { PinIcon } from './PinIcon'
 import { formatGitSummary } from './statusBarFormat'
 import { SecretsMenu } from './SecretsMenu'
 
@@ -75,6 +76,7 @@ function Tab({ c, active, color }: { c: ConsoleState; active: boolean; color: st
           onDoubleClick={() => setEditing(true)}
         >
           <span className="tab__color" data-testid="tab-color" style={{ background: color }} aria-hidden="true" />
+          {c.pinned && <PinIcon />}
           {claude && (
             <span
               className={`tab__claude tab__claude--${claude.state}`}

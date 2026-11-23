@@ -26,6 +26,8 @@ export interface ConsoleState {
   processName: string | null
   project: ProjectInfo | null
   manualName: string | null
+  // Fijada: su pestaña va al principio de la tira y arriba en Consolas.
+  pinned: boolean
   typedSincePrompt: boolean
   // Lo tecleado mientras corre un comando queda en la tty y zsh lo pone en la
   // línea del prompt siguiente: ese prompt no está limpio.
@@ -76,6 +78,7 @@ export function initialConsoleState(id: ConsoleId, shellName: string, nonce = ''
     processName: null,
     project: null,
     manualName: null,
+    pinned: false,
     typedSincePrompt: false,
     typedDuringCommand: false,
     secrets: [],

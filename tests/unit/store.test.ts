@@ -934,3 +934,43 @@ describe('colores elegidos', () => {
     ])
   })
 })
+
+describe('fijar consolas', () => {
+  const order = (store: Awaited<ReturnType<typeof loadStore>>) => store.getState().tabOrder.map((t) => `${t.kind}:${t.id}`)
+  const pinned = (store: Awaited<ReturnType<typeof loadStore>>) => store.getState().consoles.filter((c) => c.pinned).map((c) => c.id)
+
+  async function threeConsoles() {
+    const store = await loadStore()
+    await store.addConsole()
+    await store.addConsole()
+    await store.addConsole()
+    return store
+  }
+
+  it('fijar una consola la pasa al principio de la tira, después de las ya fijadas', async () => {
+    const store = await threeConsoles()
+    store.togglePin('id-3')
+    expect(order(store)).toEqual(['console:id-3', 'console:id-1', 'console:id-2'])
+    expect(pinned(store)).toEqual(['id-3'])
+    store.togglePin('id-2')
+    expect(order(store)).toEqual(['console:id-3', 'console:id-2', 'console:id-1'])
+  })
+
+  it('desfijar deja la consola justo después de las fijadas', async () => {
+    const store = await threeConsoles()
+    store.togglePin('id-3')
+    store.togglePin('id-2')
+    store.togglePin('id-3')
+    expect(order(store)).toEqual(['console:id-2', 'console:id-3', 'console:id-1'])
+    expect(pinned(store)).toEqual(['id-2'])
+  })
+
+  it('un editor abierto desde una consola fijada queda después del bloque de fijadas', async () => {
+    const store = await threeConsoles()
+    store.togglePin('id-1')
+    store.togglePin('id-2')
+    store.activate('id-1')
+    const ed = store.openFile('/p', 'a.ts')
+    expect(order(store)).toEqual(['console:id-1', 'console:id-2', `editor:${ed}`, 'console:id-3'])
+  })
+})

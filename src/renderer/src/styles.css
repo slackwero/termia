@@ -2044,3 +2044,14 @@ button {
   text-overflow: ellipsis;
   font-family: var(--font-mono);
 }
+
+/* El alfiler de una consola fijada. */
+.pin-icon {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.console-row__name .pin-icon {
+  margin-right: 5px;
+  vertical-align: baseline;
+}

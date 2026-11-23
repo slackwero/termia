@@ -25,3 +25,15 @@ describe('groupConsolesByProject', () => {
     expect(groupConsolesByProject([])).toEqual([])
   })
 })
+
+describe('groupConsolesByProject con fijadas', () => {
+  it('las fijadas van primero en «Fijadas» y no se repiten en su proyecto', () => {
+    const fija = { ...consola('2', '/p/a'), pinned: true } as ConsoleState
+    const groups = groupConsolesByProject([consola('1', '/p/a'), fija, consola('3', null)])
+    expect(groups.map((g) => g.name)).toEqual(['Fijadas', 'a', 'Sin proyecto'])
+    expect(groups[0]?.key).toBe('pinned')
+    expect(groups[0]?.root).toBeNull()
+    expect(groups[0]?.consoles.map((c) => c.id)).toEqual(['2'])
+    expect(groups[1]?.consoles.map((c) => c.id)).toEqual(['1'])
+  })
+})

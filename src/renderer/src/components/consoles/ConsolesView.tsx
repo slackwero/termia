@@ -3,6 +3,7 @@ import { claudeIndicator } from '../../state/claude'
 import type { ConsoleState } from '../../state/consoleState'
 import { appStore, projectColorOf, useAppState } from '../../state/store'
 import { getTerminal } from '../../terminal/registry'
+import { PinIcon } from '../PinIcon'
 import { consoleKind, type ConsoleKind } from './consoleKind'
 import { groupConsolesByProject } from './consolesGrouping'
 
@@ -82,7 +83,10 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
           )}
         </span>
         <span className="console-row__text">
-          <span className="console-row__name">{name.full}</span>
+          <span className="console-row__name">
+            {c.pinned && <PinIcon />}
+            {name.full}
+          </span>
           {(branch || c.commandLine) && (
             <span className="console-row__detail">
               {branch && (
