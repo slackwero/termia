@@ -320,6 +320,26 @@ describe('write', () => {
   })
 })
 
+describe('un enlace simbólico que sale de la raíz', () => {
+  it('no se sigue para leer ni para escribir: not-allowed y el destino queda igual', async () => {
+    const fuera = join(base, `afuera${n}`)
+    mkdirSync(fuera)
+    writeFileSync(join(fuera, 'secreto.txt'), 'de afuera')
+    symlinkSync(join(fuera, 'secreto.txt'), join(root, 'archivo-enlazado'))
+    symlinkSync(fuera, join(root, 'carpeta-enlazada'))
+    const hash = hashOf(Buffer.from('de afuera'))
+
+    expect(await svc.read(root, 'archivo-enlazado')).toEqual({ status: 'not-allowed' })
+    expect(await svc.read(root, 'carpeta-enlazada/secreto.txt')).toEqual({ status: 'not-allowed' })
+    expect(await svc.write(root, 'archivo-enlazado', 'pisado', hash)).toEqual({ status: 'not-allowed' })
+    expect(await svc.write(root, 'carpeta-enlazada/secreto.txt', 'pisado', hash)).toEqual({ status: 'not-allowed' })
+    // Tampoco crea un archivo nuevo del otro lado.
+    expect(await svc.write(root, 'carpeta-enlazada/nuevo.txt', 'x', null)).toEqual({ status: 'not-allowed' })
+    expect(readFileSync(join(fuera, 'secreto.txt'), 'utf8')).toBe('de afuera')
+    expect(readdirSync(fuera)).toEqual(['secreto.txt'])
+  })
+})
+
 describe('gitIgnoredNames', () => {
   const vacio = { code: 1, stdout: '', stderr: '', timedOut: false, canceled: false, error: null }
 
