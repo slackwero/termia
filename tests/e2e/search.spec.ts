@@ -153,8 +153,8 @@ test('una línea minificada enorme no se muestra y se avisa, en vez de decir «S
   const { app, win, home } = await launchApp()
   try {
     const dir = makeProject(home, 'demo')
-    // Una sola línea de 300 KB: su resultado de rg pasa del tope de una línea.
-    writeFileSync(join(dir, 'vendor.min.js'), 'x'.repeat(300_000) + 'AGUJA' + '\n')
+    // Una sola línea de 1,2 MB: su resultado de rg pasa del tope de una línea (1 MB).
+    writeFileSync(join(dir, 'vendor.min.js'), 'x'.repeat(1_200_000) + 'AGUJA' + '\n')
     await openSearch(win, 'demo')
     await win.locator(INPUT).fill('AGUJA')
     await expect(win.getByTestId('search-skipped')).toHaveText(
@@ -178,8 +178,10 @@ test('escribir con pausas deja solo los resultados de la última búsqueda, aunq
     // Más de 250 ms entre teclas: se lanza una búsqueda por cada una (f, fo, foo).
     await win.locator(INPUT).pressSequentially('foo', { delay: 400 })
     await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (2)', slow)
-    // Deja pasar las respuestas tardías de `f` y `fo`: no deben pisar lo de `foo`.
-    await win.waitForTimeout(3000)
+    // Espera a que salgan las respuestas tardías de `f` y `fo` (la señal viene del gancho de pruebas)
+    // y a que la interfaz las reciba: no deben pisar lo de `foo`.
+    await expect.poll(() => app.evaluate(() => (globalThis as { termiaSlowSearchesDone?: number }).termiaSlowSearchesDone ?? 0), slow).toBe(2)
+    await win.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     await expect(file(win, 'otro.txt')).toHaveCount(0)
     await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (2)')
     await expect(win.locator(FILE)).toHaveCount(2)
@@ -202,9 +204,98 @@ test('al cambiar de proyecto, el campo se queda y los resultados son del nuevo',
 
     await clickMenu(app, 'new-console')
     await typeInConsole(win, 'cd ~/proyectos/dos\n')
-    await expect(file(win, 'solo-dos.txt')).toContainText('(1)')
+    // cd + pausa de la tecla + reintento caben holgados en el plazo largo.
+    await expect(file(win, 'solo-dos.txt')).toContainText('(1)', slow)
     await expect(file(win, 'src/a.ts')).toHaveCount(0)
     await expect(win.locator(INPUT)).toHaveValue('foo')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un clic en la segunda coincidencia de una línea selecciona la segunda', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo')
+    await openSearch(win, 'demo')
+    await win.locator(INPUT).fill('foo')
+    await expect(file(win, 'src/a.ts')).toContainText('(2)', slow)
+
+    // La línea es «Foo foo»: la segunda coincidencia es la minúscula, en las columnas 4–7.
+    await file(win, 'src/a.ts').locator(`${MATCH}[data-line="1"] mark`).nth(1).click()
+    await expect(win.locator(`${EDITOR} .cm-content`)).toBeFocused()
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 1, Col 8')
+    expect(await win.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('foo')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('plegar y desplegar un archivo, y el pliegue se conserva al repetir la búsqueda', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo')
+    await openSearch(win, 'demo')
+    await win.locator(INPUT).fill('foo')
+    await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (2)', slow)
+
+    const head = file(win, 'src/a.ts').locator('button').first()
+    await head.click()
+    await expect(head).toHaveAttribute('aria-expanded', 'false')
+    await expect(file(win, 'src/a.ts').locator(MATCH)).toHaveCount(0)
+    // El otro archivo sigue desplegado.
+    await expect(file(win, 'notas.md').locator(MATCH)).toHaveCount(1)
+
+    // Repetir la búsqueda (con Aa) trae resultado nuevo y el archivo sigue plegado.
+    await win.getByTestId('search-case').click()
+    await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (1)')
+    await expect(head).toHaveAttribute('aria-expanded', 'false')
+    await expect(file(win, 'src/a.ts').locator(MATCH)).toHaveCount(0)
+
+    await head.click()
+    await expect(head).toHaveAttribute('aria-expanded', 'true')
+    await expect(file(win, 'src/a.ts').locator(MATCH)).toHaveCount(1)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('el contenido que parece HTML se ve como texto: no se crea ningún elemento ni se ejecuta', async () => {
+  const { app, win, home } = await launchApp()
+  const dialogos: string[] = []
+  win.on('dialog', (d) => {
+    dialogos.push(d.message())
+    void d.dismiss()
+  })
+  try {
+    const dir = makeProject(home, 'demo')
+    writeFileSync(join(dir, 'html.txt'), '<img src=x onerror=alert(1)>\n')
+    await openSearch(win, 'demo')
+    await win.locator(INPUT).fill('onerror')
+    await expect(file(win, 'html.txt')).toContainText('(1)', slow)
+    await expect(file(win, 'html.txt').locator(MATCH)).toContainText('<img src=x onerror=alert(1)>')
+    await expect(file(win, 'html.txt').locator('img')).toHaveCount(0)
+    await expect(file(win, 'html.txt').locator('mark')).toHaveText('onerror')
+    expect(dialogos).toEqual([])
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un ⇧⌘F que nadie atendió (el panel sin proyecto) no roba el foco cuando el campo aparece después', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo')
+    // La consola está en la carpeta personal: el panel abre la búsqueda pero no tiene proyecto, y el pedido de foco queda sin atender.
+    await clickMenu(app, 'global-search')
+    await expect(win.getByRole('tab', { name: 'Búsqueda' })).toHaveAttribute('aria-selected', 'true')
+    await expect(win.locator(INPUT)).toHaveCount(0)
+    // El pedido envejece: pasa el plazo en que se atiende (1,5 s).
+    await win.waitForTimeout(2000)
+
+    await typeInConsole(win, 'cd ~/proyectos/demo\n')
+    await expect(win.locator(INPUT)).toBeVisible({ timeout: 15_000 })
+    await expect(win.locator(INPUT)).not.toBeFocused()
   } finally {
     await closeApp(app)
   }

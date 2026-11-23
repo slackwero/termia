@@ -282,7 +282,12 @@ void app.whenReady().then(() => {
     const request = asSearchRequest(req)
     const result = await search.search(asRequestId(id), request)
     // Solo en pruebas: una respuesta tardía de una búsqueda corta.
-    if (searchSlowMs > 0 && request.query.length < 3) await new Promise((r) => setTimeout(r, searchSlowMs))
+    if (searchSlowMs > 0 && request.query.length < 3) {
+      await new Promise((r) => setTimeout(r, searchSlowMs))
+      // Solo en pruebas: cuántas respuestas tardías ya salieron, para que una prueba espere una señal y no un plazo.
+      const g = globalThis as { termiaSlowSearchesDone?: number }
+      g.termiaSlowSearchesDone = (g.termiaSlowSearchesDone ?? 0) + 1
+    }
     return result
   })
   onChannel(isTrusted, 'search:cancel', (id) => search.cancel(asRequestId(id)))
