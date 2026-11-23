@@ -3,9 +3,38 @@ import { appStore, panelRootOf, useAppState, type ToolsView } from '../../state/
 import { Explorer } from './Explorer'
 import { SearchView } from './SearchView'
 
-const TABS: { id: ToolsView; label: string }[] = [
-  { id: 'explorer', label: 'Explorador' },
-  { id: 'search', label: 'Búsqueda' }
+const icon = (name: string, children: React.ReactNode): React.JSX.Element => (
+  <svg
+    data-icon={name}
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+)
+
+// Dos pestañas con ícono: el nombre va en la etiqueta accesible y al pasar el mouse.
+const TABS: { id: ToolsView; label: string; title: string; icon: React.JSX.Element }[] = [
+  {
+    id: 'explorer',
+    label: 'Explorador',
+    title: 'Explorador',
+    // Dos hojas, una detrás de la otra.
+    icon: icon('archivos', <><path d="M13 3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7z" /><path d="M13 3v4h4" /><path d="M9 21h8a2 2 0 0 0 2-2V10" /></>)
+  },
+  {
+    id: 'search',
+    label: 'Búsqueda',
+    title: 'Búsqueda (⇧⌘F)',
+    icon: icon('lupa', <><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></>)
+  }
 ]
 
 // El panel de herramientas: explorador de archivos y búsqueda de la carpeta del
@@ -28,9 +57,11 @@ export function ToolsPanel({ width }: { width: number }): React.JSX.Element {
               className={view === t.id ? 'tools__tab tools__tab--on' : 'tools__tab'}
               role="tab"
               aria-selected={view === t.id}
+              aria-label={t.label}
+              title={t.title}
               onClick={() => appStore.showToolsView(t.id)}
             >
-              {t.label}
+              {t.icon}
             </button>
           ))}
         </div>

@@ -20,6 +20,15 @@ test('el botón de la barra superior abre y cierra el panel, con sus dos pestañ
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     await expect(panel.getByRole('tab', { name: 'Explorador' })).toHaveAttribute('aria-selected', 'true')
     await expect(panel.getByRole('tab', { name: 'Búsqueda' })).toHaveAttribute('aria-selected', 'false')
+    // Son pestañas con ícono (archivos y lupa), con su nombre al pasar el mouse.
+    const explorador = panel.getByRole('tab', { name: 'Explorador' })
+    const busqueda = panel.getByRole('tab', { name: 'Búsqueda' })
+    await expect(explorador.locator('svg[data-icon="archivos"]')).toHaveCount(1)
+    await expect(busqueda.locator('svg[data-icon="lupa"]')).toHaveCount(1)
+    await expect(explorador).toHaveText('')
+    await expect(busqueda).toHaveText('')
+    await expect(explorador).toHaveAttribute('title', 'Explorador')
+    await expect(busqueda).toHaveAttribute('title', 'Búsqueda (⇧⌘F)')
     await panel.getByRole('tab', { name: 'Búsqueda' }).click()
     await expect(panel.getByRole('tab', { name: 'Búsqueda' })).toHaveAttribute('aria-selected', 'true')
 
