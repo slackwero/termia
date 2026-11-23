@@ -1603,12 +1603,33 @@ button {
 }
 
 .search__bar {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 8px;
   border-bottom: 1px solid var(--border);
+}
+
+/* «Buscando…» va fuera del flujo, sobre el borde inferior de la barra: aparece
+   y desaparece con cada tecla sin mover los resultados. */
+.search__pending {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  z-index: 2;
+  margin: 0;
+  padding: 1px 6px;
+  transform: translateY(-50%);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .search__input {

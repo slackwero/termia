@@ -105,12 +105,13 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
         >
           .*
         </button>
+        {/* Flota sobre el borde de la barra: aparecer y desaparecer con cada tecla no mueve los resultados. */}
+        {pending && (
+          <p className="search__pending" data-testid="search-pending" role="status">
+            Buscando…
+          </p>
+        )}
       </div>
-      {pending && (
-        <p className="search__note" data-testid="search-pending" role="status">
-          Buscando…
-        </p>
-      )}
       {result !== null && result.status !== 'ok' && (
         <p className="search__note search__note--error" data-testid="search-error" role="alert">
           {messageFor(result.status as ErrorStatus)}

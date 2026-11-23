@@ -190,6 +190,32 @@ test('escribir con pausas deja solo los resultados de la última búsqueda, aunq
   }
 })
 
+test('«Buscando…» aparece mientras se busca y desaparece al terminar, sin mover los resultados', async () => {
+  // Las búsquedas de menos de 3 letras responden 1,5 s tarde: da tiempo a ver «Buscando…».
+  const { app, win, home } = await launchApp({ env: { TERMIA_SEARCH_SLOW_MS: '1500' } })
+  try {
+    makeProject(home, 'demo')
+    await openSearch(win, 'demo')
+    await win.locator(INPUT).fill('foo')
+    await expect(file(win, 'src/a.ts')).toContainText('src/a.ts (2)', slow)
+    const pending = win.getByTestId('search-pending')
+    await expect(pending).toHaveCount(0)
+    const antes = await win.locator(FILE).first().boundingBox()
+    expect(antes).not.toBeNull()
+
+    // Mientras se busca «fo» siguen a la vista los resultados de «foo», en el mismo lugar.
+    await win.locator(INPUT).fill('fo')
+    await expect(pending).toBeVisible()
+    await expect(pending).toHaveText('Buscando…')
+    expect(await win.locator(FILE).first().boundingBox()).toEqual(antes)
+
+    await expect(pending).toHaveCount(0, slow)
+    expect(await win.locator(FILE).first().boundingBox()).toEqual(antes)
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('al cambiar de proyecto, el campo se queda y los resultados son del nuevo', async () => {
   const { app, win, home } = await launchApp()
   try {
