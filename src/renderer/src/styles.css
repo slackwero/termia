@@ -1810,6 +1810,29 @@ button {
   color: var(--text);
 }
 
+/* El archivo cambió o se borró fuera de TermIA y el editor no se recargó solo:
+   qué pasó y qué se puede hacer. */
+.editor__banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(242, 179, 102, 0.12);
+  color: var(--claude);
+  font-size: 12.5px;
+}
+
+.editor__banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.editor__banner-hint {
+  color: var(--text-2);
+}
+
 /* Un archivo que no se abre para editar: por qué, y Mostrar en Finder. */
 .editor__blocked {
   display: flex;

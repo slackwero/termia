@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
@@ -8,6 +8,8 @@ const EDITOR_TABS = '[data-testid="tab"][data-kind="editor"]'
 const CONSOLE_TABS = '[data-testid="tab"][data-kind="console"]'
 const EDITOR = '[data-testid="editor"][data-active="true"]'
 const LINES = `${EDITOR} .cm-line`
+// El aviso de un cambio de fuera, sobre el editor.
+const BANNER = `${EDITOR} [data-testid="editor-banner"]`
 
 const A_TS = 'export const a = 1\nexport const b = 2\nexport const c = 3\n'
 // BOM, CRLF y sin salto final: todo lo que el editor no muestra y debe devolver igual.
@@ -58,6 +60,15 @@ async function focusEditorStart(win: Page): Promise<void> {
 }
 
 const editorTab = (win: Page) => win.locator(EDITOR_TABS)
+
+// Pasa a la consola, corre un comando y espera a que termine; después vuelve
+// al editor. La marca distingue cada comando de los anteriores en la pantalla.
+async function runInConsole(win: Page, command: string, mark: string): Promise<void> {
+  await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+  await typeInConsole(win, `${command}; echo ${mark}-$((1+1))\n`)
+  await expect(win.locator(ACTIVE_ROWS)).toContainText(`${mark}-2`)
+  await editorTab(win).locator('.tab__label').click()
+}
 
 // Lo que hace el ítem "Deshacer" del menú Editar: su rol nativo le pide
 // deshacer al contenido que tiene el foco.
@@ -403,6 +414,173 @@ test('un editor sigue guardando aunque se cierre la consola de su proyecto', asy
     await clickMenu(app, 'save')
     await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
     expect(readFileSync(join(dir, 'src', 'a.ts'), 'utf8')).toBe('huerfano ' + A_TS)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('una pestaña limpia se recarga sola con un cambio de fuera, en menos de 1 s y con el cursor en su línea', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const file = join(dir, 'src', 'a.ts')
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.press('ArrowDown')
+    await win.keyboard.press('End')
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 2, Col 19')
+
+    // La consola agrega una línea al archivo un momento después, con el editor a la vista.
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await typeInConsole(win, '(sleep 1; echo nuevo >> src/a.ts) &\n')
+    await editorTab(win).locator('.tab__label').click()
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: 5000, intervals: [20] }).toContain('nuevo')
+
+    await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3', 'nuevo'], {
+      timeout: 1000
+    })
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 2, Col 19')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    await expect(win.locator(BANNER)).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('con cambios sin guardar, un cambio de fuera muestra el aviso: Mantener el mío y ⌘S guarda lo del editor; Recargar trae lo del disco y limpia la pestaña', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const file = join(dir, 'src', 'a.ts')
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+
+    await runInConsole(win, 'echo nuevo >> src/a.ts', 'aviso')
+    const banner = win.locator(BANNER)
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(banner).toHaveAttribute('role', 'alert')
+    await expect(banner.getByRole('button')).toHaveText(['Recargar', 'Mantener el mío'])
+    // Lo escrito sigue en el editor: no se recargó encima.
+    await expect(win.locator(LINES)).toHaveText(['mio export const a = 1', 'export const b = 2', 'export const c = 3'])
+
+    await banner.getByRole('button', { name: 'Mantener el mío' }).click()
+    await expect(banner).toHaveCount(0)
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(file, 'utf8')).toBe('mio ' + A_TS)
+
+    // Otra vez, ahora con Recargar: lo escrito se descarta.
+    await focusEditorStart(win)
+    await win.keyboard.type('descartado ')
+    await runInConsole(win, 'echo otra >> src/a.ts', 'recargar')
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await banner.getByRole('button', { name: 'Recargar' }).click()
+    await expect(banner).toHaveCount(0)
+    await expect(win.locator(LINES)).toHaveText(['mio export const a = 1', 'export const b = 2', 'export const c = 3', 'otra'])
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(file, 'utf8')).toBe('mio ' + A_TS + 'otra\n')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('si el archivo cambió justo antes de ⌘S, sin que llegue el aviso, guardar no pisa y muestra el aviso', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const file = join(dir, 'src', 'a.ts')
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+
+    // Los avisos de la vigilancia se retienen hasta soltarlos: así es seguro que
+    // ⌘S llega antes que el aviso del cambio.
+    await app.evaluate(({ BrowserWindow }) => {
+      const wc = BrowserWindow.getAllWindows()[0]!.webContents
+      const send = wc.send.bind(wc)
+      const held: unknown[][] = []
+      wc.send = (channel: string, ...args: unknown[]) => {
+        if (channel === 'files:changed') held.push(args)
+        else send(channel, ...args)
+      }
+      const g = globalThis as unknown as { __heldFiles: () => number; __releaseFiles: () => void }
+      g.__heldFiles = () => held.length
+      g.__releaseFiles = () => {
+        wc.send = send
+        for (const args of held) send('files:changed', ...args)
+      }
+    })
+    // Otro programa reescribe el archivo y enseguida llega ⌘S.
+    await win.evaluate(
+      async ([root, rel]) => {
+        const r = await window.termia.files.read(root, rel)
+        if (r.status !== 'ok') throw new Error(`no se leyó: ${r.status}`)
+        const w = await window.termia.files.write(root, rel, 'de fuera\n', r.hash)
+        if (w.status !== 'saved') throw new Error(`no se escribió: ${w.status}`)
+      },
+      [dir, 'src/a.ts'] as const
+    )
+    await clickMenu(app, 'save')
+    const banner = win.locator(BANNER)
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(banner.getByRole('button')).toHaveText(['Recargar', 'Mantener el mío'])
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    expect(readFileSync(file, 'utf8')).toBe('de fuera\n')
+
+    // Llega, tarde, el aviso de la vigilancia: el aviso sigue igual.
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { __heldFiles: () => number }).__heldFiles())).toBeGreaterThan(0)
+    await app.evaluate(() => (globalThis as unknown as { __releaseFiles: () => void }).__releaseFiles())
+    await win.waitForTimeout(300)
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(win.locator(LINES).first()).toHaveText('mio export const a = 1')
+
+    // Mientras el aviso siga sin resolver, otro ⌘S tampoco pisa.
+    await clickMenu(app, 'save')
+    await win.waitForTimeout(500)
+    expect(readFileSync(file, 'utf8')).toBe('de fuera\n')
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+
+    // Con «Mantener el mío», ⌘S guarda la versión del editor.
+    await banner.getByRole('button', { name: 'Mantener el mío' }).click()
+    await clickMenu(app, 'save')
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(file, 'utf8')).toBe('mio ' + A_TS)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un archivo borrado por fuera muestra el aviso y ⌘S lo vuelve a crear', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const file = join(dir, 'src', 'a.ts')
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+
+    await runInConsole(win, 'rm src/a.ts', 'borrado')
+    expect(existsSync(file)).toBe(false)
+    const banner = win.locator(BANNER)
+    await expect(banner).toContainText('El archivo ya no existe.')
+    await expect(banner).toHaveAttribute('role', 'alert')
+    await expect(banner.getByRole('button', { name: 'Recargar' })).toHaveCount(0)
+    // Lo que se veía sigue en el editor.
+    await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3'])
+
+    // La pestaña no tenía cambios, pero ⌘S igual vuelve a crear el archivo.
+    await clickMenu(app, 'save')
+    await expect(banner).toHaveCount(0)
+    expect(readFileSync(file, 'utf8')).toBe(A_TS)
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
   } finally {
     await closeApp(app)
   }

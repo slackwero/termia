@@ -11,10 +11,13 @@ export interface EditorEntry {
   view: EditorView
   // Cómo venía el archivo (BOM, saltos de línea, salto final), para guardarlo igual.
   format: TextFormat
-  // El hash de lo que el editor sabe que hay en el disco: lo que leyó o lo que
-  // guardó. Guardar exige encontrar eso en el disco, para no pisar cambios ajenos.
+  // El hash de lo que el editor sabe que hay en el disco: lo que leyó, lo que
+  // guardó o el cambio de fuera que «Mantener el mío» acepta pisar; null si sabe
+  // que el archivo se borró. Guardar exige encontrar eso en el disco, para no
+  // pisar cambios ajenos.
   diskHash: string | null
-  // Ante un cambio de fuera, el usuario eligió quedarse con su versión.
+  // Ante un cambio de fuera, el usuario eligió quedarse con su versión: el
+  // próximo ⌘S la escribe, aunque la pestaña no tenga cambios.
   keepMine: boolean
 }
 
@@ -93,8 +96,9 @@ export function saveEditor(id: EditorId): Promise<boolean> {
   return next
 }
 
-// El hash del disco que conoce el editor cambió (leyó o guardó): la vigilancia
-// de archivos se reenvía con él.
+// El hash del disco que conoce el editor cambió (leyó, guardó, aceptó pisar un
+// cambio de fuera o supo que el archivo se borró): la vigilancia de archivos se
+// reenvía con él.
 export function setDiskHash(id: EditorId, hash: string | null): void {
   const entry = entries.get(id)
   if (!entry || entry.diskHash === hash) return
