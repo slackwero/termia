@@ -15,8 +15,9 @@ const BINARY_SNIFF_BYTES = 8192
 export interface FileServiceDeps {
   roots: RootRegistry
   gitIgnored: (root: string, relDir: string, names: string[]) => Promise<Set<string>>
-  // Solo para las pruebas: permite forzar un fallo del renombrado.
+  // Solo para las pruebas: permiten forzar un fallo del renombrado o del cambio de dueño.
   rename?: typeof rename
+  chown?: (fh: FileHandle, uid: number, gid: number) => Promise<void>
 }
 
 export const hashOf = (data: Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -73,10 +74,15 @@ async function writable(path: string): Promise<boolean> {
   }
 }
 
-// Conservar el dueño y el grupo es un intento: sin permiso para eso (el archivo
-// es de otro usuario) se guarda igual.
-function ignorarEPERM(e: unknown): void {
-  if (codeOf(e) !== 'EPERM') throw e
+// Conservar el dueño y el grupo es un intento: si no se puede, por el motivo que
+// sea (EPERM con un archivo de otro usuario, ENOTSUP o EINVAL en un volumen de
+// red o exFAT, EROFS…), se guarda igual. Guardar nunca falla por esto.
+async function conservarDueño(intento: Promise<void>): Promise<void> {
+  try {
+    await intento
+  } catch {
+    // Se queda con el dueño y el grupo del temporal.
+  }
 }
 
 // Qué nombres de una carpeta ignora git. Fuera de un repositorio, o si git
@@ -196,7 +202,7 @@ export class FileService {
       const fh = await open(temporal, 'wx', mode)
       try {
         await writeAll(fh, data)
-        if (st) await fh.chown(st.uid, st.gid).catch(ignorarEPERM)
+        if (st) await conservarDueño((this.deps.chown ?? ((h, uid, gid) => h.chown(uid, gid)))(fh, st.uid, st.gid))
         // open respeta el umask y chown puede quitar setuid: el modo exacto, al final.
         await fh.chmod(mode)
         // El contenido queda en el disco antes de que el nombre apunte a él.

@@ -285,6 +285,25 @@ describe('write', () => {
     expect(readFileSync(p, 'utf8')).toBe('b')
   })
 
+  it.each(['EPERM', 'ENOTSUP', 'EINVAL', 'EROFS'])(
+    'si no se puede conservar el dueño (%s), se guarda igual',
+    async (code) => {
+      const p = join(root, 'dueño.txt')
+      writeFileSync(p, 'a')
+      chmodSync(p, 0o640)
+      const chown = vi.fn(async () => {
+        throw Object.assign(new Error(`chown: ${code}`), { code })
+      })
+      const sinDueño = new FileService({ roots, gitIgnored: async () => ignorados, chown })
+      const r = await sinDueño.write(root, 'dueño.txt', 'b', hashOf(Buffer.from('a')))
+      expect(chown).toHaveBeenCalledTimes(1)
+      expect(r).toEqual({ status: 'saved', hash: hashOf(Buffer.from('b')) })
+      expect(readFileSync(p, 'utf8')).toBe('b')
+      expect(statSync(p).mode & 0o777).toBe(0o640)
+      expect(readdirSync(root)).toEqual(['dueño.txt'])
+    }
+  )
+
   it('un nombre de 250 caracteres se guarda: el temporal tiene un nombre corto', async () => {
     const nombre = 'n'.repeat(246) + '.txt'
     writeFileSync(join(root, nombre), 'a')
