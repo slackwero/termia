@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../shared/naming'
 import { claudeIndicator } from '../state/claude'
 import { secretsLabel, type ConsoleState } from '../state/consoleState'
 import { appStore, projectColorOf, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
+import { ConsoleMenu } from './consoles/ConsoleMenu'
 import { EditorTabLabel } from './EditorTabLabel'
 import { PinIcon } from './PinIcon'
 import { formatGitSummary } from './statusBarFormat'
@@ -15,6 +16,8 @@ const NO_PROJECT_COLOR = '#8A939E'
 function Tab({ c, active, color }: { c: ConsoleState; active: boolean; color: string }) {
   const [editing, setEditing] = useState(false)
   const [secretsMenu, setSecretsMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const ref = useRef<HTMLDivElement>(null)
 
   // Si las pestañas no caben, la activa se trae a la vista.
@@ -74,6 +77,10 @@ function Tab({ c, active, color }: { c: ConsoleState; active: boolean; color: st
           aria-current={active ? 'true' : undefined}
           onClick={() => appStore.activate(c.id)}
           onDoubleClick={() => setEditing(true)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setMenu({ x: e.clientX, y: e.clientY })
+          }}
         >
           <span className="tab__color" data-testid="tab-color" style={{ background: color }} aria-hidden="true" />
           {c.pinned && <PinIcon />}
@@ -117,6 +124,11 @@ function Tab({ c, active, color }: { c: ConsoleState; active: boolean; color: st
           </svg>
         </button>
       )}
+      {menu &&
+        createPortal(
+          <ConsoleMenu console={c} name={name.full} x={menu.x} y={menu.y} onClose={closeMenu} onRename={() => setEditing(true)} />,
+          document.body
+        )}
       {secretsMenu &&
         c.secrets.length > 0 &&
         createPortal(<SecretsMenu console={c} x={secretsMenu.x} y={secretsMenu.y} onClose={() => setSecretsMenu(null)} />, document.body)}

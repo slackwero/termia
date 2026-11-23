@@ -1,9 +1,12 @@
+import { useCallback, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../../shared/naming'
 import { claudeIndicator } from '../../state/claude'
 import type { ConsoleState } from '../../state/consoleState'
 import { appStore, projectColorOf, useAppState } from '../../state/store'
 import { getTerminal } from '../../terminal/registry'
 import { PinIcon } from '../PinIcon'
+import { ConsoleMenu } from './ConsoleMenu'
 import { consoleKind, type ConsoleKind } from './consoleKind'
 import { groupConsolesByProject } from './consolesGrouping'
 
@@ -42,6 +45,9 @@ function BranchIcon(): React.JSX.Element {
 }
 
 function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.JSX.Element {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [editing, setEditing] = useState(false)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const name = composeTabName({
     project: c.project?.name ?? null,
     phase: c.phase,
@@ -55,61 +61,138 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
   const color = useAppState((s) => (root ? projectColorOf(s, root) : NO_PROJECT_COLOR))
   const claude = claudeIndicator(c.claude)
   const branch = c.git?.branch ?? null
-  return (
-    <li>
-      <button
-        className={active ? 'console-row console-row--active' : 'console-row'}
-        data-testid="console-row"
-        data-active={active ? 'true' : 'false'}
-        title={name.full}
-        aria-current={active ? 'true' : undefined}
-        onClick={() => {
-          appStore.activate(c.id)
-          getTerminal(c.id)?.focus()
-        }}
-      >
-        <span className="console-row__color" style={{ background: color }} aria-hidden="true" />
-        <span className="console-row__icon">
-          <ConsoleIcon kind={consoleKind(c)} />
-          {claude && (
-            <span
-              className={`tab__claude tab__claude--${claude.state} console-row__state`}
-              data-testid="console-claude"
-              data-state={claude.state}
-              title={claude.label}
-              aria-label={claude.label}
-              role="img"
-            />
-          )}
-        </span>
-        <span className="console-row__text">
+
+  const finish = (value: string | null): void => {
+    setEditing(false)
+    if (value !== null) appStore.dispatch(c.id, { type: 'rename', name: value })
+  }
+
+  const body = (
+    <>
+      <span className="console-row__color" style={{ background: color }} aria-hidden="true" />
+      <span className="console-row__icon">
+        <ConsoleIcon kind={consoleKind(c)} />
+        {claude && (
+          <span
+            className={`tab__claude tab__claude--${claude.state} console-row__state`}
+            data-testid="console-claude"
+            data-state={claude.state}
+            title={claude.label}
+            aria-label={claude.label}
+            role="img"
+          />
+        )}
+      </span>
+      <span className="console-row__text">
+        {editing ? (
+          <input
+            className="console-row__rename"
+            aria-label="Nombre de la consola"
+            defaultValue={c.manualName ?? ''}
+            placeholder={name.full}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') finish(e.currentTarget.value)
+              if (e.key === 'Escape') finish(null)
+            }}
+            onBlur={(e) => finish(e.currentTarget.value)}
+          />
+        ) : (
           <span className="console-row__name">
             {c.pinned && <PinIcon />}
             {name.full}
           </span>
-          {(branch || c.commandLine) && (
-            <span className="console-row__detail">
-              {branch && (
-                <span className="console-row__branch" data-testid="console-branch">
-                  <BranchIcon />
-                  {branch}
-                </span>
-              )}
-              {branch && c.commandLine && ' · '}
-              {c.commandLine && <span data-testid="console-command">{c.commandLine}</span>}
-            </span>
-          )}
-        </span>
-      </button>
+        )}
+        {(branch || c.commandLine) && (
+          <span className="console-row__detail">
+            {branch && (
+              <span className="console-row__branch" data-testid="console-branch">
+                <BranchIcon />
+                {branch}
+              </span>
+            )}
+            {branch && c.commandLine && ' · '}
+            {c.commandLine && <span data-testid="console-command">{c.commandLine}</span>}
+          </span>
+        )}
+      </span>
+    </>
+  )
+  const rowClass = active ? 'console-row console-row--active' : 'console-row'
+
+  return (
+    <li className={menu ? 'console-item console-item--menu' : 'console-item'}>
+      {/* Mientras se renombra, la fila no es un botón: dentro de uno el campo no se podría usar. */}
+      {editing ? (
+        <div className={rowClass} data-testid="console-row" data-active={active ? 'true' : 'false'}>
+          {body}
+        </div>
+      ) : (
+        <button
+          className={rowClass}
+          data-testid="console-row"
+          data-active={active ? 'true' : 'false'}
+          title={name.full}
+          aria-current={active ? 'true' : undefined}
+          onClick={() => {
+            appStore.activate(c.id)
+            getTerminal(c.id)?.focus()
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setMenu({ x: e.clientX, y: e.clientY })
+          }}
+        >
+          {body}
+        </button>
+      )}
+      {!editing && (
+        <div className="console-row__actions">
+          <button
+            className="console-row__action"
+            aria-label={`Opciones de la consola ${name.full}`}
+            title="Opciones"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setMenu({ x: r.left, y: r.bottom + 4 })
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5.5" r="1.7" />
+              <circle cx="12" cy="12" r="1.7" />
+              <circle cx="12" cy="18.5" r="1.7" />
+            </svg>
+          </button>
+          <button
+            className="console-row__action"
+            aria-label={`Cerrar la consola ${name.full}`}
+            title="Cerrar"
+            onClick={() => void appStore.requestClose(c.id)}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+      )}
+      {menu &&
+        createPortal(
+          <ConsoleMenu console={c} name={name.full} x={menu.x} y={menu.y} onClose={closeMenu} onRename={() => setEditing(true)} />,
+          document.body
+        )}
     </li>
   )
 }
 
 export function ConsolesView(): React.JSX.Element {
-  const consoles = useAppState((s) => s.consoles)
+  const all = useAppState((s) => s.consoles)
+  const tabOrder = useAppState((s) => s.tabOrder)
   const activeId = useAppState((s) => s.activeId)
   // Con un editor activo no se ve ninguna consola: ninguna se resalta.
   const activeEditorId = useAppState((s) => s.activeEditorId)
+  // En el orden de la tira: así las fijadas salen como en las pestañas.
+  const consoles = tabOrder.flatMap((t) => (t.kind === 'console' ? all.filter((c) => c.id === t.id) : []))
   const groups = groupConsolesByProject(consoles)
   return (
     <section className="consoles" data-testid="view-consoles" aria-label="Consolas">

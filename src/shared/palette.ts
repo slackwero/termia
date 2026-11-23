@@ -12,6 +12,18 @@ export const PALETTE = [
 
 export type PaletteColor = (typeof PALETTE)[number]
 
+// Cómo se nombra cada color en los menús.
+export const COLOR_NAMES: Record<PaletteColor, string> = {
+  '#79B8FF': 'azul',
+  '#C792EA': 'violeta',
+  '#8BD17C': 'verde',
+  '#F2B366': 'ámbar',
+  '#F78FB3': 'rosa',
+  '#4FD1C5': 'turquesa',
+  '#E6D36A': 'amarillo',
+  '#FF9E7A': 'coral'
+}
+
 export function isPaletteColor(value: unknown): value is PaletteColor {
   return typeof value === 'string' && (PALETTE as readonly string[]).includes(value)
 }

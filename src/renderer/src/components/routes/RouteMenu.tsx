@@ -1,19 +1,8 @@
 import { useState } from 'react'
-import { PALETTE, type PaletteColor } from '../../../../shared/palette'
+import { COLOR_NAMES, PALETTE, type PaletteColor } from '../../../../shared/palette'
 import type { FavoriteRoute } from '../../../../shared/types'
 import { appStore } from '../../state/store'
 import { ContextMenu } from '../ContextMenu'
-
-const COLOR_NAMES: Record<PaletteColor, string> = {
-  '#79B8FF': 'azul',
-  '#C792EA': 'violeta',
-  '#8BD17C': 'verde',
-  '#F2B366': 'ámbar',
-  '#F78FB3': 'rosa',
-  '#4FD1C5': 'turquesa',
-  '#E6D36A': 'amarillo',
-  '#FF9E7A': 'coral'
-}
 
 interface RouteMenuProps {
   favorite: FavoriteRoute

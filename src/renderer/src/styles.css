@@ -539,6 +539,21 @@ button {
   color: var(--fail);
 }
 
+.route-menu__item:disabled {
+  color: var(--disabled);
+  cursor: default;
+}
+
+.route-menu__item:disabled:hover {
+  background: transparent;
+}
+
+.route-menu__separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
 .route-menu__colors {
   display: flex;
   flex-wrap: wrap;
@@ -946,6 +961,66 @@ button {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* Cada fila lleva a su derecha ⋮ y ×, que aparecen al pasar el mouse, con el
+   foco dentro o con su menú abierto. */
+.console-item {
+  position: relative;
+}
+
+.console-row__actions {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.console-item:hover .console-row__actions,
+.console-item:focus-within .console-row__actions,
+.console-item--menu .console-row__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Con los botones a la vista, el nombre se corta antes de llegar a ellos. */
+.console-item:hover .console-row,
+.console-item:focus-within .console-row,
+.console-item--menu .console-row {
+  padding-right: 64px;
+}
+
+.console-row__action {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-raised);
+  color: var(--muted);
+}
+
+.console-row__action:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.console-row__rename {
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
 }
 
 .console-row {
