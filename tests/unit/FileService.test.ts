@@ -12,7 +12,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { rename } from 'node:fs/promises'
+import { open, rename, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +29,24 @@ let permitido = true
 let ignorados = new Set<string>()
 const roots = { isAllowed: async () => permitido } as unknown as RootRegistry
 const svc = new FileService({ roots, gitIgnored: async () => ignorados })
+
+// El archivo abierto, sobre un disco sin bloques libres: se escribe hasta
+// `limite` (lo que el archivo ya ocupa) y más allá falla con ENOSPC, como un
+// write real que se queda sin espacio a la mitad.
+function discoLleno(fh: FileHandle, limite: number): FileHandle {
+  return new Proxy(fh, {
+    get(target, prop) {
+      if (prop === 'write') {
+        return async (buf: Buffer, offset: number, length: number, position: number) => {
+          if (position >= limite) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+          return target.write(buf, offset, Math.min(length, limite - position), position)
+        }
+      }
+      const v: unknown = Reflect.get(target, prop, target)
+      return typeof v === 'function' ? v.bind(target) : v
+    }
+  })
+}
 
 beforeEach(() => {
   root = join(base, `p${n++}`)
@@ -262,6 +280,42 @@ describe('write', () => {
     expect(readFileSync(p, 'utf8')).toBe('corto')
     expect(readFileSync(otro, 'utf8')).toBe('corto')
     expect(readdirSync(root).sort()).toEqual(['h-enlace.txt', 'h.txt'])
+  })
+
+  it('un archivo con un enlace duro que crece se escribe entero en su lugar, y el enlace sigue compartido', async () => {
+    const p = join(root, 'crece.txt')
+    const otro = join(root, 'crece-enlace.txt')
+    writeFileSync(p, 'corto')
+    linkSync(p, otro)
+    const ino = statSync(p).ino
+    // Más que un trozo de 64 KB: varias escrituras, antes y después del final viejo.
+    const largo = 'línea nueva\n'.repeat(20_000)
+    const r = await svc.write(root, 'crece.txt', largo, hashOf(Buffer.from('corto')))
+    expect(r).toEqual({ status: 'saved', hash: hashOf(Buffer.from(largo)) })
+    expect(statSync(p).ino).toBe(ino)
+    expect(statSync(p).nlink).toBe(2)
+    expect(readFileSync(p, 'utf8')).toBe(largo)
+    expect(readFileSync(otro, 'utf8')).toBe(largo)
+    expect(readdirSync(root).sort()).toEqual(['crece-enlace.txt', 'crece.txt'])
+  })
+
+  it('un archivo con un enlace duro y sin espacio en el disco para crecer falla antes de pisar lo que había', async () => {
+    const p = join(root, 'lleno.txt')
+    const otro = join(root, 'lleno-enlace.txt')
+    const viejo = 'contenido de antes'
+    writeFileSync(p, viejo)
+    linkSync(p, otro)
+    // Un disco lleno: se puede escribir sobre lo que el archivo ya ocupa, no más allá.
+    const lleno = new FileService({
+      roots,
+      gitIgnored: async () => ignorados,
+      openInPlace: async (ruta) => discoLleno(await open(ruta, 'r+'), Buffer.byteLength(viejo))
+    })
+    const r = await lleno.write(root, 'lleno.txt', 'contenido nuevo, bastante más largo que el de antes', hashOf(Buffer.from(viejo)))
+    expect(r).toEqual({ status: 'error' })
+    expect(readFileSync(p, 'utf8')).toBe(viejo)
+    expect(readFileSync(otro, 'utf8')).toBe(viejo)
+    expect(statSync(p).nlink).toBe(2)
   })
 
   it('un archivo con un enlace duro que cambió en el disco devuelve conflict y no se toca', async () => {

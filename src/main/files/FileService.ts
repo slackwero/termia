@@ -15,9 +15,11 @@ const BINARY_SNIFF_BYTES = 8192
 export interface FileServiceDeps {
   roots: RootRegistry
   gitIgnored: (root: string, relDir: string, names: string[]) => Promise<Set<string>>
-  // Solo para las pruebas: permiten forzar un fallo del renombrado o del cambio de dueño.
+  // Solo para las pruebas: permiten forzar un fallo del renombrado o del cambio
+  // de dueño, y simular un disco lleno al escribir en su lugar.
   rename?: typeof rename
   chown?: (fh: FileHandle, uid: number, gid: number) => Promise<void>
+  openInPlace?: (path: string) => Promise<FileHandle>
 }
 
 export const hashOf = (data: Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -76,10 +78,10 @@ export async function watchedFileHash(root: string, rel: string): Promise<string
   }
 }
 
-// Escribe todo `data` desde el principio del archivo.
-async function writeAll(fh: FileHandle, data: Buffer): Promise<void> {
-  for (let off = 0; off < data.length; ) {
-    const { bytesWritten } = await fh.write(data, off, data.length - off, off)
+// Escribe `data[from, to)` en esas mismas posiciones del archivo (por omisión, todo).
+async function writeRange(fh: FileHandle, data: Buffer, from = 0, to = data.length): Promise<void> {
+  for (let off = from; off < to; ) {
+    const { bytesWritten } = await fh.write(data, off, to - off, off)
     off += bytesWritten
   }
 }
@@ -220,7 +222,7 @@ export class FileService {
       const mode = st ? st.mode & 0o7777 : 0o644
       const fh = await open(temporal, 'wx', mode)
       try {
-        await writeAll(fh, data)
+        await writeRange(fh, data)
         if (st) await conservarDueño((this.deps.chown ?? ((h, uid, gid) => h.chown(uid, gid)))(fh, st.uid, st.gid))
         // open respeta el umask y chown puede quitar setuid: el modo exacto, al final.
         await fh.chmod(mode)
@@ -240,16 +242,32 @@ export class FileService {
   }
 
   // Escribe sobre el mismo archivo, sin temporal: no es atómico, pero conserva
-  // los enlaces duros (y el dueño, el grupo y el modo). El hash se vuelve a
-  // comprobar sobre el archivo ya abierto, justo antes de escribir.
+  // los enlaces duros (y el dueño, el grupo y el modo); los otros nombres del
+  // archivo ven el cambio. El hash se vuelve a comprobar sobre el archivo ya
+  // abierto, justo antes de escribir.
   private async writeInPlace(real: string, data: Buffer, expectedHash: string | null): Promise<FileWrite> {
-    const fh = await open(real, 'r+')
+    const fh = await (this.deps.openInPlace ?? ((p: string) => open(p, 'r+')))(real)
     try {
       const diskHash = await hashOfHandle(fh)
       if (diskHash !== expectedHash) return { status: 'conflict', diskHash }
-      // Primero el contenido y después el corte: el archivo nunca queda vacío a medio guardar.
-      await writeAll(fh, data)
-      await fh.truncate(data.length)
+      const oldSize = (await fh.stat()).size
+      if (data.length > oldSize) {
+        // Si crece, primero la parte que va después del final de hoy, y al
+        // disco: si no hay espacio, falla aquí, antes de pisar un byte de lo que
+        // había, y el archivo vuelve a su tamaño. Agrandarlo con ftruncate no
+        // serviría: en APFS crece sin reservar bloques.
+        try {
+          await writeRange(fh, data, oldSize)
+          await fh.sync()
+        } catch (e) {
+          await fh.truncate(oldSize).catch(() => undefined)
+          throw e
+        }
+      }
+      // Lo que ya ocupaba el archivo se pisa sin pedir espacio nuevo.
+      await writeRange(fh, data, 0, Math.min(oldSize, data.length))
+      // Si se achica, el corte va al final: el archivo nunca queda vacío a medio guardar.
+      if (data.length < oldSize) await fh.truncate(data.length)
       await fh.sync()
     } finally {
       await fh.close()
