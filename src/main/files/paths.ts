@@ -22,7 +22,9 @@ export async function resolveInside(
   rel: string,
 ): Promise<{ abs: string; real: string } | null> {
   if (typeof rel !== 'string' || rel.includes('\0') || isAbsolute(rel)) return null
-  if (rel.split(/[\\/]/).includes('..')) return null
+  // Solo '/' separa: en macOS '\' es un carácter válido de un nombre, así que
+  // `..\x` es un archivo de la raíz y no una subida.
+  if (rel.split('/').includes('..')) return null
   const abs = normalize(join(root, rel))
   try {
     const rootReal = await realpath(root)

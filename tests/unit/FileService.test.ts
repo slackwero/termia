@@ -104,6 +104,15 @@ describe('read', () => {
     mkdirSync(join(root, 'd'))
     expect(await svc.read(root, 'd')).toEqual({ status: 'missing' })
   })
+
+  it('en macOS \\ es parte del nombre: a\\b.txt y ..\\x son archivos de la raíz, no rutas', async () => {
+    writeFileSync(join(root, 'a\\b.txt'), 'uno')
+    writeFileSync(join(root, '..\\x'), 'dos')
+    expect(await svc.read(root, 'a\\b.txt')).toMatchObject({ status: 'ok', text: 'uno' })
+    expect(await svc.read(root, '..\\x')).toMatchObject({ status: 'ok', text: 'dos' })
+    // Una subida de verdad sigue negada.
+    expect(await svc.read(root, '../x')).toEqual({ status: 'not-allowed' })
+  })
 })
 
 describe('write', () => {
