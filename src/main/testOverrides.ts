@@ -8,6 +8,9 @@ export interface TestOverrides {
   // Retrasa la respuesta de las búsquedas de menos de 3 letras, para probar que
   // la interfaz descarta las respuestas viejas.
   searchSlowMs?: number
+  // Lo que se "elige" en el selector de carpetas, sin abrirlo: 'default' es la
+  // carpeta propuesta, '' es Cancelar, y si no, una ruta absoluta o con ~/.
+  pickFolder?: string
 }
 
 // Los programas falsos de las pruebas se indican con variables TERMIA_*. Solo
@@ -28,6 +31,10 @@ export function testOverrides(env: NodeJS.ProcessEnv, allowed: boolean): TestOve
   }
   if (env.TERMIA_SEARCH_SLOW_MS && /^\d{1,5}$/.test(env.TERMIA_SEARCH_SLOW_MS)) {
     out.searchSlowMs = Number(env.TERMIA_SEARCH_SLOW_MS)
+  }
+  const pick = env.TERMIA_PICK_FOLDER
+  if (pick !== undefined && (pick === '' || pick === 'default' || pick.startsWith('/') || pick.startsWith('~/'))) {
+    out.pickFolder = pick
   }
   return out
 }

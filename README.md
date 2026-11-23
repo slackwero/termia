@@ -15,6 +15,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - Con doble clic le pones un nombre fijo.
 - **Barra de actividad y vista Rutas:**
   - **Favoritas** (con su color) y **recientes**.
+  - El **+** abre el selector de carpetas de macOS, parado en la carpeta de la consola activa: agregar esa es un Enter, y también se puede elegir cualquier otra.
   - Un clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada.
   - ⌘ clic abre siempre una consola nueva.
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.

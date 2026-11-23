@@ -47,14 +47,13 @@ export function RoutesView(): React.JSX.Element {
     <div className="routes">
       <div className="routes__header">
         <h2 className="section-title">RUTAS</h2>
+        {/* Abre el selector de carpetas en la de la consola activa: agregar esa es
+            un Enter, y también se puede elegir cualquier otra. */}
         <button
           className="icon-button"
           aria-label="Agregar ruta favorita"
-          title={activeCwd ? `Agregar ${abbreviate(activeCwd, home)}` : 'Agregar la carpeta de la consola activa'}
-          disabled={!activeCwd}
-          onClick={() => {
-            if (activeCwd) void window.termia.routes.addFavorite(activeCwd)
-          }}
+          title={activeCwd ? `Agregar una carpeta a Favoritas (propone ${abbreviate(activeCwd, home)})` : 'Agregar una carpeta a Favoritas'}
+          onClick={() => void window.termia.routes.pickFavorite(activeCwd ?? null)}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
@@ -63,7 +62,7 @@ export function RoutesView(): React.JSX.Element {
       </div>
 
       <h3 className="routes__subtitle">Favoritas</h3>
-      {routes.favorites.length === 0 && <p className="routes__empty">Con + agregas la carpeta de la consola activa.</p>}
+      {routes.favorites.length === 0 && <p className="routes__empty">Con + eliges una carpeta (propone la de la consola activa) y queda en Favoritas.</p>}
       <ul className="routes__list" data-testid="favorites">
         {routes.favorites.map((f) => (
           <li key={f.path}>

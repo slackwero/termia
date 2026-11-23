@@ -286,9 +286,30 @@ void app.whenReady().then(() => {
     return result
   })
   onChannel(isTrusted, 'search:cancel', (id) => search.cancel(asRequestId(id)))
-  registerRoutesIpc(new RoutesStore(app.getPath('userData')), isTrusted, (snapshot) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
-  })
+  const pickOverride = testOverrides(process.env, testHooks).pickFolder
+  registerRoutesIpc(
+    new RoutesStore(app.getPath('userData')),
+    isTrusted,
+    (snapshot) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('routes:changed', snapshot)
+    },
+    async (defaultPath) => {
+      // Solo en pruebas: lo "elegido" sin abrir el selector real.
+      if (pickOverride !== undefined) {
+        if (pickOverride === '') return null
+        if (pickOverride === 'default') return defaultPath ?? homedir()
+        return pickOverride.startsWith('~/') ? join(homedir(), pickOverride.slice(2)) : pickOverride
+      }
+      if (!mainWindow || mainWindow.isDestroyed()) return null
+      const r = await dialog.showOpenDialog(mainWindow, {
+        title: 'Agregar a Favoritas',
+        buttonLabel: 'Agregar',
+        defaultPath: defaultPath ?? homedir(),
+        properties: ['openDirectory', 'createDirectory']
+      })
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    }
+  )
   // Avisos de Claude Code: notificación de macOS con el sonido por omisión. Un
   // clic trae la ventana y activa esa consola; sin clic, TermIA no se adelanta.
   app.on('did-become-active', () => dockBadge.reapply())

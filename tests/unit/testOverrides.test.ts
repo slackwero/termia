@@ -12,6 +12,13 @@ describe('testOverrides', () => {
     ).toEqual({ securityBin: '/s', gitlabBase: 'http://127.0.0.1:1', gitlabCallbackPort: 7999 })
     expect(testOverrides({ TERMIA_GITLAB_CALLBACK_PORT: 'x' }, true)).toEqual({})
   })
+  it('lee lo que se elige en el selector de carpetas, incluido Cancelar', () => {
+    expect(testOverrides({ TERMIA_PICK_FOLDER: '~/proyectos/otra' }, true)).toEqual({ pickFolder: '~/proyectos/otra' })
+    expect(testOverrides({ TERMIA_PICK_FOLDER: '' }, true)).toEqual({ pickFolder: '' })
+    expect(testOverrides({ TERMIA_PICK_FOLDER: 'default' }, true)).toEqual({ pickFolder: 'default' })
+    expect(testOverrides({ TERMIA_PICK_FOLDER: 'relativa' }, true)).toEqual({})
+    expect(testOverrides({ TERMIA_PICK_FOLDER: '/tmp/x' }, false)).toEqual({})
+  })
   it('lee el docker falso y las IPv4 de prueba', () => {
     expect(testOverrides({ TERMIA_DOCKER_BIN: '/d', TERMIA_LOCAL_ADDRESSES: '192.0.2.5, 192.0.2.6' }, true)).toEqual({
       dockerBin: '/d',
