@@ -81,12 +81,17 @@ test('colores de 24 bits, acentos y emoji', async () => {
   const { app, win } = await launch()
   await type(win, "printf '\\e[38;2;255;100;0mnaranja\\e[0m\\n'; echo \"año ñandú 🚀 fin\"\n")
   await expect(win.locator(ROWS)).toContainText('año ñandú 🚀 fin')
-  const color = await win
-    .locator(`${ROWS} span`)
-    .filter({ hasText: /^naranja$/ })
-    .first()
-    .evaluate((el) => getComputedStyle(el).color)
-  expect(color).toBe('rgb(255, 100, 0)')
+  // xterm.js puede redibujar la fila entre encontrarla y leerla (un nodo suelto
+  // da un color vacío): se reintenta hasta leerla entera.
+  await expect
+    .poll(() =>
+      win
+        .locator(`${ROWS} span`)
+        .filter({ hasText: /^naranja$/ })
+        .first()
+        .evaluate((el) => getComputedStyle(el).color)
+    )
+    .toBe('rgb(255, 100, 0)')
   await win.screenshot({ path: join(SHOTS, 'colores.png') })
   await close(app)
 })
