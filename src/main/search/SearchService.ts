@@ -17,6 +17,24 @@ export interface SearchServiceDeps {
 }
 
 const MAX_STDERR = 8192
+
+// Lo que dice rg cuando la expresión no sirve: un error de sintaxis, un \n
+// literal sin --multiline o una expresión que pasa de su tamaño máximo.
+const REGEX_ERRORS = [/regex parse error/i, /error parsing regex/i, /not allowed in a regex/i, /size limit/i]
+// La línea de error de un archivo: «rg: ./ruta: motivo». rg busca en `.`, así que
+// toda ruta empieza con «./» (o es «.»), y esa ruta puede decir cualquier cosa.
+const FILE_ERROR = /^rg: \.(\/|:)/
+
+// Si rg rechazó la expresión. Se miran solo sus mensajes propios, descartando
+// antes los errores de archivos: un «./regex/cerrado.txt: Permission denied» no
+// es una expresión inválida.
+export function isRegexError(stderr: string): boolean {
+  const own = stderr
+    .split('\n')
+    .filter((line) => !FILE_ERROR.test(line))
+    .join('\n')
+  return REGEX_ERRORS.some((re) => re.test(own))
+}
 // Una línea de `--json` más larga que esto (una línea minificada con muchas
 // coincidencias, por ejemplo) se descarta sin juntarla ni procesarla: solo se cuenta.
 // Se mide sobre el JSON, que suma unos 60 bytes por coincidencia: con una búsqueda
@@ -151,9 +169,8 @@ export class SearchService {
           child.on('close', (code: number | null) => {
             if (done) return
             endLine()
-            // Cualquier error de expresión regular de rg (sintaxis, un \n literal...) lo
-            // nombra con «regex» en stderr.
-            if (code === 2 && /regex/i.test(stderr)) return entry.finish({ status: 'invalid-regex' })
+            // Con la búsqueda literal (-F) no hay expresión que pueda ser inválida.
+            if (code === 2 && r.regex && isRegexError(stderr)) return entry.finish({ status: 'invalid-regex' })
             // Sin código (lo mató una señal externa) o con uno que rg no usa: falló.
             if (code === null || code > 2) return entry.finish({ status: 'failed' })
             // Otro 2 (un archivo ilegible, por ejemplo) no impide entregar lo hallado;

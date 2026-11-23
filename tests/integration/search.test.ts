@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -40,6 +40,32 @@ describe('búsqueda con el ripgrep real', () => {
     mkdirSync(dir)
     writeFileSync(join(dir, 'a.txt'), '(foo\n')
     expect(await buscar(dir, '(foo', true)).toEqual({ status: 'invalid-regex' })
+  })
+
+  it('un archivo ilegible dentro de una carpeta «regex» no se toma por una expresión inválida: se entrega lo hallado', async () => {
+    const dir = join(base, 'ilegible')
+    mkdirSync(join(dir, 'regex'), { recursive: true })
+    writeFileSync(join(dir, 'a.txt'), 'hola\n')
+    const cerrado = join(dir, 'regex', 'cerrado.txt')
+    writeFileSync(cerrado, 'hola\n')
+    chmodSync(cerrado, 0o000)
+    try {
+      // rg sale con código 2 y dice en stderr «rg: ./regex/cerrado.txt: Permission denied».
+      for (const regex of [true, false]) {
+        const r = await buscar(dir, 'hola', regex)
+        expect(r, `regex=${regex}`).toMatchObject({ status: 'ok', total: 1 })
+        if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['a.txt'])
+      }
+    } finally {
+      chmodSync(cerrado, 0o644)
+    }
+  })
+
+  it('una expresión que pasa del tamaño máximo de rg da invalid-regex', async () => {
+    const dir = join(base, 'enorme')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'a.txt'), 'x\n')
+    expect(await buscar(dir, 'x{99999}{99999}', true)).toEqual({ status: 'invalid-regex' })
   })
 
   it('con búsqueda literal «(foo» encuentra el texto', async () => {

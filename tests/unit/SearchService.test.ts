@@ -106,6 +106,54 @@ describe('SearchService', () => {
     expect(await p).toEqual({ status: 'invalid-regex' })
   })
 
+  it('el error de rg por pasar el tamaño máximo de la expresión da invalid-regex', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', { ...req, regex: true, query: 'x{99999}{99999}' })
+    await esperarSpawn(spawn)
+    hijo.stderr.write('rg: compiled regex exceeds size limit of 104857600\n')
+    hijo.end(2)
+    expect(await p).toEqual({ status: 'invalid-regex' })
+  })
+
+  it('con .* encendido, un archivo ilegible dentro de una carpeta «regex» no se toma por una expresión inválida', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', { ...req, regex: true })
+    await esperarSpawn(spawn)
+    hijo.stdout.write(lineaJson('./a.txt', 'hola\n', [[0, 4]]))
+    hijo.stderr.write('rg: ./regex/cerrado.txt: Permission denied (os error 13)\n')
+    hijo.end(2)
+    expect(await p).toMatchObject({ status: 'ok', total: 1 })
+  })
+
+  it('una ruta con las palabras de un error de rg sigue siendo el error de un archivo, no de la expresión', async () => {
+    for (const ruta of ['./regex parse error.txt', './error parsing regex/a.txt', './not allowed in a regex.md', './size limit/b.txt']) {
+      const { servicio, hijo, spawn } = crear()
+      const p = servicio.search('1', { ...req, regex: true })
+      await esperarSpawn(spawn)
+      hijo.stdout.write(lineaJson('./a.txt', 'hola\n', [[0, 4]]))
+      hijo.stderr.write(`rg: ${ruta}: Permission denied (os error 13)\n`)
+      hijo.end(2)
+      expect(await p, ruta).toMatchObject({ status: 'ok', total: 1 })
+    }
+  })
+
+  it('con .* apagado nunca da invalid-regex: la búsqueda es literal', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    hijo.stdout.write(lineaJson('./a.txt', 'hola\n', [[0, 4]]))
+    hijo.stderr.write('rg: ./regex/cerrado.txt: Permission denied (os error 13)\n')
+    hijo.end(2)
+    expect(await p).toMatchObject({ status: 'ok', total: 1 })
+
+    const otra = crear()
+    const q = otra.servicio.search('2', req)
+    await esperarSpawn(otra.spawn)
+    otra.hijo.stderr.write('rg: regex parse error:\n    (?:x)\nerror: algo\n')
+    otra.hijo.end(2)
+    expect(await q).toEqual({ status: 'failed' })
+  })
+
   it('un close con código null (señal externa) da failed, no ok vacío', async () => {
     const { servicio, hijo, spawn } = crear()
     const p = servicio.search('1', req)
