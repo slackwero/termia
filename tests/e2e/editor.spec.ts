@@ -229,8 +229,13 @@ test('pasar a la consola y volver conserva el cursor, lo escrito sin guardar y e
     await openFile(win, 'largo.ts')
     await expect(win.locator(LINES).first()).toBeVisible()
     const scroller = win.locator(`${EDITOR} .cm-scroller`)
-    await scroller.evaluate((el) => (el.scrollTop = 3000))
-    await expect.poll(() => win.locator(`${EDITOR} .cm-line`, { hasText: 'const linea200 ' }).count()).toBe(1)
+    // Se baja hasta que la línea 200 queda arriba de todo.
+    await scroller.evaluate((el) => {
+      const height = el.querySelector('.cm-line')?.getBoundingClientRect().height ?? 0
+      el.scrollTop = 199 * height
+    })
+    const linea200 = win.locator(`${EDITOR} .cm-line`, { hasText: /^const linea200 = 200$/ })
+    await expect(linea200).toBeInViewport()
     const top = await scroller.evaluate((el) => el.scrollTop)
     expect(top).toBeGreaterThan(1000)
     await win.locator(CONSOLE_TABS).locator('.tab__label').click()
@@ -238,6 +243,10 @@ test('pasar a la consola y volver conserva el cursor, lo escrito sin guardar y e
     await expect
       .poll(() => win.locator(`${EDITOR} .cm-scroller`).evaluate((el, before) => Math.abs(el.scrollTop - before) <= 2, top))
       .toBe(true)
+    // Y se dibujan las líneas de esa zona, no solo el número del desplazamiento:
+    // la línea 200 está en la página y a la vista dentro del editor.
+    await expect(linea200).toHaveCount(1)
+    await expect(linea200).toBeInViewport()
   } finally {
     await closeApp(app)
   }
