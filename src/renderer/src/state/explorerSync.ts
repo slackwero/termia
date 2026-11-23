@@ -1,13 +1,15 @@
 import type { DirListing } from '../../../shared/files'
 import { isTooBroad } from '../../../shared/rootRules'
 import { diskHashOf, editorsVersion, subscribeEditors } from '../editor/registry'
-import { subscribeTrees, treeFor, updateTree, visibleDirs, watchSetFor, withEntries, type TreeState } from './explorerState'
+import { subscribeTrees, treeFor, updateTree, visibleDirs, watchSetFor, withDenied, withEntries, type TreeState } from './explorerState'
 import { appStore, panelRootOf, type AppState, type EditorTab } from './store'
 
-// El proceso principal reconoce las carpetas de las consolas con una consulta
-// que guarda 2 s: justo después de un `cd`, la raíz nueva puede llegar negada.
-// Se reintenta a estos intervalos mientras la carpeta siga a la vista.
-const RETRY_MS = [300, 1000, 2500]
+// El proceso principal recalcula las carpetas de las consolas cuando le piden
+// una que no conoce, así que una raíz recién abierta llega permitida. Por si la
+// pidió justo mientras otra consulta estaba en curso, se reintenta una sola vez,
+// pasado este tiempo, mientras la carpeta siga a la vista. Si la raíz sigue
+// negada, el árbol lo dice.
+const RETRY_MS = 500
 
 // La raíz del árbol que se ve: el panel abierto en el Explorador, sobre una
 // carpeta que no es demasiado amplia. null si no se ve ningún árbol.
@@ -43,16 +45,24 @@ async function loadDir(root: string, rel: string, attempt = 0): Promise<void> {
   if (requests.get(k) !== n) return
   if (listing.status === 'ok') {
     const entries = listing.entries
-    updateTree(root, (s) => withEntries(s, rel, entries))
+    const wasDenied = rel === '' && treeFor(root).denied
+    updateTree(root, (s) => withEntries(rel === '' ? withDenied(s, false) : s, rel, entries))
     // Si antes se negó, la vigilancia también se pudo haber negado: se reenvía.
-    if (attempt > 0) resendWatch()
+    if (attempt > 0 || wasDenied) resendWatch()
   } else if (listing.status === 'missing') {
     updateTree(root, (s) => withEntries(s, rel, null))
-  } else if (attempt < RETRY_MS.length) {
+  } else if (attempt === 0) {
     setTimeout(() => {
-      if (shown.has(k) && requests.get(k) === n) void loadDir(root, rel, attempt + 1)
-    }, RETRY_MS[attempt])
+      if (shown.has(k) && requests.get(k) === n) void loadDir(root, rel, 1)
+    }, RETRY_MS)
+  } else if (rel === '') {
+    updateTree(root, (s) => withDenied(s, true))
   }
+}
+
+// «Reintentar» del árbol negado: vuelve a pedir la raíz.
+export function retryRoot(root: string): void {
+  void loadDir(root, '', 1)
 }
 
 function sync(): void {

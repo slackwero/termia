@@ -77,6 +77,92 @@ describe('RootRegistry', () => {
     await reg.isAllowed('/Users/u/proyectos/app')
     expect(shellCwds).toHaveBeenCalledTimes(2)
   })
+
+  // Una consola que se abre o hace cd a otra carpeta: shellCwds cambia de respuesta.
+  function crearMovil(now: () => number) {
+    let cwd = '/Users/u/proyectos/app'
+    const shellCwds = vi.fn(async (pids: number[]) => new Map(pids.map((p) => [p, cwd])))
+    const reg = new RootRegistry({
+      shellPids: () => new Map([['c1', 100]]),
+      shellCwds,
+      projectRoot: async () => null,
+      home: HOME,
+      now
+    })
+    return { reg, shellCwds, irA: (c: string) => (cwd = c) }
+  }
+
+  it('una raíz que falta en lo calculado hace recalcular si eso tiene más de 250 ms: una consola nueva no espera 2 s', async () => {
+    let t = 0
+    const { reg, shellCwds, irA } = crearMovil(() => t)
+    expect(await reg.isAllowed('/Users/u/proyectos/app')).toBe(true)
+    irA('/Users/u/proyectos/otro')
+    // Recién calculado: una raíz que falta no vuelve a lanzar lsof.
+    t = 100
+    expect(await reg.isAllowed('/Users/u/proyectos/otro')).toBe(false)
+    expect(shellCwds).toHaveBeenCalledTimes(1)
+    // Pasados 250 ms, sí: y la raíz nueva se permite enseguida.
+    t = 300
+    expect(await reg.isAllowed('/Users/u/proyectos/otro')).toBe(true)
+    expect(shellCwds).toHaveBeenCalledTimes(2)
+    // Lo recalculado vuelve a servir para las siguientes.
+    t = 400
+    expect(await reg.isAllowed('/Users/u/proyectos/otro')).toBe(true)
+    expect(shellCwds).toHaveBeenCalledTimes(2)
+  })
+
+  it('la negativa no se guarda: una raíz negada se vuelve a consultar, a lo sumo una vez cada 250 ms', async () => {
+    let t = 0
+    const { reg, shellCwds } = crearMovil(() => t)
+    await reg.isAllowed('/Users/u/proyectos/app')
+    t = 300
+    expect(await reg.isAllowed('/Users/u/nada')).toBe(false)
+    expect(shellCwds).toHaveBeenCalledTimes(2)
+    t = 400
+    expect(await reg.isAllowed('/Users/u/nada')).toBe(false)
+    expect(shellCwds).toHaveBeenCalledTimes(2)
+    t = 600
+    expect(await reg.isAllowed('/Users/u/nada')).toBe(false)
+    expect(shellCwds).toHaveBeenCalledTimes(3)
+  })
+
+  it('si lsof falla al recalcular, la consulta siguiente lo vuelve a intentar y la raíz se permite', async () => {
+    let t = 0
+    const { reg, shellCwds, irA } = crearMovil(() => t)
+    await reg.isAllowed('/Users/u/proyectos/app')
+    irA('/Users/u/proyectos/otro')
+    shellCwds.mockRejectedValueOnce(new Error('lsof falló'))
+    t = 300
+    expect(await reg.isAllowed('/Users/u/proyectos/otro')).toBe(false)
+    t = 310
+    expect(await reg.isAllowed('/Users/u/proyectos/otro')).toBe(true)
+    expect(shellCwds).toHaveBeenCalledTimes(3)
+  })
+
+  it('varias consultas a la vez comparten un solo lsof, al principio y al recalcular por una raíz que falta', async () => {
+    let t = 0
+    const { reg, shellCwds, irA } = crearMovil(() => t)
+    let soltar: () => void = () => {}
+    const lento = (cwd: string) => async (pids: number[]) => {
+      await new Promise<void>((r) => (soltar = r))
+      return new Map(pids.map((p) => [p, cwd]))
+    }
+    shellCwds.mockImplementationOnce(lento('/Users/u/proyectos/app'))
+    const primeras = Array.from({ length: 5 }, () => reg.isAllowed('/Users/u/proyectos/app'))
+    await vi.waitFor(() => expect(shellCwds).toHaveBeenCalledTimes(1))
+    soltar()
+    expect(await Promise.all(primeras)).toEqual([true, true, true, true, true])
+    expect(shellCwds).toHaveBeenCalledTimes(1)
+
+    irA('/Users/u/proyectos/otro')
+    shellCwds.mockImplementationOnce(lento('/Users/u/proyectos/otro'))
+    t = 300
+    const otras = Array.from({ length: 5 }, () => reg.isAllowed('/Users/u/proyectos/otro'))
+    await vi.waitFor(() => expect(shellCwds).toHaveBeenCalledTimes(2))
+    soltar()
+    expect(await Promise.all(otras)).toEqual([true, true, true, true, true])
+    expect(shellCwds).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('RootRegistry con enlaces simbólicos reales', () => {

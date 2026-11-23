@@ -5,8 +5,8 @@ import type { EditorTab } from './store'
 // El árbol del explorador de un proyecto. Las rutas son relativas a `root`, con
 // `/` entre partes; la raíz misma es ''. `expanded` guarda lo desplegado, aunque
 // quede dentro de una carpeta plegada, y `entries` lo listado de cada carpeta,
-// ya ordenado.
-export type TreeState = { root: string; expanded: Set<string>; entries: Map<string, DirEntry[]> }
+// ya ordenado. `denied`: el proceso principal siguió negando la raíz.
+export type TreeState = { root: string; expanded: Set<string>; entries: Map<string, DirEntry[]>; denied: boolean }
 
 export interface TreeRow {
   rel: string
@@ -25,7 +25,11 @@ export function absPath(root: string, rel: string): string {
 
 // Un árbol nuevo: la raíz desplegada y nada listado todavía.
 export function newTree(root: string): TreeState {
-  return { root, expanded: new Set(['']), entries: new Map() }
+  return { root, expanded: new Set(['']), entries: new Map(), denied: false }
+}
+
+export function withDenied(s: TreeState, denied: boolean): TreeState {
+  return s.denied === denied ? s : { ...s, denied }
 }
 
 export function withExpanded(s: TreeState, rel: string, on: boolean): TreeState {

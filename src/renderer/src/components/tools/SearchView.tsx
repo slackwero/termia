@@ -8,9 +8,10 @@ import { lineSegments } from './searchSegments'
 
 // La pausa tras cada tecla antes de buscar.
 const DEBOUNCE_MS = 250
-// Reintentos ante «carpeta no permitida» (el proceso principal refresca cada 2 s).
-const RETRIES = 4
-const RETRY_MS = 700
+// Ante «carpeta no permitida» se reintenta una sola vez, pasado este tiempo: el
+// proceso principal recalcula las carpetas de las consolas cuando le piden una
+// que no conoce, y el reintento cubre la que pidió justo durante otro cálculo.
+const RETRY_MS = 500
 
 let searchSeq = 0
 // El último pedido de foco ya atendido.
@@ -20,7 +21,7 @@ const MESSAGES: Record<'invalid-regex' | 'timeout' | 'no-rg' | 'not-allowed' | '
   'invalid-regex': 'La expresión regular no es válida.',
   timeout: `La búsqueda tardó más de ${SEARCH_TIMEOUT_MS / 1000} s y se cortó. Afina lo que buscas.`,
   'no-rg': 'No se encontró ripgrep: la búsqueda no está disponible.',
-  'not-allowed': 'TermIA no puede buscar en esta carpeta.',
+  'not-allowed': 'TermIA no puede buscar en esta carpeta: no es la de ninguna consola abierta.',
   'too-broad': 'Abre una consola dentro de una carpeta de proyecto.'
 }
 
@@ -68,9 +69,9 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
         (r) => {
           // Una respuesta de una búsqueda vieja o cancelada se descarta.
           if (stale || id !== mine || r.status === 'canceled') return
-          // El proceso principal tarda un instante en enterarse de la carpeta de
-          // una consola recién cambiada: se reintenta antes de rendirse.
-          if (r.status === 'not-allowed' && attempt < RETRIES) {
+          // Una carpeta recién cambiada pudo pedirse durante otro cálculo: se
+          // reintenta una vez antes de decir que no se puede buscar.
+          if (r.status === 'not-allowed' && attempt === 1) {
             timer = setTimeout(() => run(attempt + 1), RETRY_MS)
             return
           }

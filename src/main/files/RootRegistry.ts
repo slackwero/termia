@@ -12,6 +12,10 @@ export interface RootRegistryDeps {
 }
 
 const CACHE_MS = 2000
+// Una raíz que no está en lo calculado hace recalcular si eso tiene más de
+// esto: una consola recién abierta, o que acaba de hacer cd, se permite
+// enseguida. Así una raíz negada lanza a lo sumo un lsof cada 250 ms.
+const MISS_REFRESH_MS = 250
 
 // Ruta canónica: resuelve enlaces simbólicos y mayúsculas. Si la carpeta no
 // existe (o no se puede resolver) se queda con la ruta normalizada.
@@ -30,6 +34,8 @@ async function canonica(ruta: string): Promise<string> {
 export class RootRegistry {
   private readonly pinned = new Set<string>()
   private cache: { at: number; roots: Set<string> } | null = null
+  // El cálculo en curso: las consultas que llegan mientras tanto lo comparten.
+  private computing: Promise<Set<string> | null> | null = null
   private readonly now: () => number
 
   constructor(private readonly deps: RootRegistryDeps) {
@@ -51,19 +57,32 @@ export class RootRegistry {
     const r = await canonica(root)
     if (isTooBroad(r, await canonica(this.deps.home))) return false
     if (this.pinned.has(r)) return true
-    return (await this.liveRoots()).has(r)
+    const cached = this.cache && this.now() - this.cache.at < CACHE_MS ? this.cache : null
+    if (cached?.roots.has(r)) return true
+    // Sin caché, vencida o vieja de más de 250 ms: se recalcula una vez. Una
+    // negativa nunca se guarda: solo lo calculado desde las shells vivas.
+    if (cached && this.now() - cached.at < MISS_REFRESH_MS) return false
+    return (await this.refresh())?.has(r) ?? false
   }
 
-  private async liveRoots(): Promise<Set<string>> {
+  // Recalcula las raíces de las shells vivas. Una sola consulta a la vez: las
+  // demás esperan esa. Si falla devuelve null y no se guarda nada, así la
+  // siguiente vuelve a intentar.
+  private refresh(): Promise<Set<string> | null> {
+    this.computing ??= this.compute().finally(() => {
+      this.computing = null
+    })
+    return this.computing
+  }
+
+  private async compute(): Promise<Set<string> | null> {
     const t = this.now()
-    if (this.cache && t - this.cache.at < CACHE_MS) return this.cache.roots
     const pids = [...this.deps.shellPids().values()]
     let cwds: Map<number, string>
     try {
       cwds = pids.length > 0 ? await this.deps.shellCwds(pids) : new Map<number, string>()
     } catch {
-      // Una consulta fallida no se guarda en caché: se reintenta en la siguiente.
-      return new Set()
+      return null
     }
     const roots = new Set<string>()
     for (const cwd of cwds.values()) {

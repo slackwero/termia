@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { absPath, updateTree, useTree, visibleRows, withExpanded, type TreeRow } from '../../state/explorerState'
+import { retryRoot } from '../../state/explorerSync'
 import { appStore, useAppState } from '../../state/store'
 import { clampMenuPosition } from '../routes/menuPosition'
 import { FileIcon } from './fileIcons'
@@ -296,6 +297,14 @@ export function Explorer({ root }: { root: string }): React.JSX.Element {
             )
           })}
         </div>
+        {tree.denied && (
+          <div className="explorer__denied" data-testid="explorer-denied" role="status">
+            <p>TermIA no puede mostrar esta carpeta: no es la de ninguna consola abierta.</p>
+            <button className="button button--small" onClick={() => retryRoot(root)}>
+              Reintentar
+            </button>
+          </div>
+        )}
       </div>
       {menu && createPortal(<ExplorerMenu root={root} row={menu.row} x={menu.x} y={menu.y} onClose={closeMenu} />, document.body)}
     </>

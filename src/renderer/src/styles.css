@@ -1752,6 +1752,17 @@ button {
   font-size: 13px;
 }
 
+.explorer__denied {
+  padding: 8px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.explorer__denied p {
+  margin: 0 0 8px;
+}
+
 .explorer__rows {
   position: relative;
 }
