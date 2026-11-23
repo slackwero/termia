@@ -8,20 +8,26 @@ export interface FileWatcherDeps {
   readHash: (root: string, rel: string) => Promise<string | null>
   emit: (e: FilesChange) => void
   debounceMs?: number
+  maxWaitMs?: number
 }
 
-interface DirWatch {
+// Los eventos que esperan para avisar: `timer` vence tras la calma y
+// `deadline`, a la espera máxima desde el primero.
+interface Pending {
+  timer: ReturnType<typeof setTimeout> | null
+  deadline: ReturnType<typeof setTimeout> | null
+}
+
+interface DirWatch extends Pending {
   root: string
   rel: string
   handle: FSWatcher
-  timer: ReturnType<typeof setTimeout> | null
 }
 
-interface FileEntry {
+interface FileEntry extends Pending {
   root: string
   rel: string
   known: string | null
-  timer: ReturnType<typeof setTimeout> | null
 }
 
 interface ParentWatch {
@@ -33,8 +39,10 @@ const SEP = '\0'
 
 // Vigila lo que la interfaz tiene a la vista: las carpetas abiertas del árbol y
 // los archivos abiertos en el editor. Un watcher por carpeta (sin recursión) y
-// los eventos se juntan 150 ms. Un archivo solo avisa si su contenido cambió
-// de verdad, así que guardar desde TermIA no provoca una recarga.
+// los eventos se juntan hasta 150 ms de calma, pero nunca más de 500 ms desde
+// el primero: un archivo que se escribe sin pausa (un registro) no deja ciega
+// a la vigilancia. Un archivo solo avisa si su contenido cambió de verdad, así
+// que guardar desde TermIA no provoca una recarga.
 //
 // Un archivo se vigila por su carpeta y no por sí mismo: un guardado atómico
 // (escribir un temporal y renombrarlo) cambia el inodo y dejaría ciego a un
@@ -43,9 +51,11 @@ export class FileWatcher {
   private readonly dirs = new Map<string, DirWatch>()
   private readonly parents = new Map<string, ParentWatch>()
   private readonly debounceMs: number
+  private readonly maxWaitMs: number
 
   constructor(private readonly deps: FileWatcherDeps) {
     this.debounceMs = deps.debounceMs ?? 150
+    this.maxWaitMs = deps.maxWaitMs ?? 500
   }
 
   set(desired: WatchSet): void {
@@ -76,7 +86,7 @@ export class FileWatcher {
       const group = wantFiles.get(key)
       for (const [rel, entry] of p.files) {
         if (group?.has(rel)) continue
-        if (entry.timer) clearTimeout(entry.timer)
+        this.cancel(entry)
         p.files.delete(rel)
       }
       if (!group) {
@@ -96,7 +106,7 @@ export class FileWatcher {
         const existing = p.files.get(rel)
         // El hash de la interfaz es la referencia más reciente: se adopta.
         if (existing) existing.known = f.hash
-        else p.files.set(rel, { root: f.root, rel, known: f.hash, timer: null })
+        else p.files.set(rel, { root: f.root, rel, known: f.hash, timer: null, deadline: null })
       }
     }
   }
@@ -105,15 +115,34 @@ export class FileWatcher {
     for (const d of this.dirs.values()) this.closeDir(d)
     this.dirs.clear()
     for (const p of this.parents.values()) {
-      for (const e of p.files.values()) if (e.timer) clearTimeout(e.timer)
+      for (const e of p.files.values()) this.cancel(e)
       p.handle.close()
     }
     this.parents.clear()
   }
 
   private closeDir(d: DirWatch): void {
-    if (d.timer) clearTimeout(d.timer)
+    this.cancel(d)
     d.handle.close()
+  }
+
+  // Un evento más: avisa tras la calma, o al cumplirse la espera máxima desde
+  // el primero, lo que llegue antes.
+  private bump(p: Pending, fire: () => void): void {
+    const run = (): void => {
+      this.cancel(p)
+      fire()
+    }
+    if (p.timer) clearTimeout(p.timer)
+    p.timer = setTimeout(run, this.debounceMs)
+    p.deadline ??= setTimeout(run, this.maxWaitMs)
+  }
+
+  private cancel(p: Pending): void {
+    if (p.timer) clearTimeout(p.timer)
+    if (p.deadline) clearTimeout(p.deadline)
+    p.timer = null
+    p.deadline = null
   }
 
   private open(root: string, rel: string, onEvent: (name: string | null) => void): FSWatcher | null {
@@ -131,14 +160,8 @@ export class FileWatcher {
   }
 
   private openDir(root: string, rel: string): DirWatch | null {
-    const d: DirWatch = { root, rel, handle: null as never, timer: null }
-    const handle = this.open(root, rel, () => {
-      if (d.timer) clearTimeout(d.timer)
-      d.timer = setTimeout(() => {
-        d.timer = null
-        this.deps.emit({ root, rel, kind: 'dir' })
-      }, this.debounceMs)
-    })
+    const d: DirWatch = { root, rel, handle: null as never, timer: null, deadline: null }
+    const handle = this.open(root, rel, () => this.bump(d, () => this.deps.emit({ root, rel, kind: 'dir' })))
     if (!handle) return null
     d.handle = handle
     return d
@@ -157,11 +180,7 @@ export class FileWatcher {
   }
 
   private schedule(p: ParentWatch, entry: FileEntry): void {
-    if (entry.timer) clearTimeout(entry.timer)
-    entry.timer = setTimeout(() => {
-      entry.timer = null
-      void this.check(p, entry)
-    }, this.debounceMs)
+    this.bump(entry, () => void this.check(p, entry))
   }
 
   private async check(p: ParentWatch, entry: FileEntry): Promise<void> {

@@ -41,6 +41,39 @@ describe('FileWatcher', () => {
     expect(emitidos).toEqual([{ root: '/p', rel: 'src', kind: 'dir' }])
   })
 
+  it('una carpeta con eventos cada 100 ms sin pausa emite igual, a los 500 ms del primero como mucho', async () => {
+    const { fw, abiertos, emitidos } = crear()
+    fw.set({ root: '/p', dirs: [''], files: [] })
+    // Un archivo que se escribe sin parar (un registro): nunca hay 150 ms de calma.
+    for (let i = 0; i < 5; i++) {
+      abiertos[0]!.listener('change', 'registro.log')
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    abiertos[0]!.listener('change', 'registro.log')
+    await vi.advanceTimersByTimeAsync(0)
+    // t = 500: se cumple la espera máxima desde el primer evento.
+    expect(emitidos).toEqual([{ root: '/p', rel: '', kind: 'dir' }])
+    // Y sigue: con los eventos de siempre, otra vez a los 500 ms.
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(100)
+      abiertos[0]!.listener('change', 'registro.log')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(emitidos).toHaveLength(2)
+  })
+
+  it('un archivo abierto que se escribe sin pausa también avisa a los 500 ms como mucho', async () => {
+    let n = 0
+    const { fw, abiertos, emitidos } = crear(async () => (++n).toString(16).padStart(64, '0'))
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'registro.log', hash: H1 }] })
+    for (let i = 0; i < 6; i++) {
+      abiertos[0]!.listener('change', 'registro.log')
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(emitidos).toHaveLength(1)
+    expect(emitidos[0]).toMatchObject({ root: '/p', rel: 'registro.log', kind: 'file' })
+  })
+
   it('la raíz del proyecto se vigila con la ruta vacía', async () => {
     const { fw, abiertos, emitidos } = crear()
     fw.set({ root: '/p', dirs: [''], files: [] })
