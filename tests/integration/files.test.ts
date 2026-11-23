@@ -1,16 +1,13 @@
-import { execFileSync } from 'node:child_process'
-import { watch } from 'node:fs'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { FileWatcher } from '../../src/main/files/FileWatcher'
-import type { FilesChange } from '../../src/shared/files'
-import { lsofCwds } from '../../src/main/files/RootRegistry'
-import { spawn } from 'node:child_process'
-import { FileService, gitIgnoredNames, hashOf } from '../../src/main/files/FileService'
-import type { RootRegistry } from '../../src/main/files/RootRegistry'
 import { runCommand } from '../../src/main/exec/run'
+import { FileService, gitIgnoredNames, hashOf } from '../../src/main/files/FileService'
+import { FileWatcher } from '../../src/main/files/FileWatcher'
+import { lsofCwds, type RootRegistry } from '../../src/main/files/RootRegistry'
+import type { FilesChange } from '../../src/shared/files'
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'termia-files-')))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
