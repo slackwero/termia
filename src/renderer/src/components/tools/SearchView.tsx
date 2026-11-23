@@ -5,6 +5,7 @@ import { FileIcon } from './fileIcons'
 import { countHits, searchNotes } from './searchNotes'
 import { lineSegments } from './searchSegments'
 import {
+  clickColumns,
   foldedIn,
   messageFor,
   runSearch,
@@ -151,18 +152,22 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
                       className="search__match"
                       data-testid="search-match"
                       data-line={m.line}
-                      onClick={() => {
-                        // Las columnas de la línea completa: el texto mostrado puede estar recortado.
-                        appStore.openFile(root, f.rel, {
-                          line: m.line,
-                          ...(m.columns ? { from: m.columns[0], to: m.columns[1] } : {})
-                        })
+                      onClick={(e) => {
+                        // La coincidencia en que se hizo clic (o la primera de la línea), con
+                        // las columnas de la línea completa: el texto mostrado puede estar recortado.
+                        const hit = (e.target as HTMLElement).closest('mark')?.getAttribute('data-range')
+                        const cols = clickColumns(m, hit === null || hit === undefined ? undefined : Number(hit))
+                        appStore.openFile(root, f.rel, { line: m.line, ...(cols ? { from: cols[0], to: cols[1] } : {}) })
                       }}
                     >
                       <span className="search__line">{m.line}</span>
                       <span className="search__text">
                         {lineSegments(m.text, m.ranges).map((s, j) =>
-                          s.hit ? <mark key={j}>{s.text}</mark> : <span key={j}>{s.text}</span>
+                          s.hit ? (
+                            <mark key={j} data-range={s.range}>
+                              {s.text}
+                            </mark>
+                          ) : <span key={j}>{s.text}</span>
                         )}
                       </span>
                     </button>

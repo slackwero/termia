@@ -5,7 +5,7 @@ import type { SearchFile } from '../../src/shared/search'
 // Un archivo con una línea por cada número de coincidencias dado.
 const archivo = (rel: string, ...hits: number[]): SearchFile => ({
   rel,
-  matches: hits.map((h, i) => ({ line: i + 1, text: 'x', ranges: [[0, 1]], hits: h, columns: [0, 1] }))
+  matches: hits.map((h, i) => ({ line: i + 1, text: 'x', ranges: [[0, 1]], rangeColumns: [[0, 1]], hits: h, columns: [0, 1] }))
 })
 
 describe('countHits', () => {

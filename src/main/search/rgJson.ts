@@ -56,7 +56,7 @@ interface Sub {
 // corta o, si no, MAX_LINE unidades alrededor de la primera coincidencia. Solo
 // se decodifica el tramo de bytes que contiene esa ventana y solo se procesan
 // las coincidencias que caen en él: el costo no depende del largo de la línea.
-function visibleLine(buf: Buffer, end: number, subs: Sub[]): { text: string; ranges: Array<[number, number]> } {
+function visibleLine(buf: Buffer, end: number, subs: Sub[]): { text: string; ranges: Array<[number, number]>; sources: Sub[] } {
   const clamp = (o: number): number => Math.max(0, Math.min(o, end))
   // Lo que empieza en el final de la línea (o después) no se ve.
   const visibles = subs.filter((x) => clamp(x.start) < end)
@@ -71,7 +71,7 @@ function visibleLine(buf: Buffer, end: number, subs: Sub[]): { text: string; ran
   const { text, index } = decodeWithOffsets(buf.subarray(from, to), [rel(b0), ...tramo.flatMap((x) => [rel(x.start), rel(x.end)])])
   const at = (o: number): number => index.get(rel(o)) ?? 0
   const ranges = tramo.map((x): [number, number] => [at(x.start), at(x.end)])
-  if (whole && text.length <= MAX_LINE) return { text, ranges }
+  if (whole && text.length <= MAX_LINE) return { text, ranges, sources: tramo }
 
   const first = at(b0)
   const rawFrom = Math.max(0, Math.min(first - CONTEXT_BEFORE, text.length - MAX_LINE))
@@ -79,12 +79,40 @@ function visibleLine(buf: Buffer, end: number, subs: Sub[]): { text: string; ran
   const prefix = from > 0 || winFrom > 0 ? ELLIPSIS : ''
   const suffix = to < end || winTo < text.length ? ELLIPSIS : ''
   const shifted: Array<[number, number]> = []
-  for (const [a, b] of ranges) {
+  const sources: Sub[] = []
+  ranges.forEach(([a, b], i) => {
     // Lo que queda fuera de la ventana se descarta; lo que la cruza se acorta.
-    if (b <= winFrom || a >= winTo) continue
+    if (b <= winFrom || a >= winTo) return
     shifted.push([Math.max(a, winFrom) - winFrom + prefix.length, Math.min(b, winTo) - winFrom + prefix.length])
+    sources.push(tramo[i]!)
+  })
+  return { text: prefix + text.slice(winFrom, winTo) + suffix, ranges: shifted, sources }
+}
+
+// Las columnas (unidades de JS, sobre la línea completa) de cada coincidencia, en
+// una sola pasada: se decodifica solo lo que hay entre una y otra, así el costo
+// no crece con el largo de la línea por cada coincidencia.
+function columnsOf(buf: Buffer, end: number, subs: Sub[]): Array<[number, number]> {
+  const clamp = (o: number): number => Math.max(0, Math.min(o, end))
+  const out: Array<[number, number]> = []
+  let bytePos = 0
+  let col = 0
+  for (const x of subs) {
+    const a = clamp(x.start)
+    const b = Math.max(a, clamp(x.end))
+    if (a < bytePos) {
+      // Fuera de orden o solapada (rg no las da así): se calcula desde el inicio.
+      const c = buf.toString('utf8', 0, a).length
+      out.push([c, c + buf.toString('utf8', a, b).length])
+      continue
+    }
+    col += buf.toString('utf8', bytePos, a).length
+    const len = buf.toString('utf8', a, b).length
+    out.push([col, col + len])
+    col += len
+    bytePos = b
   }
-  return { text: prefix + text.slice(winFrom, winTo) + suffix, ranges: shifted }
+  return out
 }
 
 export interface RgJsonResult {
@@ -157,7 +185,7 @@ export class RgJsonCollector {
       const col = lineBytes.toString('utf8', 0, a).length
       columns = [col, col + lineBytes.toString('utf8', a, b).length]
     }
-    const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges, hits, columns }
+    const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges, rangeColumns: columnsOf(lineBytes, end, t.sources), hits, columns }
 
     const rel = path.replace(/^\.\//, '')
     let file = this.byFile.get(rel)

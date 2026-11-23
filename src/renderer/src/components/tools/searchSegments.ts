@@ -7,6 +7,8 @@ import { pairSafeCut } from '../../../../shared/surrogates'
 export interface LineSegment {
   text: string
   hit: boolean
+  // En un trozo marcado, el índice de su rango en el arreglo `ranges` recibido.
+  range?: number
 }
 
 // Cuánto se deja a cada lado de la primera coincidencia al recortar.
@@ -30,16 +32,17 @@ export function lineSegments(text: string, ranges: Array<[number, number]>): Lin
   }
 
   const out: LineSegment[] = []
-  const push = (t: string, hit: boolean): void => {
-    if (t !== '') out.push({ text: t, hit })
+  const push = (t: string, hit: boolean, range?: number): void => {
+    if (t !== '') out.push(range === undefined ? { text: t, hit } : { text: t, hit, range })
   }
   let pos = start
-  for (const [a, b] of [...ranges].sort((x, y) => x[0] - y[0])) {
+  const ordered = ranges.map((r, i) => ({ r, i })).sort((x, y) => x.r[0] - y.r[0])
+  for (const { r: [a, b], i } of ordered) {
     const from = Math.max(a, pos)
     const to = Math.min(b, end)
     if (to <= from) continue
     push(text.slice(pos, from), false)
-    push(text.slice(from, to), true)
+    push(text.slice(from, to), true, i)
     pos = to
   }
   push(text.slice(pos, end), false)

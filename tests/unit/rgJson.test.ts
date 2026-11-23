@@ -18,7 +18,7 @@ describe('parseRgJson', () => {
   it('agrupa por archivo, quita ./ y el salto de línea', () => {
     const r = parseRgJson([match('./src/a.ts', 3, 'hola mundo\n', [['mundo', 5, 10]])], 2000)
     expect(r).toEqual({
-      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]], hits: 1, columns: [5, 10] }] }],
+      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]], rangeColumns: [[5, 10]], hits: 1, columns: [5, 10] }] }],
       total: 1,
       truncated: false
     })
@@ -287,6 +287,36 @@ describe('parseRgJson', () => {
       expect(m.text).not.toMatch(SUELTA)
       // El rango sigue sobre la coincidencia.
       expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('foo')
+    })
+  })
+
+  describe('rangeColumns: las columnas de cada coincidencia, para que un clic elija la suya', () => {
+    it('una por rango, sobre la línea completa y en unidades de JS tras los acentos', () => {
+      const texto = 'ñandú foo y foo\n'
+      const a = Buffer.byteLength('ñandú ')
+      const b = Buffer.byteLength('ñandú foo y ')
+      const r = parseRgJson([match('./a.txt', 1, texto, [['foo', a, a + 3], ['foo', b, b + 3]])], 2000)
+      const m = r.files[0]!.matches[0]!
+      expect(m.ranges).toEqual([[6, 9], [12, 15]])
+      expect(m.rangeColumns).toEqual([[6, 9], [12, 15]])
+      expect(m.columns).toEqual([6, 9])
+    })
+
+    it('con la línea recortada, sigue alineada con los rangos que se ven pero con las columnas de la línea completa', () => {
+      const texto = 'a'.repeat(1000) + 'AGUJA' + 'b'.repeat(50) + 'AGUJA' + 'c'.repeat(1000) + '\n'
+      const r = parseRgJson([match('./a.txt', 1, texto, [['AGUJA', 1000, 1005], ['AGUJA', 1055, 1060]])], 2000)
+      const m = r.files[0]!.matches[0]!
+      expect(m.ranges).toHaveLength(2)
+      expect(m.rangeColumns).toEqual([[1000, 1005], [1055, 1060]])
+      for (const [x, y] of m.ranges) expect(m.text.slice(x, y)).toBe('AGUJA')
+    })
+
+    it('si el recorte deja fuera una coincidencia, su columna tampoco está', () => {
+      const texto = 'AGUJA' + 'b'.repeat(2000) + 'AGUJA' + '\n'
+      const r = parseRgJson([match('./a.txt', 1, texto, [['AGUJA', 0, 5], ['AGUJA', 2005, 2010]])], 2000)
+      const m = r.files[0]!.matches[0]!
+      expect(m.ranges).toHaveLength(1)
+      expect(m.rangeColumns).toEqual([[0, 5]])
     })
   })
 })

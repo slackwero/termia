@@ -8,6 +8,17 @@ describe('lineSegments', () => {
     expect(texts(lineSegments('Foo foo', [[0, 3], [4, 7]]))).toEqual(['[Foo]', ' ', '[foo]'])
   })
 
+  it('cada trozo marcado dice de qué rango viene, aunque haya sangría, rangos vacíos o rangos fuera del recorte', () => {
+    expect(lineSegments('Foo foo', [[0, 3], [4, 7]]).map((x) => x.range)).toEqual([0, undefined, 1])
+    // La sangría se quita pero el índice es el del arreglo original.
+    expect(lineSegments('    foo foo', [[4, 7], [8, 11]]).filter((x) => x.hit).map((x) => x.range)).toEqual([0, 1])
+    // Un rango vacío no es un trozo marcado y no se salta el índice del siguiente.
+    expect(lineSegments('a b', [[1, 1], [2, 3]]).filter((x) => x.hit).map((x) => x.range)).toEqual([1])
+    // Un rango fuera del recorte desaparece, y los demás conservan su índice.
+    const text = 'foo' + 'x'.repeat(500) + 'foo'
+    expect(lineSegments(text, [[0, 3], [503, 506]]).filter((x) => x.hit).map((x) => x.range)).toEqual([0])
+  })
+
   it('sin rangos devuelve la línea entera', () => {
     expect(lineSegments('hola', [])).toEqual([{ text: 'hola', hit: false }])
   })

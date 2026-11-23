@@ -14,6 +14,9 @@ export interface SearchMatch {
   text: string
   // Rangos en unidades de JS (UTF-16) sobre `text`.
   ranges: Array<[number, number]>
+  // Las columnas (desde 0, en unidades de JS) de cada rango de `ranges`, sobre la
+  // línea completa: un clic en una coincidencia abre la suya.
+  rangeColumns: Array<[number, number]>
   // Cuántas coincidencias de la línea cuentan para el tope: todas las que se
   // guardaron, aunque el recorte deje ver menos rangos.
   hits: number

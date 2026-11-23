@@ -4,6 +4,7 @@ import {
   DEBOUNCE_MS,
   FOCUS_FRESH_MS,
   RETRY_MS,
+  clickColumns,
   foldedIn,
   messageFor,
   runSearch,
@@ -194,5 +195,30 @@ describe('shouldApplyFocus', () => {
   })
   it('no atiende un pedido viejo que llega cuando el campo se monta mucho después', () => {
     expect(shouldApplyFocus({ focusSeq: 2, focusAt: 1000 }, 1, 1000 + FOCUS_FRESH_MS + 1)).toBe(false)
+  })
+})
+
+describe('clickColumns', () => {
+  const m = {
+    line: 1,
+    text: 'Foo foo',
+    ranges: [[0, 3], [4, 7]] as Array<[number, number]>,
+    rangeColumns: [[10, 13], [14, 17]] as Array<[number, number]>,
+    hits: 2,
+    columns: [10, 13] as [number, number]
+  }
+
+  it('un clic en la segunda coincidencia elige las columnas de la segunda, no las de la primera', () => {
+    expect(clickColumns(m, 1)).toEqual([14, 17])
+    expect(clickColumns(m, 0)).toEqual([10, 13])
+  })
+
+  it('un clic fuera de una coincidencia (o sin índice) elige la primera de la línea', () => {
+    expect(clickColumns(m, undefined)).toEqual([10, 13])
+    expect(clickColumns(m, 5)).toEqual([10, 13])
+  })
+
+  it('una línea sin columnas no selecciona nada', () => {
+    expect(clickColumns({ ...m, columns: null, rangeColumns: [] }, undefined)).toBeNull()
   })
 })

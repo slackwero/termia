@@ -1,4 +1,4 @@
-import { SEARCH_TIMEOUT_MS, type SearchRequest, type SearchResult } from '../../../../shared/search'
+import { SEARCH_TIMEOUT_MS, type SearchMatch, type SearchRequest, type SearchResult } from '../../../../shared/search'
 
 // El flujo de la búsqueda de la vista, sin React: así se prueba con
 // temporizadores falsos.
@@ -113,4 +113,11 @@ export function toggleFolded(folded: Folded | null, root: string, rel: string): 
 // y reciente. Un pedido viejo que nadie atendió (no había campo) se deja pasar.
 export function shouldApplyFocus(input: { focusSeq: number; focusAt: number }, focusedSeq: number, now: number): boolean {
   return input.focusSeq !== focusedSeq && now - input.focusAt <= FOCUS_FRESH_MS
+}
+
+// Las columnas que se seleccionan al abrir la línea de un resultado: las de la
+// coincidencia en que se hizo clic (su índice en `ranges`) o, si el clic fue en
+// otra parte de la línea, las de la primera.
+export function clickColumns(m: SearchMatch, range: number | undefined): [number, number] | null {
+  return (range !== undefined ? m.rangeColumns[range] : undefined) ?? m.columns
 }
