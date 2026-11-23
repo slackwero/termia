@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -58,6 +58,27 @@ describe('búsqueda con el ripgrep real', () => {
     const r = await buscar(dir, 'café', false, false)
     expect(r).toMatchObject({ status: 'ok', total: 1 })
     if (r.status === 'ok') expect(r.files[0]!.matches[0]!.ranges).toEqual([[6, 10]])
+  })
+
+  it('ignora la configuración de ripgrep del entorno: un --follow ahí no saca la búsqueda de la raíz por un enlace', async () => {
+    const dir = join(base, 'conf')
+    const fuera = join(base, 'conf-fuera')
+    mkdirSync(dir)
+    mkdirSync(fuera)
+    writeFileSync(join(fuera, 'secreto.txt'), 'aguja de fuera\n')
+    writeFileSync(join(dir, 'propio.txt'), 'aguja propia\n')
+    symlinkSync(fuera, join(dir, 'enlace'))
+    const config = join(base, 'ripgreprc')
+    writeFileSync(config, '--follow\n')
+    const conConfig = new SearchService({
+      rgPath,
+      roots,
+      home: '/nadie/home',
+      env: async () => ({ PATH: process.env.PATH ?? '/usr/bin:/bin', RIPGREP_CONFIG_PATH: config })
+    })
+    const r = await conConfig.search('conf', { root: dir, query: 'aguja', regex: false, caseSensitive: false })
+    expect(r.status).toBe('ok')
+    if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['propio.txt'])
   })
 
   it('un texto que parece opción se busca como texto', async () => {

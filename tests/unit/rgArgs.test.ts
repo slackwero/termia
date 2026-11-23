@@ -28,4 +28,10 @@ describe('rgArgs', () => {
     const args = rgArgs(base)
     expect(args).toEqual(expect.arrayContaining(['--json', '--hidden', '-g', '!.git', '--max-filesize', '2M']))
   })
+
+  it('no lee la configuración de ripgrep del usuario (RIPGREP_CONFIG_PATH): un --follow ahí sacaría la búsqueda de la raíz', () => {
+    const args = rgArgs(base)
+    expect(args).toContain('--no-config')
+    expect(args.indexOf('--no-config')).toBeLessThan(args.indexOf('--'))
+  })
 })
