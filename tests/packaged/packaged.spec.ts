@@ -8,6 +8,12 @@ import { NO_WINDOW_RESTORE } from '../support/electron'
 // inspección encendida para que Playwright pueda manejarla.
 const APP = resolve(__dirname, '../../release-test/mac-arm64/TermIA.app/Contents/MacOS/TermIA')
 const ROWS = '[data-testid="terminal"][data-active="true"] .xterm-rows'
+const ACTIVE_TAB = '[data-testid="tab"][data-active="true"]'
+// El nombre automático de la consola en la carpeta personal: «~ · <shell>». El
+// «~ · » lo pone la integración de shell al informar la carpeta; el nombre de la
+// shell es la de login de quien corre la prueba (la app la toma de su usuario,
+// no de SHELL, así que no se puede fijar desde aquí) y no se compara.
+const HOME_TAB_NAME = /~ · \S/
 
 // Entorno mínimo, como el que recibe una app abierta desde el Dock: sin LANG
 // y con un PATH que no trae Homebrew ni /usr/local/bin.
@@ -27,7 +33,7 @@ test('la app empaquetada arranca con la integración y el entorno de una termina
   })
   const win = await app.firstWindow()
   // El nombre automático prueba que la integración de shell se encontró dentro del paquete.
-  await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('~ · zsh')
+  await expect(win.locator(ACTIVE_TAB)).toContainText(HOME_TAB_NAME)
   await win.locator('[data-testid="terminal"][data-active="true"] .xterm-helper-textarea').focus()
   await win.keyboard.type('echo "L=$LANG P=$PATH"\n')
   await expect(win.locator(ROWS)).toContainText(/L=\w+\.UTF-8/)
@@ -60,7 +66,7 @@ test('la app empaquetada busca con ripgrep y abre y guarda un archivo', async ()
   })
   try {
     const win = await app.firstWindow()
-    await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('· zsh')
+    await expect(win.locator(ACTIVE_TAB)).toContainText(HOME_TAB_NAME)
     await win.locator('[data-testid="terminal"][data-active="true"] .xterm-helper-textarea').focus()
     // La consola está lista cuando responde, no cuando muestra cierto prompt (que
     // depende de la configuración de zsh de quien corre la prueba). La cuenta
