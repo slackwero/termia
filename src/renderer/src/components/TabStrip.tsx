@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../shared/naming'
-import { colorForProject, type PaletteColor } from '../../../shared/palette'
 import { claudeIndicator } from '../state/claude'
 import { secretsLabel, type ConsoleState } from '../state/consoleState'
-import { appStore, useAppState } from '../state/store'
+import { appStore, projectColorOf, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
 import { EditorTabLabel } from './EditorTabLabel'
 import { formatGitSummary } from './statusBarFormat'
@@ -12,7 +11,7 @@ import { SecretsMenu } from './SecretsMenu'
 
 const NO_PROJECT_COLOR = '#8A939E'
 
-function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overrides: Readonly<Record<string, PaletteColor>> }) {
+function Tab({ c, active, color }: { c: ConsoleState; active: boolean; color: string }) {
   const [editing, setEditing] = useState(false)
   const [secretsMenu, setSecretsMenu] = useState<{ x: number; y: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -37,7 +36,6 @@ function Tab({ c, active, overrides }: { c: ConsoleState; active: boolean; overr
     manualName: c.manualName,
     claudeTitle: c.claude?.title ?? null
   })
-  const color = c.project ? colorForProject(c.project.root, overrides) : NO_PROJECT_COLOR
   const claude = claudeIndicator(c.claude)
 
   const finish = (value: string | null): void => {
@@ -137,18 +135,27 @@ export function TabStrip(): React.JSX.Element {
   const editors = useAppState((s) => s.editors)
   const activeId = useAppState((s) => s.activeId)
   const activeEditorId = useAppState((s) => s.activeEditorId)
-  const overrides = useAppState((s) => s.colorOverrides)
+  const colorOverrides = useAppState((s) => s.colorOverrides)
+  const projectColors = useAppState((s) => s.projectColors)
+  const colorOf = (root: string): string => projectColorOf({ projectColors, colorOverrides }, root)
 
   return (
     <nav className="tabstrip" aria-label="Pestañas">
       {tabOrder.map((t) => {
         if (t.kind === 'console') {
           const c = consoles.find((x) => x.id === t.id)
-          return c ? <Tab key={`console:${c.id}`} c={c} active={activeEditorId === null && c.id === activeId} overrides={overrides} /> : null
+          return c ? (
+            <Tab
+              key={`console:${c.id}`}
+              c={c}
+              active={activeEditorId === null && c.id === activeId}
+              color={c.project ? colorOf(c.project.root) : NO_PROJECT_COLOR}
+            />
+          ) : null
         }
         const e = editors.find((x) => x.id === t.id)
         return e ? (
-          <EditorTabLabel key={`editor:${e.id}`} editor={e} active={e.id === activeEditorId} color={colorForProject(e.root, overrides)} />
+          <EditorTabLabel key={`editor:${e.id}`} editor={e} active={e.id === activeEditorId} color={colorOf(e.root)} />
         ) : null
       })}
       <button className="tab-new" aria-label="Nueva consola" onClick={() => void appStore.addConsoleNextToActive()}>

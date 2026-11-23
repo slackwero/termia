@@ -1,8 +1,7 @@
 import { composeTabName } from '../../../../shared/naming'
-import { colorForProject } from '../../../../shared/palette'
 import { claudeIndicator } from '../../state/claude'
 import type { ConsoleState } from '../../state/consoleState'
-import { appStore, useAppState } from '../../state/store'
+import { appStore, projectColorOf, useAppState } from '../../state/store'
 import { getTerminal } from '../../terminal/registry'
 import { consoleKind, type ConsoleKind } from './consoleKind'
 import { groupConsolesByProject } from './consolesGrouping'
@@ -42,7 +41,6 @@ function BranchIcon(): React.JSX.Element {
 }
 
 function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.JSX.Element {
-  const overrides = useAppState((s) => s.colorOverrides)
   const name = composeTabName({
     project: c.project?.name ?? null,
     phase: c.phase,
@@ -52,7 +50,8 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
     manualName: c.manualName,
     claudeTitle: c.claude?.title ?? null
   })
-  const color = c.project ? colorForProject(c.project.root, overrides) : NO_PROJECT_COLOR
+  const root = c.project?.root ?? null
+  const color = useAppState((s) => (root ? projectColorOf(s, root) : NO_PROJECT_COLOR))
   const claude = claudeIndicator(c.claude)
   const branch = c.git?.branch ?? null
   return (

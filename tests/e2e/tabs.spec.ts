@@ -50,15 +50,16 @@ test('⌘T abre la consola nueva en la carpeta de la activa', async () => {
   await closeApp(app)
 })
 
-function rgb(hex: string): string {
-  const n = parseInt(hex.slice(1), 16)
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
-}
-
-test('cada pestaña lleva el color de su proyecto', async () => {
+test('cada pestaña lleva el color de su proyecto, y dos proyectos que el hash pinta igual no lo comparten', async () => {
   const { app, win, home } = await launchApp()
   const demo = makeRepo(home, 'demo')
-  const otro = makeRepo(home, 'otro')
+  // Un segundo proyecto cuyo hash da el mismo color que demo: el caso de dos
+  // proyectos sin relación pintados igual.
+  let name = ''
+  for (let i = 0; !name; i++) {
+    if (colorForProject(join(home, 'proyectos', `otro${i}`), {}) === colorForProject(demo, {})) name = `otro${i}`
+  }
+  makeRepo(home, name)
   // Antes de escribir, la consola tiene que estar lista: si no, el cd se pierde.
   await expect(win.locator(activeTab)).toContainText('zsh')
   await typeInConsole(win, 'cd ~/proyectos/demo\n')
@@ -67,18 +68,16 @@ test('cada pestaña lleva el color de su proyecto', async () => {
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await clickMenu(app, 'new-console')
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
-  await typeInConsole(win, 'cd ~/proyectos/otro\n')
-  await expect(win.locator(activeTab)).toContainText('otro · zsh')
+  await typeInConsole(win, `cd ~/proyectos/${name}\n`)
+  await expect(win.locator(activeTab)).toContainText(`${name} · zsh`)
   const colors = await win
     .locator('[data-testid="tab-color"]')
     .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
-  // Las rutas temporales cambian en cada corrida: se compara con el color que
-  // le toca a cada raíz, no se supone que dos proyectos tengan colores distintos.
-  expect(colors).toEqual([
-    rgb(colorForProject(demo, {})),
-    rgb(colorForProject(demo, {})),
-    rgb(colorForProject(otro, {}))
-  ])
+  // Las consolas del mismo proyecto comparten color, y dos proyectos abiertos
+  // nunca lo comparten (aunque el hash de sus rutas coincida).
+  expect(colors).toHaveLength(3)
+  expect(colors[1]).toBe(colors[0])
+  expect(colors[2]).not.toBe(colors[0])
   await closeApp(app)
 })
 

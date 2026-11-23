@@ -868,3 +868,45 @@ describe('escribir una ruta en la consola', () => {
     expect(termia.pty.write).not.toHaveBeenCalled()
   })
 })
+
+describe('colores de proyecto', () => {
+  async function colliding(): Promise<[string, string]> {
+    const { colorForProject } = await import('../../src/shared/palette')
+    const seen = new Map<string, string>()
+    for (let i = 0; ; i++) {
+      const root = `/p${i}`
+      const color = colorForProject(root, {})
+      const other = seen.get(color)
+      if (other) return [other, root]
+      seen.set(color, root)
+    }
+  }
+
+  it('dos consolas en proyectos que el hash pinta igual se ven con colores distintos, y el segundo conserva el suyo al cerrar el primero', async () => {
+    const [a, b] = await colliding()
+    const store = await loadStore()
+    const { projectColorOf } = await import('../../src/renderer/src/state/store')
+    await store.addConsole()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'cwd', cwd: a })
+    await vi.waitFor(() => expect(store.getState().consoles[0]?.project?.root).toBe(a))
+    store.dispatch('id-2', { type: 'cwd', cwd: b })
+    await vi.waitFor(() => expect(store.getState().consoles[1]?.project?.root).toBe(b))
+    const colorA = projectColorOf(store.getState(), a)
+    const colorB = projectColorOf(store.getState(), b)
+    expect(colorB).not.toBe(colorA)
+    store.closeConsole('id-1')
+    expect(projectColorOf(store.getState(), b)).toBe(colorB)
+  })
+
+  it('projectColors no cambia de referencia si no cambian los proyectos abiertos', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'cwd', cwd: '/r' })
+    await vi.waitFor(() => expect(store.getState().consoles[0]?.project?.root).toBe('/r'))
+    const before = store.getState().projectColors
+    expect(Object.keys(before)).toEqual(['/r'])
+    store.toggleSidebar()
+    expect(store.getState().projectColors).toBe(before)
+  })
+})

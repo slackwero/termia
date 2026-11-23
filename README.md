@@ -11,7 +11,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
 - **Consolas reales en pestañas**, con tu shell y tu configuración de siempre.
 - **Pestañas que se identifican solas:**
   - Cada pestaña muestra `proyecto · lo que corre`, por ejemplo `termia · npm run dev`.
-  - Cada proyecto tiene su color, el mismo en todas sus pestañas.
+  - Cada proyecto tiene su color, el mismo en todas sus pestañas. Dos proyectos abiertos a la vez no comparten color mientras alcancen los 8 de la paleta.
   - Con doble clic le pones un nombre fijo.
   - Cerrar la última pestaña (con la X, ⌘W o `exit`) cierra TermIA. Si queda un archivo abierto en el editor, TermIA sigue con él.
 - **Barra de actividad y vista Historial:**

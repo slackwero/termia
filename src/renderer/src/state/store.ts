@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ExplainEvent } from '../../../shared/explain'
-import type { PaletteColor } from '../../../shared/palette'
+import { assignProjectColors, colorForProject, type PaletteColor } from '../../../shared/palette'
 import { isSessionId, type ClaudeSession } from '../../../shared/sessions'
 import { quoteForCd, quotePath } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
@@ -88,6 +88,9 @@ export interface AppState {
   missing: Readonly<Record<string, boolean>>
   // Colores que el usuario eligió para sus favoritas, por ruta.
   colorOverrides: Readonly<Record<string, PaletteColor>>
+  // El color de cada proyecto abierto (en consolas o editores), sin que dos
+  // compartan color mientras alcance la paleta. Ver projectColorOf.
+  projectColors: Readonly<Record<string, PaletteColor>>
   // Por qué no se pudo abrir la última consola, para mostrarlo.
   spawnError: string | null
   // La ventana tiene el foco y no está minimizada. Con la pestaña activa, define
@@ -147,6 +150,7 @@ let state: AppState = {
   routes: { favorites: [], recents: [] },
   missing: {},
   colorOverrides: {},
+  projectColors: {},
   spawnError: null,
   windowFocused: typeof document !== 'undefined' && document.hasFocus(),
   explain: null
@@ -173,6 +177,37 @@ let revealSeq = 0
 // Devuelve si guardó.
 export type EditorSaver = (id: EditorId) => Promise<boolean>
 let editorSaver: EditorSaver | null = null
+
+// Todo color que tuvo un proyecto en esta sesión: al volver a abrirlo, recupera
+// el suyo si está libre.
+const colorMemory: Record<string, PaletteColor> = {}
+
+function sameColors(a: Readonly<Record<string, PaletteColor>>, b: Readonly<Record<string, PaletteColor>>): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
+}
+
+// Reparte los colores entre los proyectos abiertos. Los que ya tenían color van
+// primero, para no cambiárselo; los nuevos, en el orden de la tira. Si nada
+// cambió, projectColors conserva su referencia.
+function withProjectColors(s: AppState): AppState {
+  const open = new Set<string>()
+  for (const t of s.tabOrder) {
+    const root = t.kind === 'console' ? s.consoles.find((c) => c.id === t.id)?.project?.root : s.editors.find((e) => e.id === t.id)?.root
+    if (root) open.add(root)
+  }
+  const kept = Object.keys(s.projectColors).filter((r) => open.has(r))
+  const added = [...open].filter((r) => !(r in s.projectColors))
+  const next = assignProjectColors([...kept, ...added], s.colorOverrides, colorMemory)
+  Object.assign(colorMemory, next)
+  return sameColors(next, s.projectColors) ? s : { ...s, projectColors: next }
+}
+
+// El color de un proyecto: el que tiene asignado si está abierto, o si no el
+// elegido o el de su hash.
+export function projectColorOf(s: Pick<AppState, 'projectColors' | 'colorOverrides'>, root: string): PaletteColor {
+  return s.projectColors[root] ?? colorForProject(root, s.colorOverrides)
+}
 
 // La consola que el usuario tiene a la vista: la activa, si la pestaña activa
 // no es un editor y la ventana tiene el foco.
@@ -209,7 +244,7 @@ export function panelRootOf(s: AppState): string | null {
 }
 
 function setState(next: Partial<AppState>): void {
-  state = withActiveSeen({ ...state, ...next })
+  state = withProjectColors(withActiveSeen({ ...state, ...next }))
   const busy = state.consoles.filter(isBusy).length
   if (busy !== lastBusyCount) {
     lastBusyCount = busy

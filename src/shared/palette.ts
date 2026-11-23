@@ -28,3 +28,41 @@ export function colorForProject(root: string, overrides: Readonly<Record<string,
   }
   return PALETTE[hash % PALETTE.length] as PaletteColor
 }
+
+function hashIndex(root: string): number {
+  return PALETTE.indexOf(colorForProject(root, {}))
+}
+
+// Los colores de los proyectos abiertos, para que dos de ellos no compartan
+// color mientras alcance la paleta. `roots` va en orden de prioridad: los que
+// ya tenían color primero, para no cambiárselo. Los colores elegidos se
+// reservan antes que nada; el resto conserva el que recordaba si está libre, o
+// toma el de su hash, o el primer libre desde ahí. Sin libres, el del hash.
+export function assignProjectColors(
+  roots: readonly string[],
+  overrides: Readonly<Record<string, PaletteColor>>,
+  remembered: Readonly<Record<string, PaletteColor>>
+): Record<string, PaletteColor> {
+  const out: Record<string, PaletteColor> = {}
+  const used = new Set<PaletteColor>()
+  for (const root of roots) {
+    const chosen = overrides[root]
+    if (chosen) {
+      out[root] = chosen
+      used.add(chosen)
+    }
+  }
+  for (const root of roots) {
+    if (out[root]) continue
+    const previous = remembered[root]
+    let color: PaletteColor | undefined = previous && !used.has(previous) ? previous : undefined
+    const start = hashIndex(root)
+    for (let i = 0; !color && i < PALETTE.length; i++) {
+      const candidate = PALETTE[(start + i) % PALETTE.length] as PaletteColor
+      if (!used.has(candidate)) color = candidate
+    }
+    out[root] = color ?? (PALETTE[start] as PaletteColor)
+    used.add(out[root])
+  }
+  return out
+}

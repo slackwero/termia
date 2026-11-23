@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { colorForProject } from '../../../../shared/palette'
 import { relativeTime } from '../../../../shared/time'
 import type { FavoriteRoute } from '../../../../shared/types'
-import { appStore, useAppState } from '../../state/store'
+import { appStore, projectColorOf, useAppState } from '../../state/store'
 import { RouteItem } from './RouteItem'
 import { RecentMenu } from './RecentMenu'
 import { RouteMenu } from './RouteMenu'
@@ -23,7 +22,9 @@ function baseName(path: string, home: string): string {
 export function RoutesView(): React.JSX.Element {
   const routes = useAppState((s) => s.routes)
   const missing = useAppState((s) => s.missing)
-  const overrides = useAppState((s) => s.colorOverrides)
+  const colorOverrides = useAppState((s) => s.colorOverrides)
+  const projectColors = useAppState((s) => s.projectColors)
+  const colorOf = (path: string): string => projectColorOf({ projectColors, colorOverrides }, path)
   const home = window.termia.config.home
   const [now, setNow] = useState(() => Date.now())
   const [menu, setMenu] = useState<{ favorite: FavoriteRoute; x: number; y: number } | null>(null)
@@ -60,7 +61,7 @@ export function RoutesView(): React.JSX.Element {
               label={f.name ?? baseName(f.path, home)}
               path={f.path}
               displayPath={abbreviate(f.path, home)}
-              color={f.color ?? colorForProject(f.path, overrides)}
+              color={colorOf(f.path)}
               missing={!!missing[f.path]}
               onOpen={(here) => (missing[f.path] ? setAskRemove(f.path) : appStore.openRoute(f.path, here))}
               onContextMenu={(x, y) => setMenu({ favorite: f, x, y })}
@@ -94,7 +95,7 @@ export function RoutesView(): React.JSX.Element {
               label={baseName(r.path, home)}
               path={r.path}
               displayPath={abbreviate(r.path, home)}
-              color={colorForProject(r.path, overrides)}
+              color={colorOf(r.path)}
               meta={relativeTime(r.lastUsedAt, now)}
               missing={false}
               onOpen={(here) => appStore.openRoute(r.path, here)}
