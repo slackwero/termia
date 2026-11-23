@@ -186,4 +186,78 @@ describe('parseRgJson', () => {
     expect(r.files[0]!.matches[0]!.hits).toBe(2000)
     expect(ms).toBeLessThan(1000)
   })
+
+  describe('solo procesa el tramo visible y da lo mismo que procesar la línea entera', () => {
+    // El algoritmo anterior, que decodificaba la línea entera: sirve de referencia.
+    function referencia(buf: Buffer, subs: Array<{ start: number; end: number }>): { text: string; ranges: Array<[number, number]> } {
+      const cortes = [...new Set(subs.flatMap((x) => [x.start, x.end]).map((o) => Math.max(0, Math.min(o, buf.length))))].sort((a, b) => a - b)
+      const index = new Map<number, number>()
+      let text = ''
+      let prev = 0
+      for (const c of cortes) {
+        text += buf.toString('utf8', prev, c)
+        index.set(c, text.length)
+        prev = c
+      }
+      text += buf.toString('utf8', prev)
+      const clean = text.replace(/\r?\n$/, '')
+      const ranges: Array<[number, number]> = []
+      for (const sm of subs) {
+        const a = index.get(Math.max(0, Math.min(sm.start, buf.length))) ?? 0
+        const b = index.get(Math.max(0, Math.min(sm.end, buf.length))) ?? 0
+        if (a < clean.length) ranges.push([a, Math.min(b, clean.length)])
+      }
+      if (clean.length <= 300) return { text: clean, ranges }
+      const first = ranges[0]?.[0] ?? 0
+      const from = Math.max(0, Math.min(first - 80, clean.length - 300))
+      const to = Math.min(clean.length, from + 300)
+      const prefix = from > 0 ? '…' : ''
+      const suffix = to < clean.length ? '…' : ''
+      const shifted: Array<[number, number]> = []
+      for (const [a, b] of ranges) {
+        if (b <= from || a >= to) continue
+        shifted.push([Math.max(a, from) - from + prefix.length, Math.min(b, to) - from + prefix.length])
+      }
+      return { text: prefix + clean.slice(from, to) + suffix, ranges: shifted }
+    }
+
+    // Generador con semilla: cada corrida prueba las mismas líneas.
+    let semilla = 12345
+    const azar = (n: number): number => {
+      semilla = (semilla * 1103515245 + 12345) % 2147483648
+      return semilla % n
+    }
+    const PIEZAS = ['a', 'b', ' ', 'ñ', 'é', '€', '中', '😀', '\r', 'x']
+
+    it('con caracteres de 1 a 4 bytes, coincidencias en cualquier lugar y líneas de hasta 4000 caracteres', () => {
+      for (let caso = 0; caso < 400; caso++) {
+        const largo = azar(4) === 0 ? azar(320) : azar(4000)
+        const chars = Array.from({ length: largo }, () => PIEZAS[azar(PIEZAS.length)]!)
+        // Desplazamientos en bytes al inicio de cada carácter, como los da rg.
+        const inicios: number[] = []
+        let pos = 0
+        for (const c of chars) {
+          inicios.push(pos)
+          pos += Buffer.byteLength(c)
+        }
+        inicios.push(pos)
+        const final = ['', '\n', '\r\n'][azar(3)]!
+        const buf = Buffer.from(chars.join('') + final, 'utf8')
+        const subs: Array<{ start: number; end: number }> = []
+        let i = azar(Math.max(1, chars.length))
+        while (i < chars.length && subs.length < 30) {
+          const fin = Math.min(chars.length, i + azar(6))
+          subs.push({ start: inicios[i]!, end: inicios[fin]! })
+          i = fin + 1 + azar(400)
+        }
+        const linea = JSON.stringify({
+          type: 'match',
+          data: { path: { text: './a.txt' }, lines: { text: buf.toString('utf8') }, line_number: 1, submatches: subs }
+        })
+        const m = parseRgJson([linea], 2000).files[0]!.matches[0]!
+        expect({ text: m.text, ranges: m.ranges }, `caso ${caso}`).toEqual(referencia(buf, subs))
+      }
+    })
+  })
 })
+

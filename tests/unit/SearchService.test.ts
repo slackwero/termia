@@ -36,6 +36,18 @@ function crear(o: { allowed?: boolean; rgPath?: string | null; timeoutMs?: numbe
   return { servicio, hijo, spawn }
 }
 
+// Una línea `--json` de coincidencia, como la imprime rg.
+const lineaJson = (path: string, text: string, subs: Array<[number, number]>): string =>
+  JSON.stringify({
+    type: 'match',
+    data: {
+      path: { text: path },
+      lines: { text },
+      line_number: 1,
+      submatches: subs.map(([start, end]) => ({ match: { text: text.slice(start, end) }, start, end }))
+    }
+  }) + '\n'
+
 const esperarSpawn = async (spawn: ReturnType<typeof vi.fn>): Promise<void> => {
   await vi.waitFor(() => expect(spawn).toHaveBeenCalled())
 }
@@ -141,6 +153,41 @@ describe('SearchService', () => {
     const r = await p
     expect(r).toMatchObject({ status: 'ok', truncated: true })
     if (r.status === 'ok') expect(r.files[0]!.matches.reduce((n, m) => n + m.hits, 0)).toBe(2000)
+  })
+
+  it('una línea de más de 256 KB se descarta sin juntarla ni procesarla, se cuenta y las demás se leen', async () => {
+    const parse = vi.spyOn(JSON, 'parse')
+    try {
+      const { servicio, hijo, spawn } = crear()
+      const p = servicio.search('1', req)
+      await esperarSpawn(spawn)
+      // Una línea minificada de 5 MB, en trozos de 64 KB como los entrega rg.
+      const enorme = lineaJson('./min.js', 'e'.repeat(5 * 1024 * 1024) + '\n', [[0, 1]])
+      for (let i = 0; i < enorme.length; i += 65_536) hijo.stdout.write(enorme.slice(i, i + 65_536))
+      hijo.stdout.write(lineaJson('./a.txt', 'hola\n', [[0, 4]]))
+      hijo.end(0)
+      const r = await p
+      expect(r).toMatchObject({ status: 'ok', total: 1, truncated: false, skipped: 1 })
+      if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['a.txt'])
+      const mayor = parse.mock.calls.reduce((n, [s]) => Math.max(n, typeof s === 'string' ? s.length : 0), 0)
+      expect(mayor).toBeLessThanOrEqual(256 * 1024)
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
+  it('pasados 32 MB de salida se detiene rg y se entrega lo leído como truncado', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    // Líneas de 100 KB con una coincidencia cada una: 340 son unos 34 MB y apenas 340 coincidencias.
+    const linea = lineaJson('./grande.txt', 'x'.repeat(100 * 1024) + '\n', [[0, 1]])
+    for (let i = 0; i < 340; i++) hijo.stdout.write(linea)
+    await vi.waitFor(() => expect(hijo.kill).toHaveBeenCalled())
+    const r = await p
+    expect(r).toMatchObject({ status: 'ok', truncated: true })
+    // Lo cortó el tamaño de la salida, no el tope de coincidencias.
+    if (r.status === 'ok') expect(r.total).toBeLessThan(2000)
   })
 
   it('con rgPath null da no-rg sin lanzar nada', async () => {

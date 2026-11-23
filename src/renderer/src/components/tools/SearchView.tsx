@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { MAX_MATCHES, SEARCH_TIMEOUT_MS, type SearchFile, type SearchResult } from '../../../../shared/search'
+import { SEARCH_TIMEOUT_MS, type SearchResult } from '../../../../shared/search'
 import { setSearchQuery, toggleSearchCase, toggleSearchRegex, useSearchInput } from '../../state/searchState'
 import { appStore } from '../../state/store'
 import { FileIcon } from './fileIcons'
+import { countHits, searchNotes } from './searchNotes'
 import { lineSegments } from './searchSegments'
 
 // La pausa tras cada tecla antes de buscar.
@@ -10,10 +11,6 @@ const DEBOUNCE_MS = 250
 // Reintentos ante «carpeta no permitida» (el proceso principal refresca cada 2 s).
 const RETRIES = 4
 const RETRY_MS = 700
-
-// Lo encontrado en un archivo: cada coincidencia cuenta, aunque haya varias en
-// una línea y el recorte deje ver menos. Es lo mismo que cuenta el tope.
-const countHits = (f: SearchFile): number => f.matches.reduce((n, m) => n + m.hits, 0)
 
 let searchSeq = 0
 // El último pedido de foco ya atendido.
@@ -96,6 +93,8 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
     }
   }, [root, query, caseSensitive, regex])
 
+  const notes = result?.status === 'ok' ? searchNotes(result) : null
+
   const toggleFold = (rel: string): void =>
     setFolded((prev) => {
       const next = new Set(prev)
@@ -143,61 +142,61 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
           {MESSAGES[result.status as keyof typeof MESSAGES]}
         </p>
       )}
-      {result?.status === 'ok' && (
+      {result?.status === 'ok' && notes !== null && (
         <div className="search__results" aria-busy={pending}>
-          {result.files.length === 0 ? (
-            <p className="search__note">Sin resultados.</p>
-          ) : (
-            <>
-              {result.truncated && (
-                <p className="search__note" data-testid="search-limit">
-                  Se muestran las primeras {MAX_MATCHES} coincidencias. Afina la búsqueda para ver el resto.
-                </p>
-              )}
-              {result.files.map((f) => {
-                const open = !folded.has(f.rel)
-                return (
-                  <div key={f.rel} className="search__file" data-testid="search-file" data-rel={f.rel}>
-                    <button
-                      className="search__file-head"
-                      aria-expanded={open}
-                      title={f.rel}
-                      onClick={() => toggleFold(f.rel)}
-                    >
-                      <span className={open ? 'search__chev search__chev--open' : 'search__chev'} aria-hidden="true">
-                        ›
-                      </span>
-                      <FileIcon name={f.rel.slice(f.rel.lastIndexOf('/') + 1)} />
-                      <span className="search__file-name">{`${f.rel} (${countHits(f)})`}</span>
-                    </button>
-                    {open &&
-                      f.matches.map((m, i) => (
-                        <button
-                          key={`${m.line}:${i}`}
-                          className="search__match"
-                          data-testid="search-match"
-                          data-line={m.line}
-                          onClick={() => {
-                            // Las columnas de la línea completa: el texto mostrado puede estar recortado.
-                            appStore.openFile(root, f.rel, {
-                              line: m.line,
-                              ...(m.columns ? { from: m.columns[0], to: m.columns[1] } : {})
-                            })
-                          }}
-                        >
-                          <span className="search__line">{m.line}</span>
-                          <span className="search__text">
-                            {lineSegments(m.text, m.ranges).map((s, j) =>
-                              s.hit ? <mark key={j}>{s.text}</mark> : <span key={j}>{s.text}</span>
-                            )}
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-                )
-              })}
-            </>
+          {notes.empty && <p className="search__note">Sin resultados.</p>}
+          {notes.limit !== null && (
+            <p className="search__note" data-testid="search-limit">
+              {notes.limit}
+            </p>
           )}
+          {notes.skipped !== null && (
+            <p className="search__note" data-testid="search-skipped">
+              {notes.skipped}
+            </p>
+          )}
+          {result.files.map((f) => {
+            const open = !folded.has(f.rel)
+            return (
+              <div key={f.rel} className="search__file" data-testid="search-file" data-rel={f.rel}>
+                <button
+                  className="search__file-head"
+                  aria-expanded={open}
+                  title={f.rel}
+                  onClick={() => toggleFold(f.rel)}
+                >
+                  <span className={open ? 'search__chev search__chev--open' : 'search__chev'} aria-hidden="true">
+                    ›
+                  </span>
+                  <FileIcon name={f.rel.slice(f.rel.lastIndexOf('/') + 1)} />
+                  <span className="search__file-name">{`${f.rel} (${countHits(f)})`}</span>
+                </button>
+                {open &&
+                  f.matches.map((m, i) => (
+                    <button
+                      key={`${m.line}:${i}`}
+                      className="search__match"
+                      data-testid="search-match"
+                      data-line={m.line}
+                      onClick={() => {
+                        // Las columnas de la línea completa: el texto mostrado puede estar recortado.
+                        appStore.openFile(root, f.rel, {
+                          line: m.line,
+                          ...(m.columns ? { from: m.columns[0], to: m.columns[1] } : {})
+                        })
+                      }}
+                    >
+                      <span className="search__line">{m.line}</span>
+                      <span className="search__text">
+                        {lineSegments(m.text, m.ranges).map((s, j) =>
+                          s.hit ? <mark key={j}>{s.text}</mark> : <span key={j}>{s.text}</span>
+                        )}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

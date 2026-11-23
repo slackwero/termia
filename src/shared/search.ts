@@ -28,7 +28,16 @@ export interface SearchFile {
 }
 
 export type SearchResult =
-  | { status: 'ok'; files: SearchFile[]; total: number; truncated: boolean }
+  | {
+      status: 'ok'
+      files: SearchFile[]
+      total: number
+      // Se cortó: por el tope de coincidencias o porque rg devolvía demasiados datos.
+      truncated: boolean
+      // Líneas demasiado largas para mostrarlas (de archivos minificados, por
+      // ejemplo), que no se procesaron. Solo está si hubo alguna.
+      skipped?: number
+    }
   | { status: 'invalid-regex' }
   | { status: 'timeout' }
   | { status: 'no-rg' }

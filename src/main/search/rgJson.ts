@@ -20,7 +20,7 @@ function rawBytes(t: RgText | undefined): Buffer | null {
   return null
 }
 
-// Decodifica los bytes de una línea y, en la misma pasada, traduce a índices de
+// Decodifica los bytes de un tramo de línea y, en la misma pasada, traduce a índices de
 // JS (UTF-16) los desplazamientos en bytes que dio rg. El texto se arma por
 // tramos entre desplazamientos, así que cada índice cuadra con el texto mostrado
 // aunque haya bytes inválidos (que se vuelven U+FFFD). Es lineal en el tamaño de
@@ -39,21 +39,51 @@ function decodeWithOffsets(buf: Buffer, offsets: number[]): { text: string; inde
   return { text, index }
 }
 
-function trim(text: string, ranges: Array<[number, number]>): { text: string; ranges: Array<[number, number]> } {
-  if (text.length <= MAX_LINE) return { text, ranges }
-  const first = ranges[0]?.[0] ?? 0
-  const from = Math.max(0, Math.min(first - CONTEXT_BEFORE, text.length - MAX_LINE))
-  const to = Math.min(text.length, from + MAX_LINE)
-  const prefix = from > 0 ? ELLIPSIS : ''
-  const suffix = to < text.length ? ELLIPSIS : ''
-  const visible = text.slice(from, to)
+// Una unidad de JS (UTF-16) ocupa en UTF-8 entre 1 y 3 bytes: un carácter de 4
+// bytes son dos unidades y cada byte inválido se vuelve una sola U+FFFD. Con
+// eso se elige un tramo de bytes que seguro contiene la ventana que se muestra.
+const MAX_BYTES_PER_UNIT = 3
+// Margen para no empezar ni terminar a mitad de un carácter.
+const CHAR_MARGIN = 3
+
+interface Sub {
+  start: number
+  end: number
+}
+
+// El texto que se muestra de una línea y sus rangos: la línea entera si es
+// corta o, si no, MAX_LINE unidades alrededor de la primera coincidencia. Solo
+// se decodifica el tramo de bytes que contiene esa ventana y solo se procesan
+// las coincidencias que caen en él: el costo no depende del largo de la línea.
+function visibleLine(buf: Buffer, end: number, subs: Sub[]): { text: string; ranges: Array<[number, number]> } {
+  const clamp = (o: number): number => Math.max(0, Math.min(o, end))
+  // Lo que empieza en el final de la línea (o después) no se ve.
+  const visibles = subs.filter((x) => clamp(x.start) < end)
+  const b0 = visibles[0] ? clamp(visibles[0].start) : 0
+  let from = Math.max(0, Math.min(b0 - CONTEXT_BEFORE * MAX_BYTES_PER_UNIT, end - MAX_LINE * MAX_BYTES_PER_UNIT) - CHAR_MARGIN)
+  for (let i = 0; i < CHAR_MARGIN && from > 0 && from < b0 && (buf[from]! & 0xc0) === 0x80; i++) from++
+  const to = Math.min(end, b0 + MAX_LINE * MAX_BYTES_PER_UNIT + CHAR_MARGIN)
+  const whole = from === 0 && to === end
+  const tramo = whole ? visibles : visibles.filter((x) => clamp(x.end) > from && clamp(x.start) < to)
+
+  const rel = (o: number): number => Math.max(0, Math.min(clamp(o), to) - from)
+  const { text, index } = decodeWithOffsets(buf.subarray(from, to), [rel(b0), ...tramo.flatMap((x) => [rel(x.start), rel(x.end)])])
+  const at = (o: number): number => index.get(rel(o)) ?? 0
+  const ranges = tramo.map((x): [number, number] => [at(x.start), at(x.end)])
+  if (whole && text.length <= MAX_LINE) return { text, ranges }
+
+  const first = at(b0)
+  const winFrom = Math.max(0, Math.min(first - CONTEXT_BEFORE, text.length - MAX_LINE))
+  const winTo = Math.min(text.length, winFrom + MAX_LINE)
+  const prefix = from > 0 || winFrom > 0 ? ELLIPSIS : ''
+  const suffix = to < end || winTo < text.length ? ELLIPSIS : ''
   const shifted: Array<[number, number]> = []
   for (const [a, b] of ranges) {
     // Lo que queda fuera de la ventana se descarta; lo que la cruza se acorta.
-    if (b <= from || a >= to) continue
-    shifted.push([Math.max(a, from) - from + prefix.length, Math.min(b, to) - from + prefix.length])
+    if (b <= winFrom || a >= winTo) continue
+    shifted.push([Math.max(a, winFrom) - winFrom + prefix.length, Math.min(b, winTo) - winFrom + prefix.length])
   }
-  return { text: prefix + visible + suffix, ranges: shifted }
+  return { text: prefix + text.slice(winFrom, winTo) + suffix, ranges: shifted }
 }
 
 export interface RgJsonResult {
@@ -93,7 +123,7 @@ export class RgJsonCollector {
     const lineNumber = ev.data.line_number
     if (pathBytes === null || lineBytes === null || typeof lineNumber !== 'number') return
     const subs = Array.isArray(ev.data.submatches) ? (ev.data.submatches as Array<{ start: number; end: number }>) : []
-    const validos = subs.filter((x) => typeof x?.start === 'number' && typeof x?.end === 'number')
+    const validos: Sub[] = subs.filter((x) => typeof x?.start === 'number' && typeof x?.end === 'number')
     // Una línea sin rangos válidos cuenta como una coincidencia.
     const count = Math.max(1, validos.length)
     this.total += count
@@ -108,24 +138,23 @@ export class RgJsonCollector {
     return { files: this.files, total: this.total, truncated: this.full }
   }
 
-  private add(path: string, lineNumber: number, lineBytes: Buffer, validos: Array<{ start: number; end: number }>, hits: number): void {
-    const { text: lineText, index } = decodeWithOffsets(lineBytes, validos.flatMap((x) => [x.start, x.end]))
-    const clean = lineText.replace(/\r?\n$/, '')
-    const ranges: Array<[number, number]> = []
-    for (const sm of validos) {
-      const a = index.get(Math.max(0, Math.min(sm.start, lineBytes.length))) ?? 0
-      const b = index.get(Math.max(0, Math.min(sm.end, lineBytes.length))) ?? 0
-      if (a < clean.length) ranges.push([a, Math.min(b, clean.length)])
+  private add(path: string, lineNumber: number, lineBytes: Buffer, validos: Sub[], hits: number): void {
+    // Sin el salto de línea final (\n o \r\n).
+    let end = lineBytes.length
+    if (end > 0 && lineBytes[end - 1] === 0x0a) {
+      end--
+      if (end > 0 && lineBytes[end - 1] === 0x0d) end--
     }
-    const t = trim(clean, ranges)
+    const t = visibleLine(lineBytes, end, validos)
     // Lo que se selecciona al abrir: la primera coincidencia no vacía (o la
     // primera), con sus columnas en la línea completa, antes del recorte.
     const target = validos.find((x) => x.end > x.start) ?? validos[0]
     let columns: [number, number] | null = null
     if (target) {
-      const a = index.get(Math.max(0, Math.min(target.start, lineBytes.length))) ?? 0
-      const b = index.get(Math.max(0, Math.min(target.end, lineBytes.length))) ?? 0
-      columns = [Math.min(a, clean.length), Math.min(b, clean.length)]
+      const a = Math.max(0, Math.min(target.start, end))
+      const b = Math.max(a, Math.min(target.end, end))
+      const col = lineBytes.toString('utf8', 0, a).length
+      columns = [col, col + lineBytes.toString('utf8', a, b).length]
     }
     const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges, hits, columns }
 

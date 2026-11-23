@@ -17,6 +17,11 @@ export interface SearchServiceDeps {
 }
 
 const MAX_STDERR = 8192
+// Una línea de `--json` más larga que esto (una línea minificada con muchas
+// coincidencias, por ejemplo) se descarta sin juntarla ni procesarla: solo se cuenta.
+export const MAX_LINE_BYTES = 256 * 1024
+// Pasado este total de salida, se detiene rg y se entrega lo leído como truncado.
+export const MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
 interface Running {
   child: ChildProcess | null
@@ -77,27 +82,60 @@ export class SearchService {
           timer = setTimeout(() => entry.finish({ status: 'timeout' }), this.timeoutMs)
 
           // Cada línea se procesa al llegar: solo se guardan las coincidencias.
+          // La salida se lee en bytes y nada crece sin tope: la línea en curso
+          // hasta MAX_LINE_BYTES y el total hasta MAX_OUTPUT_BYTES.
           const collector = new RgJsonCollector(MAX_MATCHES)
-          let pending = ''
+          let parts: Buffer[] = []
+          let partsLen = 0
+          let tooLong = false
+          let skipped = 0
+          let received = 0
           let stderr = ''
 
-          child.stdout?.setEncoding('utf8')
-          child.stdout?.on('data', (chunk: string) => {
+          const result = (cut: boolean): SearchResult => {
+            const parsed = collector.result()
+            return { status: 'ok', ...parsed, truncated: parsed.truncated || cut, ...(skipped > 0 ? { skipped } : {}) }
+          }
+          // Se detiene rg y se entrega lo leído.
+          const stop = (cut: boolean): void => {
+            entry.finish(result(cut))
+            this.kill(child)
+          }
+          // Termina la línea en curso: se procesa o, si era demasiado larga, se cuenta.
+          // Con --json, solo una coincidencia trae una línea así de larga.
+          const endLine = (): void => {
+            if (tooLong) skipped++
+            else if (partsLen > 0) collector.push((parts.length === 1 ? parts[0]! : Buffer.concat(parts, partsLen)).toString('utf8'))
+            parts = []
+            partsLen = 0
+            tooLong = false
+          }
+
+          child.stdout?.on('data', (chunk: Buffer) => {
             if (done) return
-            pending += chunk
-            let nl: number
-            while ((nl = pending.indexOf('\n')) >= 0) {
-              const line = pending.slice(0, nl)
-              pending = pending.slice(nl + 1)
-              if (line.length === 0) continue
-              collector.push(line)
-              if (collector.full) {
-                // Ya hay de sobra: se detiene rg y se entrega lo leído.
-                entry.finish({ status: 'ok', ...collector.result() })
-                this.kill(child)
-                return
+            received += chunk.length
+            let from = 0
+            while (from < chunk.length) {
+              const nl = chunk.indexOf(0x0a, from)
+              const to = nl === -1 ? chunk.length : nl
+              if (!tooLong) {
+                if (partsLen + (to - from) > MAX_LINE_BYTES) {
+                  // Lo juntado de esta línea se suelta: el resto solo se recorre.
+                  tooLong = true
+                  parts = []
+                  partsLen = 0
+                } else if (to > from) {
+                  parts.push(chunk.subarray(from, to))
+                  partsLen += to - from
+                }
               }
+              if (nl === -1) break
+              endLine()
+              from = nl + 1
+              // Ya hay de sobra.
+              if (collector.full) return stop(false)
             }
+            if (received > MAX_OUTPUT_BYTES) stop(true)
           })
           child.stderr?.setEncoding('utf8')
           child.stderr?.on('data', (chunk: string) => {
@@ -105,13 +143,14 @@ export class SearchService {
           })
           child.on('error', () => entry.finish({ status: 'no-rg' }))
           child.on('close', (code: number | null) => {
-            if (pending.length > 0) collector.push(pending)
+            if (done) return
+            endLine()
             // Código 2 con un error de sintaxis: la regex no es válida. Otros 2
             // (un archivo ilegible, por ejemplo) no impiden entregar lo hallado.
             if (code === 2 && /regex parse error|error parsing regex/i.test(stderr)) {
               return entry.finish({ status: 'invalid-regex' })
             }
-            entry.finish({ status: 'ok', ...collector.result() })
+            entry.finish(result(false))
           })
         } catch {
           entry.finish({ status: 'no-rg' })

@@ -149,6 +149,25 @@ test('con más de 2000 coincidencias se avisa del tope', async () => {
   }
 })
 
+test('una línea minificada enorme no se muestra y se avisa, en vez de decir «Sin resultados»', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home, 'demo')
+    // Una sola línea de 300 KB: su resultado de rg pasa del tope de una línea.
+    writeFileSync(join(dir, 'vendor.min.js'), 'x'.repeat(300_000) + 'AGUJA' + '\n')
+    await openSearch(win, 'demo')
+    await win.locator(INPUT).fill('AGUJA')
+    await expect(win.getByTestId('search-skipped')).toHaveText(
+      'Una línea es demasiado larga y no se muestra (de un archivo minificado, por ejemplo).',
+      slow
+    )
+    await expect(win.locator(FILE)).toHaveCount(0)
+    await expect(win.getByText('Sin resultados.')).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('escribir con pausas deja solo los resultados de la última búsqueda, aunque las viejas lleguen tarde', async () => {
   // Las búsquedas de menos de 3 letras responden 1,5 s tarde: llegan después de la de `foo`.
   const { app, win, home } = await launchApp({ env: { TERMIA_SEARCH_SLOW_MS: '1500' } })

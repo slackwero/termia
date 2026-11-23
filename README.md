@@ -143,7 +143,7 @@ Un archivo se abre en una pestaña junto a las consolas, con números de línea,
 ⇧⌘F abre la búsqueda con el foco en el campo, y usa como búsqueda el texto seleccionado del editor, si lo hay. Busca mientras escribes, con dos interruptores: **Aa** (distinguir mayúsculas) y **.\*** (expresión regular; apagado busca el texto literal). Los resultados se agrupan por archivo, con lo encontrado resaltado, y un clic abre el archivo con esa coincidencia seleccionada.
 
 - Dentro de un repo respeta `.gitignore`; fuera de uno no hay nada que respetar y busca en todo. Incluye los archivos ocultos y salta `.git`, los binarios y los archivos de más de 2 MB.
-- Muestra hasta 2000 coincidencias (lo avisa) y se corta a los 20 s. Una expresión regular inválida se avisa bajo el campo.
+- Muestra hasta 2000 coincidencias (lo avisa) y se corta a los 20 s o si ripgrep devuelve más de 32 MB. Una línea demasiado larga (de un archivo minificado, por ejemplo) no se muestra, y se avisa. Una expresión regular inválida se avisa bajo el campo.
 - **ripgrep viene incluido** en la app (`@vscode/ripgrep`, en una versión exacta): no hay que instalar nada. Se lanza sin shell, con tiempo y salida acotados, y se cancela al escribir de nuevo o al cerrar TermIA.
 
 ## Explicar con Claude Code

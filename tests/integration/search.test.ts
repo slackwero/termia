@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { createRequire } from 'node:module'
 import { SearchService } from '../../src/main/search/SearchService'
 import type { RootRegistry } from '../../src/main/files/RootRegistry'
@@ -79,6 +79,33 @@ describe('búsqueda con el ripgrep real', () => {
     const r = await conConfig.search('conf', { root: dir, query: 'aguja', regex: false, caseSensitive: false })
     expect(r.status).toBe('ok')
     if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['propio.txt'])
+  })
+
+  it('una letra en archivos minificados enormes: nada de lo que se procesa pasa de 256 KB y el proceso no se bloquea', async () => {
+    const dir = join(base, 'minificados')
+    mkdirSync(dir)
+    // 20 archivos de una sola línea de 1,5 MB, con una «e» cada 8 caracteres.
+    const linea = 'var e=1;'.repeat(190_000)
+    for (let i = 0; i < 20; i++) writeFileSync(join(dir, `v${i}.min.js`), linea + '\n')
+    const parse = vi.spyOn(JSON, 'parse')
+    let maxLag = 0
+    let last = performance.now()
+    const tick = setInterval(() => {
+      const now = performance.now()
+      maxLag = Math.max(maxLag, now - last)
+      last = now
+    }, 5)
+    try {
+      const r = await buscar(dir, 'e', false)
+      expect(r).toMatchObject({ status: 'ok', truncated: true })
+      if (r.status === 'ok') expect(r.skipped).toBeGreaterThan(0)
+      const mayor = parse.mock.calls.reduce((n, [s]) => Math.max(n, typeof s === 'string' ? s.length : 0), 0)
+      expect(mayor).toBeLessThanOrEqual(256 * 1024)
+      expect(maxLag).toBeLessThan(500)
+    } finally {
+      clearInterval(tick)
+      parse.mockRestore()
+    }
   })
 
   it('un texto que parece opción se busca como texto', async () => {
