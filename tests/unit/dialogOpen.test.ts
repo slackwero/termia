@@ -8,6 +8,11 @@ describe('dialogOpen', () => {
     expect(dialogOpen(doc)).toBe(true)
     expect(seen[0]).toContain('[role="dialog"]')
   })
+  it('un menú abierto también cuenta: su Escape es suyo', () => {
+    const seen: string[] = []
+    dialogOpen({ querySelector: (sel: string) => (seen.push(sel), null) })
+    expect(seen[0]).toContain('[role="menu"]')
+  })
   it('es falso si no hay ninguno', () => {
     expect(dialogOpen({ querySelector: () => null })).toBe(false)
   })

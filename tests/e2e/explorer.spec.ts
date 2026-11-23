@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 const RARO = `con espacio y ñ 'comilla' "doble" $x.txt`
@@ -230,6 +230,30 @@ test('lo desplegado se recuerda por proyecto al cambiar de consola', async () =>
     await expect(row(win, '')).toContainText('uno')
     await expect(row(win, 'src')).toHaveAttribute('aria-expanded', 'true')
     await expect(row(win, 'src/a.ts')).toBeVisible()
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('Escape con el panel de Explicar visible cierra primero el menú del explorador, y el siguiente cierra la explicación', async () => {
+  const { app, win, home } = await launchApp({ env: { TERMIA_CLAUDE_BIN: resolve(__dirname, 'fixtures/fake-claude.sh') } })
+  try {
+    makeProject(home, 'demo')
+    await openExplorer(win, 'demo')
+    await typeInConsole(win, 'false\n')
+    await win.locator('[data-testid="statusbar-explain"]').click()
+    const explain = win.locator('[data-testid="explain-panel"]')
+    await expect(explain).toContainText('EXPLICACIÓN FALSA')
+
+    await row(win, 'README.md').click({ button: 'right' })
+    const menu = win.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await win.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(explain).toBeVisible()
+
+    await win.keyboard.press('Escape')
+    await expect(explain).toHaveCount(0)
   } finally {
     await closeApp(app)
   }
