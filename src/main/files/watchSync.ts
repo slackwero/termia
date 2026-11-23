@@ -1,7 +1,22 @@
-import type { WatchSet } from '../../shared/files'
+import type { FileWrite, WatchSet } from '../../shared/files'
+import type { FileService } from './FileService'
 import type { FileWatcher } from './FileWatcher'
 import { resolveInside } from './paths'
 import type { RootRegistry } from './RootRegistry'
+
+// Guarda y, si se guardó, le pasa el hash nuevo a la vigilancia de ese archivo
+// en el acto: el evento del propio guardado no debe avisar de un cambio.
+export async function saveAndNote(
+  deps: { files: Pick<FileService, 'write'>; watcher: Pick<FileWatcher, 'noteSaved'> },
+  root: string,
+  rel: string,
+  text: string,
+  expectedHash: string | null
+): Promise<FileWrite> {
+  const r = await deps.files.write(root, rel, text, expectedHash)
+  if (r.status === 'saved') deps.watcher.noteSaved(root, rel, r.hash)
+  return r
+}
 
 export interface WatchSyncDeps {
   roots: Pick<RootRegistry, 'isAllowed' | 'pin' | 'unpin'>

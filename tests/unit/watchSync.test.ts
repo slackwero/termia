@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { RootRegistry } from '../../src/main/files/RootRegistry'
-import { createWatchSync, permitido, PinCount } from '../../src/main/files/watchSync'
+import { createWatchSync, permitido, PinCount, saveAndNote } from '../../src/main/files/watchSync'
 import type { WatchSet } from '../../src/shared/files'
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'termia-sync-')))
@@ -63,6 +63,28 @@ describe('permitido', () => {
     const { roots } = falso(new Set([si]))
     await permitido(roots, { root: si, dirs: ['src'], files: [archivo(si, 'a.ts'), archivo(si, 'b.ts')] })
     expect(roots.isAllowed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('saveAndNote', () => {
+  const H = 'c'.repeat(64)
+
+  it('un guardado exitoso le pasa el hash nuevo a la vigilancia de ese archivo', async () => {
+    const files = { write: vi.fn(async () => ({ status: 'saved' as const, hash: H })) }
+    const watcher = { noteSaved: vi.fn() }
+    const r = await saveAndNote({ files, watcher }, '/p', 'a.ts', 'texto', null)
+    expect(r).toEqual({ status: 'saved', hash: H })
+    expect(files.write).toHaveBeenCalledWith('/p', 'a.ts', 'texto', null)
+    expect(watcher.noteSaved).toHaveBeenCalledWith('/p', 'a.ts', H)
+  })
+
+  it('un conflicto o un error no tocan la vigilancia', async () => {
+    const watcher = { noteSaved: vi.fn() }
+    for (const result of [{ status: 'conflict' as const, diskHash: H }, { status: 'read-only' as const }, { status: 'error' as const }]) {
+      const files = { write: vi.fn(async () => result) }
+      expect(await saveAndNote({ files, watcher }, '/p', 'a.ts', 'texto', H)).toEqual(result)
+    }
+    expect(watcher.noteSaved).not.toHaveBeenCalled()
   })
 })
 

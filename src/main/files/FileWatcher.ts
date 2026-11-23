@@ -28,6 +28,9 @@ interface FileEntry extends Pending {
   root: string
   rel: string
   known: string | null
+  // Sube cada vez que `known` cambia desde fuera (la interfaz o un guardado):
+  // una lectura que empezó antes no sabe si vio el disco de antes o de después.
+  gen: number
 }
 
 interface ParentWatch {
@@ -105,10 +108,24 @@ export class FileWatcher {
       for (const [rel, f] of group) {
         const existing = p.files.get(rel)
         // El hash de la interfaz es la referencia más reciente: se adopta.
-        if (existing) existing.known = f.hash
-        else p.files.set(rel, { root: f.root, rel, known: f.hash, timer: null, deadline: null })
+        if (existing) this.adopt(existing, f.hash)
+        else p.files.set(rel, { root: f.root, rel, known: f.hash, gen: 0, timer: null, deadline: null })
       }
     }
+  }
+
+  // TermIA acaba de guardar el archivo con este hash: pasa a ser el conocido
+  // ya, sin esperar a que la interfaz reenvíe el conjunto, así el evento de su
+  // propio guardado no avisa de un cambio.
+  noteSaved(root: string, rel: string, hash: string): void {
+    const entry = this.parents.get(root + SEP + dirname(rel))?.files.get(rel)
+    if (entry) this.adopt(entry, hash)
+  }
+
+  private adopt(entry: FileEntry, hash: string | null): void {
+    if (entry.known === hash) return
+    entry.known = hash
+    entry.gen++
   }
 
   dispose(): void {
@@ -184,6 +201,7 @@ export class FileWatcher {
   }
 
   private async check(p: ParentWatch, entry: FileEntry): Promise<void> {
+    const gen = entry.gen
     let hash: string | null
     try {
       hash = await this.deps.readHash(entry.root, entry.rel)
@@ -192,6 +210,12 @@ export class FileWatcher {
     }
     // Pudo dejar de vigilarse mientras se leía.
     if (p.files.get(entry.rel) !== entry || hash === entry.known) return
+    // El hash conocido cambió mientras se leía (TermIA guardó): lo leído puede
+    // ser de antes. Se vuelve a leer en vez de avisar de algo viejo.
+    if (entry.gen !== gen) {
+      this.schedule(p, entry)
+      return
+    }
     entry.known = hash
     this.deps.emit({ root: entry.root, rel: entry.rel, kind: 'file', hash })
   }

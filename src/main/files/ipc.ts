@@ -4,7 +4,7 @@ import type { FileService } from './FileService'
 import type { FileWatcher } from './FileWatcher'
 import { resolveInside } from './paths'
 import type { RootRegistry } from './RootRegistry'
-import { createWatchSync } from './watchSync'
+import { createWatchSync, saveAndNote } from './watchSync'
 
 export interface FilesIpcDeps {
   files: FileService
@@ -18,7 +18,7 @@ export function registerFilesIpc(deps: FilesIpcDeps, isTrusted: SenderCheck): vo
   handleChannel(isTrusted, 'files:list', (root, rel) => deps.files.list(asRootPath(root), asRelPath(rel)))
   handleChannel(isTrusted, 'files:read', (root, rel) => deps.files.read(asRootPath(root), asRelPath(rel)))
   handleChannel(isTrusted, 'files:write', (root, rel, text, expectedHash) =>
-    deps.files.write(asRootPath(root), asRelPath(rel), asEditorText(text), asOptionalHash(expectedHash))
+    saveAndNote(deps, asRootPath(root), asRelPath(rel), asEditorText(text), asOptionalHash(expectedHash))
   )
 
   const applyWatch = createWatchSync({ roots: deps.roots, watcher: deps.watcher })

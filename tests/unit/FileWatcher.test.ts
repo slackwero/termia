@@ -110,6 +110,51 @@ describe('FileWatcher', () => {
     expect(emitidos).toEqual([{ root: '/p', rel: 'a.ts', kind: 'file', hash: H2 }])
   })
 
+  it('noteSaved adopta el hash de un guardado de TermIA sin esperar a la interfaz: su evento no emite', async () => {
+    const { fw, abiertos, emitidos } = crear(async () => H2)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'sub/a.ts', hash: H1 }] })
+    fw.noteSaved('/p', 'sub/a.ts', H2)
+    abiertos[0]!.listener('rename', 'a.ts')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitidos).toEqual([])
+  })
+
+  it('noteSaved de un archivo que no se vigila no hace nada', () => {
+    const { fw } = crear()
+    expect(() => fw.noteSaved('/p', 'otro.ts', H2)).not.toThrow()
+  })
+
+  it('una lectura en vuelo cuando llega un guardado no emite lo que leyó: vuelve a leer', async () => {
+    let soltar: (h: string) => void = () => {}
+    const lecturas: string[] = []
+    const readHash = vi.fn(
+      () =>
+        new Promise<string>((r) => {
+          soltar = (h) => {
+            lecturas.push(h)
+            r(h)
+          }
+        })
+    )
+    const { fw, abiertos, emitidos } = crear(readHash)
+    fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
+    abiertos[0]!.listener('change', 'a.ts')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(readHash).toHaveBeenCalledTimes(1)
+    // Mientras se leía, TermIA guardó H2: lo leído pudo ser de antes del guardado.
+    fw.noteSaved('/p', 'a.ts', H2)
+    soltar(H1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(emitidos).toEqual([])
+    // Se vuelve a leer, y lo que hay en el disco decide.
+    await vi.advanceTimersByTimeAsync(200)
+    expect(readHash).toHaveBeenCalledTimes(2)
+    soltar(H2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(emitidos).toEqual([])
+    expect(lecturas).toEqual([H1, H2])
+  })
+
   it('un hash nulo emite el borrado', async () => {
     const { fw, abiertos, emitidos } = crear(async () => null)
     fw.set({ root: null, dirs: [], files: [{ root: '/p', rel: 'a.ts', hash: H1 }] })
