@@ -88,9 +88,9 @@ Al tocar un archivo eligió **editarlo ahí mismo** (no solo verlo ni abrirlo en
 - Un campo "Buscar en los archivos" con dos interruptores: **Aa** (distinguir mayúsculas; apagado no distingue) y **.\*** (expresión regular; apagado busca el texto literal).
 - Busca mientras se escribe (con una pausa breve) en todo el proyecto del panel. Cada búsqueda nueva cancela la anterior.
 - Usa **ripgrep**: respeta `.gitignore` solo dentro de un repo git (fuera de uno no hay nada que respetar, igual que la cursiva del explorador), incluye archivos ocultos, salta `.git`, binarios y archivos de más de 2 MB.
-- Resultados agrupados por archivo (ruta relativa, cantidad de coincidencias, plegable). Cada coincidencia muestra su número de línea y la línea con lo encontrado resaltado. Las líneas muy largas se recortan alrededor de la coincidencia. Una línea cuyo resultado de ripgrep pasa de 256 KB (una línea minificada, por ejemplo) no se procesa: no se muestra y se avisa.
+- Resultados agrupados por archivo (ruta relativa, cantidad de coincidencias, plegable). Cada coincidencia muestra su número de línea y la línea con lo encontrado resaltado. Las líneas muy largas se recortan alrededor de la coincidencia. Una línea cuyo resultado de ripgrep pasa de 1 MB (una línea minificada, por ejemplo; el JSON suma unos 60 bytes por coincidencia) no se procesa: no se muestra y se avisa. Un clic en una coincidencia abre la suya, no la primera de la línea. Mientras busca se muestra «Buscando…».
 - Un clic en una coincidencia abre el archivo en el editor con esa coincidencia seleccionada y a la vista.
-- Tope: 2000 coincidencias. Si hay más, se dice "Se muestran las primeras 2000". La salida de ripgrep también tiene tope, 32 MB: pasado eso se corta y el aviso dice cuántas coincidencias se muestran. Si la búsqueda tarda más de 20 s, se corta y se dice.
+- Tope: 2000 coincidencias. Si hay más, se dice "Se muestran las primeras 2000". La salida de ripgrep que se procesa también tiene tope, 32 MB (lo descartado solo se recorre): pasado eso se corta y el aviso dice cuántas coincidencias se muestran. Si la búsqueda tarda más de 20 s, se corta y se dice.
 - Una expresión regular inválida se avisa bajo el campo, sin buscar.
 - ⇧⌘F abre el panel en Búsqueda con el foco en el campo (y el texto seleccionado del editor, si hay, como búsqueda).
 
