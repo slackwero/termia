@@ -70,6 +70,8 @@ test('el color del menú pinta las pestañas del proyecto y se guarda', async ()
     await typeInConsole(win, 'cd ~/proyectos/demo\n')
     await expect(win.locator(activeTab)).toContainText('demo · zsh')
     await showConsoles(win)
+    // La fila cambia de grupo al resolverse el proyecto: se espera a que esté en demo.
+    await expect(win.locator('[data-testid="view-consoles"] .routes__subtitle')).toHaveText(['demo'])
     const row = win.locator(items).first()
     await row.hover()
     await row.getByRole('button', { name: /^Opciones de la consola/ }).click()

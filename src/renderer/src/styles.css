@@ -977,14 +977,14 @@ button {
   gap: 2px;
   transform: translateY(-50%);
   opacity: 0;
-  pointer-events: none;
 }
 
+/* Siempre reciben el clic: para hacer clic el mouse ya está sobre la fila, y
+   con eso se ven. */
 .console-item:hover .console-row__actions,
 .console-item:focus-within .console-row__actions,
 .console-item--menu .console-row__actions {
   opacity: 1;
-  pointer-events: auto;
 }
 
 /* Con los botones a la vista, el nombre se corta antes de llegar a ellos. */
