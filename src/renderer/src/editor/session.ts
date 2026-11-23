@@ -178,8 +178,8 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
   }
 
   // Pone en el editor lo que hay en el disco. Solo cambia lo distinto, así
-  // el desplazamiento no se mueve, y el cursor queda en la misma línea y
-  // columna. Es un paso propio del historial: ⌘Z lo deshace.
+  // el desplazamiento no se mueve y el cursor sigue al mismo texto (ver
+  // remapSelection). Es un paso propio del historial: ⌘Z lo deshace.
   const applyDisk = (raw: string, hash: string): void => {
     const { text, ...format } = splitFormat(raw)
     const old = view.state.doc.toString()

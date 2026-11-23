@@ -48,12 +48,36 @@ describe('decideOnChange', () => {
 describe('remapSelection', () => {
   const OLD = 'uno\ndos\ntres\ncuatro'
 
-  it('deja el cursor en la misma línea y columna', () => {
-    // Línea 3, columna 2: "tr|es". En el texto nuevo, la línea 3 empieza en 12.
-    const sel = EditorSelection.single(8 + 2)
-    const out = remapSelection(OLD, 'uno uno\ndos\ntres!\ncuatro', sel)
+  it('si Claude inserta líneas arriba, el cursor sigue al mismo texto', () => {
+    // "tr|es": en el texto nuevo, la línea de "tres" empieza 5 más adelante.
+    const out = remapSelection(OLD, 'cero\nuno\ndos\ntres\ncuatro', EditorSelection.single(8 + 2))
+    expect(out.main.head).toBe(13 + 2)
+    expect(out.main.empty).toBe(true)
+  })
+
+  it('si Claude borra líneas arriba, el cursor sigue al mismo texto', () => {
+    const out = remapSelection(OLD, 'tres\ncuatro', EditorSelection.single(8 + 2))
+    expect(out.main.head).toBe(2)
+  })
+
+  it('un cursor al principio de la línea sobre la que se insertan líneas sigue a esa línea', () => {
+    // "|tres", y Claude pone una línea justo antes.
+    const out = remapSelection(OLD, 'uno\ndos\nnueva\ntres\ncuatro', EditorSelection.single(8))
+    expect(out.main.head).toBe(14)
+  })
+
+  it('dentro de lo que cambió, el cursor queda en la misma línea y columna', () => {
+    // Línea 3, columna 2: "tr|es", dentro del tramo que cambió. En el texto
+    // nuevo, la línea 3 empieza en 12.
+    const out = remapSelection(OLD, 'uno uno\ndos\ntres!\ncuatro', EditorSelection.single(8 + 2))
     expect(out.main.head).toBe(12 + 2)
     expect(out.main.empty).toBe(true)
+  })
+
+  it('con cambios arriba y abajo del cursor, queda en la misma línea y columna', () => {
+    // El cambio mínimo va de la primera a la última línea; la del cursor no cambió.
+    const out = remapSelection(OLD, 'UNO\ndos\ntres\nCUATRO', EditorSelection.single(8 + 2))
+    expect(out.main.head).toBe(8 + 2)
   })
 
   it('con el texto acortado, acota la línea y la columna al largo nuevo', () => {

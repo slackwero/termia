@@ -1,4 +1,4 @@
-import { EditorSelection, Text } from '@codemirror/state'
+import { ChangeSet, EditorSelection, Text } from '@codemirror/state'
 
 // Qué hace un editor abierto cuando su archivo cambia fuera de TermIA (Claude,
 // la consola u otro programa). Nunca pisa en silencio: solo se recarga solo si
@@ -40,12 +40,26 @@ function remapPos(oldDoc: Text, newDoc: Text, pos: number): number {
   return target.from + Math.min(pos - line.from, target.length)
 }
 
-// Lleva cada cursor y selección a la misma línea y columna en el texto nuevo,
-// acotadas al largo nuevo. Se conserva cuál es la selección principal.
+// Lleva cada cursor y selección al texto nuevo a través del cambio mínimo (el
+// mismo que aplica la recarga): fuera de lo que cambió, siguen al mismo texto,
+// igual que el desplazamiento, así que si Claude inserta o borra líneas arriba
+// el cursor no salta a otra línea. Dentro de lo que cambió no hay «el mismo
+// texto»: queda en su línea y columna, sin salir de lo cambiado. Se conserva
+// cuál es la selección principal.
 export function remapSelection(oldText: string, newText: string, sel: EditorSelection): EditorSelection {
+  const change = replacementFor(oldText, newText)
+  const changes = ChangeSet.of(change, oldText.length)
   const oldDoc = toText(oldText)
   const newDoc = toText(newText)
-  const ranges = sel.ranges.map((r) => EditorSelection.range(remapPos(oldDoc, newDoc, r.anchor), remapPos(oldDoc, newDoc, r.head)))
+  const end = change.from + change.insert.length
+  const map = (pos: number): number => {
+    if (pos > change.from && pos < change.to) return Math.min(Math.max(remapPos(oldDoc, newDoc, pos), change.from), end)
+    // Justo donde se insertó algo, un cursor al principio de su línea sigue a
+    // esa línea: lo insertado queda antes. En otro lugar de la línea, queda antes de lo insertado.
+    const atLineStart = change.from === change.to && pos === change.from && oldDoc.lineAt(pos).from === pos
+    return changes.mapPos(pos, atLineStart ? 1 : -1)
+  }
+  const ranges = sel.ranges.map((r) => EditorSelection.range(map(r.anchor), map(r.head)))
   return EditorSelection.create(ranges, sel.mainIndex)
 }
 

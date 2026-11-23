@@ -102,6 +102,16 @@ describe('sesión del editor: cambios de fuera', () => {
     expect(t.ui().outside).toBeNull()
   })
 
+  it('al recargarse sola, el cursor sigue al mismo texto si se insertaron líneas arriba', async () => {
+    const t = setup()
+    // "tr|es"
+    t.select(8 + 2)
+    t.session.fileChanged('B')
+    t.reads[0]!.resolve({ status: 'ok', text: 'import x\n\nuno\ndos\ntres', hash: 'B' })
+    await settle()
+    expect(t.selection().main.head).toBe(18 + 2)
+  })
+
   it('con cambios sin guardar, un cambio de fuera muestra el aviso y no toca el texto', () => {
     const t = setup()
     t.type('mio ')
