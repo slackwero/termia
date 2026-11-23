@@ -21,51 +21,40 @@ async function addDemoFavorite(win: Page): Promise<void> {
   await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('zsh')
   await typeInConsole(win, 'cd ~/proyectos/demo\n')
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
-  await win.getByRole('button', { name: 'Agregar ruta favorita' }).click()
+  // Se agrega desde Recientes, con el clic derecho.
+  await win.locator(recents).filter({ hasText: 'demo' }).click({ button: 'right' })
+  await win.getByRole('button', { name: 'Agregar a Favoritas' }).click()
   await expect(win.locator(favorites)).toContainText(['demo'])
 }
 
-test('+ agrega la carpeta de la consola activa a Favoritas', async () => {
-  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
-  await addDemoFavorite(win)
-  await expect(win.locator(favorites).first()).toContainText('~/proyectos/demo')
+test('Historial no tiene el botón para agregar una ruta', async () => {
+  const { app, win } = await launchApp()
+  await expect(win.locator('[data-testid="view-routes"]').getByRole('heading', { name: 'HISTORIAL' })).toBeVisible()
+  await expect(win.getByRole('button', { name: 'Agregar ruta favorita' })).toHaveCount(0)
+  await expect(win.locator('[data-testid="view-routes"] .routes__header button')).toHaveCount(0)
   await closeApp(app)
 })
 
-// El + abre el selector de carpetas de macOS. En las pruebas, TERMIA_PICK_FOLDER
-// hace de lo que se elige en él ('default' = la carpeta propuesta, '' = Cancelar).
-test('+ deja elegir otra carpeta aunque la de la consola ya sea favorita', async () => {
-  const { app, win } = await launchApp({
-    prepare: ({ home }) => {
-      makeRepo(home, 'demo')
-      makeRepo(home, 'otra')
-    },
-    env: { TERMIA_PICK_FOLDER: '~/proyectos/otra' }
-  })
-  try {
-    await expect(win.locator(activeTab)).toContainText('zsh')
-    await typeInConsole(win, 'cd ~/proyectos/demo\n')
-    await expect(win.locator(activeTab)).toContainText('demo · zsh')
-    const add = win.getByRole('button', { name: 'Agregar ruta favorita' })
-    await expect(add).toBeEnabled()
-    await add.click()
-    await expect(win.locator(favorites)).toContainText(['otra'])
-    await expect(win.locator(favorites).first()).toContainText('~/proyectos/otra')
-  } finally {
-    await closeApp(app)
-  }
+test('clic derecho en una reciente la agrega a Favoritas', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await addDemoFavorite(win)
+  await expect(win.locator(favorites).first()).toContainText('~/proyectos/demo')
+  await expect(win.locator(recents).filter({ hasText: 'demo' })).toHaveCount(0)
+  await closeApp(app)
 })
 
-test('+ con Cancelar en el selector no agrega nada', async () => {
-  const { app, win } = await launchApp({ env: { TERMIA_PICK_FOLDER: '' } })
-  try {
-    await expect(win.locator(activeTab)).toContainText('zsh')
-    await win.getByRole('button', { name: 'Agregar ruta favorita' }).click()
-    await win.waitForTimeout(500)
-    await expect(win.locator(favorites)).toHaveCount(0)
-  } finally {
-    await closeApp(app)
-  }
+test('«Abrir en esta consola» del menú de una reciente hace cd en la activa', async () => {
+  const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
+  await expect(win.locator(activeTab)).toContainText('zsh')
+  await typeInConsole(win, 'cd ~/proyectos/demo\n')
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await typeInConsole(win, 'cd ~\n')
+  await expect(win.locator(activeTab)).toContainText('~ · zsh')
+  await win.locator(recents).filter({ hasText: 'demo' }).click({ button: 'right' })
+  await win.getByRole('button', { name: 'Abrir en esta consola' }).click()
+  await expect(win.locator(activeTab)).toContainText('demo · zsh')
+  await expect(win.locator(tabs)).toHaveCount(1)
+  await closeApp(app)
 })
 
 test('⌘ clic en una favorita hace cd en la consola activa', async () => {

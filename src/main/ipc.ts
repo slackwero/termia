@@ -82,9 +82,7 @@ export function registerAppIpc(
 export function registerRoutesIpc(
   store: RoutesStore,
   isTrusted: SenderCheck,
-  notify: (snapshot: RoutesSnapshot) => void,
-  // El selector de carpetas: la carpeta elegida, o null si se canceló.
-  pickFolder: (defaultPath: string | null) => Promise<string | null>
+  notify: (snapshot: RoutesSnapshot) => void
 ): void {
   const changed = async (p: Promise<RoutesSnapshot>): Promise<RoutesSnapshot> => {
     const snapshot = await p
@@ -93,10 +91,6 @@ export function registerRoutesIpc(
   }
   handleChannel(isTrusted, 'routes:list', () => store.load())
   handleChannel(isTrusted, 'routes:addFavorite', (path) => changed(store.addFavorite(asAbsolutePath(path))))
-  handleChannel(isTrusted, 'routes:pickFavorite', async (defaultPath) => {
-    const picked = await pickFolder(asOptionalAbsolutePath(defaultPath))
-    return picked ? changed(store.addFavorite(asAbsolutePath(picked))) : null
-  })
   handleChannel(isTrusted, 'routes:updateFavorite', (path, patch) =>
     changed(store.updateFavorite(asAbsolutePath(path), asFavoritePatch(patch)))
   )

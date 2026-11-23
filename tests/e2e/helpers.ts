@@ -58,9 +58,7 @@ export async function launchApp(
   // La configuración de zsh de quien corre las pruebas no debe colarse.
   delete env.ZDOTDIR
   delete env.HISTFILE
-  // El + de Rutas abre el selector de carpetas de macOS, que colgaría la prueba: por
-  // omisión se "elige" la carpeta propuesta (ver TERMIA_PICK_FOLDER).
-  Object.assign(env, { HOME: home, TERMIA_USER_DATA_DIR: userData, TERMIA_RENDERER: 'dom', TERMIA_PICK_FOLDER: 'default' }, opts.env)
+  Object.assign(env, { HOME: home, TERMIA_USER_DATA_DIR: userData, TERMIA_RENDERER: 'dom' }, opts.env)
   // A veces, sobre todo justo después de recompilar, Playwright no recibe la
   // ventana aunque la app arranque. Se reintenta una vez, dejando registrado lo
   // que ve el proceso principal: una app que de verdad no abre su ventana falla

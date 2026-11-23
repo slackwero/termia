@@ -80,7 +80,6 @@ const api: TermiaApi = {
   routes: {
     list: () => ipcRenderer.invoke('routes:list'),
     addFavorite: (path) => ipcRenderer.invoke('routes:addFavorite', path),
-    pickFavorite: (defaultPath) => ipcRenderer.invoke('routes:pickFavorite', defaultPath),
     updateFavorite: (path, patch) => ipcRenderer.invoke('routes:updateFavorite', path, patch),
     removeFavorite: (path) => ipcRenderer.invoke('routes:removeFavorite', path),
     touchRecent: (path) => ipcRenderer.invoke('routes:touchRecent', path),

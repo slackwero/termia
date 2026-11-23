@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { PALETTE, type PaletteColor } from '../../../../shared/palette'
 import type { FavoriteRoute } from '../../../../shared/types'
 import { appStore } from '../../state/store'
-import { clampMenuPosition } from './menuPosition'
+import { ContextMenu } from '../ContextMenu'
 
 const COLOR_NAMES: Record<PaletteColor, string> = {
   '#79B8FF': 'azul',
@@ -24,40 +24,7 @@ interface RouteMenuProps {
 
 // Menú de una favorita, con clic derecho: abrir, color, renombrar y quitar.
 export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState({ left: x, top: y })
-
-  // Se mide el menú ya dibujado y se acota para que no se salga de la ventana.
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    setPosition(
-      clampMenuPosition({
-        x,
-        y,
-        width: el.offsetWidth,
-        height: el.offsetHeight,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight
-      })
-    )
-  }, [x, y])
   const [renaming, setRenaming] = useState(false)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    const onDown = (e: MouseEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onDown)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [onClose])
 
   const update = (patch: { name?: string | null; color?: PaletteColor | null }): void => {
     void window.termia.routes.updateFavorite(favorite.path, patch)
@@ -65,7 +32,7 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
   }
 
   return (
-    <div ref={ref} className="route-menu" style={{ left: position.left, top: position.top }} aria-label={`Opciones de ${favorite.name ?? favorite.path}`}>
+    <ContextMenu x={x} y={y} label={`Opciones de ${favorite.name ?? favorite.path}`} onClose={onClose}>
       <button
         className="route-menu__item"
         onClick={() => {
@@ -113,6 +80,6 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
       >
         Quitar
       </button>
-    </div>
+    </ContextMenu>
   )
 }

@@ -267,7 +267,7 @@ test('GitLab: al salir de la vista y volver mientras se espera la autorización,
   await view.getByRole('button', { name: 'Conectar' }).click()
   await expect(view.getByTestId('gitlab-waiting')).toBeVisible()
 
-  await win.getByRole('button', { name: 'Rutas' }).click()
+  await win.getByRole('button', { name: 'Historial' }).click()
   await expect(view).toHaveCount(0)
   await win.getByRole('button', { name: 'GitLab' }).click()
   await expect(view.getByTestId('gitlab-waiting')).toBeVisible()

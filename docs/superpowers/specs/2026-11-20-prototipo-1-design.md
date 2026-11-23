@@ -124,7 +124,7 @@ xterm.js pinta una grilla de caracteres, así que encerrar la salida de cada com
 - **Barra de actividad** de 48 px con seis íconos: Consolas, Rutas, Merge requests, Sesiones de Claude, Puertos y Sistema. En el prototipo 1 solo funciona Rutas. Los demás aparecen deshabilitados, con el texto "más adelante" al pasar el mouse. Hacer clic en el ícono activo oculta la barra lateral, como en VS Code.
 - **Barra lateral** de 280 px.
 - **Vista Rutas:**
-  - **Favoritas:** rutas fijadas por el usuario. El botón "+" agrega la carpeta de la consola activa. Cada una muestra su cuadrito de color, su nombre y la ruta abreviada con `~`. Con clic derecho: abrir en esta consola, elegir color, renombrar y quitar.
+  - **Favoritas:** rutas fijadas por el usuario. Se agregan con clic derecho en una reciente, «Agregar a Favoritas» (la vista se llama Historial desde el 2026-11-23 y ya no tiene el botón "+"). Cada una muestra su cuadrito de color, su nombre y la ruta abreviada con `~`. Con clic derecho: abrir en esta consola, elegir color, renombrar y quitar.
   - **Recientes:** las últimas 15 rutas distintas que informó OSC 7, sin las favoritas y con hace cuánto se usaron. Se guarda la raíz del proyecto si la carpeta está en un repo, para no llenar la lista de subcarpetas.
   - **Clic:** abre una consola nueva en esa ruta.
   - **⌘ clic:** si la consola activa está en el prompt (según OSC 133), le escribe `cd -- '<ruta>'` y Enter. Si hay un comando en curso o no hay integración, abre una consola nueva en esa ruta.

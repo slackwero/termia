@@ -25,8 +25,9 @@ const svg = (children: React.ReactNode, icon?: string): React.JSX.Element => (
 )
 
 const ACTIVITIES: Activity[] = [
-  { id: 'consoles', label: 'Consolas abiertas', icon: svg(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9l3 3-3 3M13 15h4" /></>) },
-  { id: 'routes', label: 'Rutas', icon: svg(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />) },
+  { id: 'consoles', label: 'Consolas', icon: svg(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9l3 3-3 3M13 15h4" /></>) },
+  // Historial: un reloj con la flecha de volver atrás.
+  { id: 'routes', label: 'Historial', icon: svg(<><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" /><path d="M3 3.5V8h4.5" /><path d="M12 7.5V12l3 2" /></>, 'historial') },
   { id: 'gitlab', label: 'GitLab', icon: svg(<><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="19" r="2" /><path d="M6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 4l-2 2 2 2" /></>) },
   // Clawd, del mismo color que los demás íconos (toma el del botón).
   { id: 'sessions', label: 'Sesiones de Claude Code', icon: <ClawdIcon width={22} height={14} /> },

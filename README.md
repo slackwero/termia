@@ -14,9 +14,9 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - Cada proyecto tiene su color, el mismo en todas sus pestañas.
   - Con doble clic le pones un nombre fijo.
   - Cerrar la última pestaña (con la X, ⌘W o `exit`) cierra TermIA. Si queda un archivo abierto en el editor, TermIA sigue con él.
-- **Barra de actividad y vista Rutas:**
+- **Barra de actividad y vista Historial:**
   - **Favoritas** (con su color) y **recientes**.
-  - El **+** abre el selector de carpetas de macOS, parado en la carpeta de la consola activa: agregar esa es un Enter, y también se puede elegir cualquier otra.
+  - Con clic derecho en una reciente, «Agregar a Favoritas» o «Abrir en esta consola».
   - Un clic abre una consola nueva en esa carpeta.
   - ⌘ clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada. El clic derecho lo ofrece como «Abrir en esta consola».
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
@@ -104,9 +104,9 @@ TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su es
 
 ## Barra de actividad
 
-Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta. También la ocultan y la muestran el botón de arriba a la izquierda y ⌘B. Su ancho se cambia arrastrando su borde derecho (o con las flechas, con el borde enfocado), TermIA lo recuerda, y un doble clic en el borde vuelve al ancho inicial. Las vistas son seis: **Consolas abiertas**, **Rutas**, **GitLab**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
+Cada ícono abre su vista en la barra lateral, y un clic en el ícono de la vista abierta la oculta. También la ocultan y la muestran el botón de arriba a la izquierda y ⌘B. Su ancho se cambia arrastrando su borde derecho (o con las flechas, con el borde enfocado), TermIA lo recuerda, y un doble clic en el borde vuelve al ancho inicial. Las vistas son seis: **Consolas**, **Historial**, **GitLab**, **Sesiones de Claude Code**, **Puertos** y **Sistema**.
 
-La vista **Consolas abiertas** lista las consolas agrupadas por proyecto, con su color, un ícono (el de Claude Code si está corriendo en ella, o `>_`), su nombre, el estado de Claude Code en la esquina del ícono, la rama y el comando en curso. Un clic activa la consola.
+La vista **Consolas** lista las consolas agrupadas por proyecto, con su color, un ícono (el de Claude Code si está corriendo en ella, o `>_`), su nombre, el estado de Claude Code en la esquina del ícono, la rama y el comando en curso. Un clic activa la consola.
 
 ## Barra de estado y git
 

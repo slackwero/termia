@@ -19,7 +19,7 @@ test('Sesiones lleva a Clawd y Sistema un ícono de servicios, del mismo color q
     const system = win.getByRole('button', { name: 'Sistema' })
     await expect(sessions.locator('svg[data-icon="clawd"]')).toHaveCount(1)
     await expect(system.locator('svg[data-icon="servicios"]')).toHaveCount(1)
-    // Rutas está activa al arrancar: Sesiones y Puertos, inactivos, comparan su color.
+    // Historial está activa al arrancar: Sesiones y Puertos, inactivos, comparan su color.
     const color = (name: string): Promise<string> =>
       win.getByRole('button', { name }).locator('svg').evaluate((el) => getComputedStyle(el).color)
     expect(await color('Sesiones de Claude Code')).toBe(await color('Puertos'))
@@ -30,11 +30,11 @@ test('Sesiones lleva a Clawd y Sistema un ícono de servicios, del mismo color q
   }
 })
 
-test('el + de Consolas abiertas abre otra consola junto a la activa', async () => {
+test('el + de Consolas abre otra consola junto a la activa', async () => {
   const { app, win } = await launchApp()
   try {
     await expect(win.locator('[data-testid="tab"]')).toHaveCount(1)
-    await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+    await win.getByRole('button', { name: 'Consolas', exact: true }).click()
     const add = win.getByTestId('consoles-new')
     await expect(add).toHaveAccessibleName('Nueva consola')
     await add.click()
@@ -46,10 +46,10 @@ test('el + de Consolas abiertas abre otra consola junto a la activa', async () =
   }
 })
 
-test('la vista Consolas abiertas lista las consolas y activa la que se toca', async () => {
+test('la vista Consolas lista las consolas y activa la que se toca', async () => {
   const { app, win } = await launchApp()
   await expect(win.locator('[data-testid="tab"]')).toHaveCount(1)
-  await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+  await win.getByRole('button', { name: 'Consolas', exact: true }).click()
   await expect(win.locator('[data-testid="view-consoles"]')).toBeVisible()
   await expect(win.locator(rows)).toHaveCount(1)
 
@@ -61,7 +61,7 @@ test('la vista Consolas abiertas lista las consolas y activa la que se toca', as
   await win.locator(rows).first().click()
   await expect(win.locator('[data-testid="tab"]').first()).toHaveAttribute('data-active', 'true')
 
-  await win.getByRole('button', { name: 'Rutas' }).click()
+  await win.getByRole('button', { name: 'Historial' }).click()
   await expect(win.locator('[data-testid="view-routes"]')).toBeVisible()
   await expect(win.locator('[data-testid="view-consoles"]')).toHaveCount(0)
   await closeApp(app)
@@ -71,7 +71,7 @@ test('cada consola lleva su ícono, de Claude o de terminal, y el nombre en letr
   const { app, win } = await launchApp()
   try {
     await expect(win.locator('[data-testid="tab"]')).toContainText('zsh')
-    await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+    await win.getByRole('button', { name: 'Consolas', exact: true }).click()
     const icon = win.locator(`${rows} [data-testid="console-icon"]`)
     await expect(icon).toHaveAttribute('data-kind', 'shell')
 
@@ -149,6 +149,19 @@ test('el borde de la barra lateral se arrastra para cambiar su ancho, que se rec
     await expect.poll(width).toBe(336)
     await handle.dblclick()
     await expect.poll(width).toBe(280)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('las vistas se llaman Consolas e Historial', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await expect(win.getByRole('button', { name: 'Historial', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await win.getByRole('button', { name: 'Consolas', exact: true }).click()
+    await expect(win.locator('[data-testid="view-consoles"]').getByRole('heading', { name: 'CONSOLAS', exact: true })).toBeVisible()
+    await expect(win.getByRole('button', { name: 'Rutas' })).toHaveCount(0)
+    await expect(win.getByRole('button', { name: 'Consolas abiertas' })).toHaveCount(0)
   } finally {
     await closeApp(app)
   }

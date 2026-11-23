@@ -109,9 +109,9 @@ export function ConsolesView(): React.JSX.Element {
   const activeEditorId = useAppState((s) => s.activeEditorId)
   const groups = groupConsolesByProject(consoles)
   return (
-    <section className="consoles" data-testid="view-consoles" aria-label="Consolas abiertas">
+    <section className="consoles" data-testid="view-consoles" aria-label="Consolas">
       <header className="routes__header">
-        <h2 className="section-title">CONSOLAS ABIERTAS</h2>
+        <h2 className="section-title">CONSOLAS</h2>
         {/* Igual que el + de la tira de pestañas: abre otra consola junto a la activa. */}
         <button
           className="icon-button"

@@ -40,9 +40,6 @@ export interface TermiaPtyApi {
 export interface TermiaRoutesApi {
   list(): Promise<RoutesSnapshot>
   addFavorite(path: string): Promise<RoutesSnapshot>
-  // Abre el selector de carpetas de macOS (en `defaultPath`) y agrega la elegida.
-  // null si se canceló.
-  pickFavorite(defaultPath: string | null): Promise<RoutesSnapshot | null>
   updateFavorite(path: string, patch: FavoritePatch): Promise<RoutesSnapshot>
   removeFavorite(path: string): Promise<RoutesSnapshot>
   touchRecent(path: string): Promise<RoutesSnapshot>

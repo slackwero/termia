@@ -941,7 +941,7 @@ button {
   color: var(--fail);
 }
 
-/* Vista Consolas abiertas */
+/* Vista Consolas */
 .consoles__list {
   list-style: none;
   margin: 0;

@@ -85,8 +85,8 @@ test('la raíz va en orden, lo ignorado en cursiva, el enlace marcado, y un clic
     await expect(win.locator('[data-testid="terminal"][data-active="true"]')).toHaveCount(0)
     await expect(row(win, 'src/a.ts')).toHaveAttribute('data-active', 'true')
 
-    // Con un editor activo, Consolas abiertas no resalta ninguna consola.
-    await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+    // Con un editor activo, Consolas no resalta ninguna consola.
+    await win.getByRole('button', { name: 'Consolas', exact: true }).click()
     await expect(win.locator('[data-testid="console-row"]')).toHaveCount(1)
     await expect(win.locator('[data-testid="console-row"][data-active="true"]')).toHaveCount(0)
 
