@@ -293,6 +293,46 @@ test('⌘W sobre un editor sucio pide confirmación: Cancelar lo deja abierto, G
   }
 })
 
+test('Guardar en la confirmación de cierre: mientras guarda, ningún botón responde; si falla, el editor queda abierto con el aviso y el foco', async () => {
+  const { app, win, home } = await launchApp()
+  const dir = makeProject(home)
+  const src = join(dir, 'src')
+  try {
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+    // La carpeta queda de solo lectura: guardar va a fallar.
+    chmodSync(src, 0o555)
+
+    await clickMenu(app, 'close-console')
+    const dialog = win.getByRole('dialog')
+    await expect(dialog.getByRole('button')).toHaveText(['Cancelar', 'No guardar', 'Guardar'])
+    // Se anota cuántos botones llegan a estar deshabilitados a la vez, aunque el
+    // guardado dure muy poco: un segundo clic o «No guardar» no deben hacer nada.
+    await dialog.evaluate((el) => {
+      const g = window as unknown as { __maxDisabled: number }
+      g.__maxDisabled = 0
+      new MutationObserver(() => {
+        g.__maxDisabled = Math.max(g.__maxDisabled, el.querySelectorAll('button:disabled').length)
+      }).observe(el, { subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    })
+    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await win.evaluate(() => (window as unknown as { __maxDisabled: number }).__maxDisabled)).toBe(3)
+
+    // El guardado falló: el editor sigue abierto, con lo escrito, el aviso y el foco.
+    await expect(win.locator(`${EDITOR} [data-testid="editor-notice"]`)).toContainText('No se pudo guardar el archivo.')
+    await expect(editorTab(win)).toHaveCount(1)
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+    await expect(win.locator(`${EDITOR} .cm-content`)).toBeFocused()
+    expect(readFileSync(join(src, 'a.ts'), 'utf8')).toBe(A_TS)
+  } finally {
+    chmodSync(src, 0o755)
+    await closeApp(app)
+  }
+})
+
 test('un archivo de más de 2 MB o binario no se edita: la pestaña dice por qué y ofrece Mostrar en Finder', async () => {
   const { app, win, home } = await launchApp()
   try {

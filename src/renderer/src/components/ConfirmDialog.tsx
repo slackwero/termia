@@ -10,6 +10,9 @@ interface ConfirmDialogProps {
   alt?: { label: string; onClick: () => void }
   // Confirmar puede perder algo (rojo, por omisión) o ser lo esperable (acento).
   confirmKind?: 'danger' | 'primary'
+  // Mientras se hace lo confirmado (por ejemplo, guardar), ningún botón ni
+  // Escape responde: un segundo clic o la otra salida no deben cruzarse con eso.
+  busy?: boolean
 }
 
 // Diálogo modal nativo (<dialog>): atrapa el foco y Escape lo cancela.
@@ -32,22 +35,27 @@ export function ConfirmDialog(p: ConfirmDialogProps): React.JSX.Element {
     <dialog
       ref={ref}
       className="confirm"
+      aria-busy={p.busy ? true : undefined}
       onCancel={(event) => {
         event.preventDefault()
-        p.onCancel()
+        if (!p.busy) p.onCancel()
       }}
     >
       <p className="confirm__message">{p.message}</p>
       <div className="confirm__actions">
-        <button ref={cancelRef} className="button" onClick={p.onCancel}>
+        <button ref={cancelRef} className="button" disabled={p.busy} onClick={p.onCancel}>
           {p.cancelLabel}
         </button>
         {p.alt && (
-          <button className="button" onClick={p.alt.onClick}>
+          <button className="button" disabled={p.busy} onClick={p.alt.onClick}>
             {p.alt.label}
           </button>
         )}
-        <button className={p.confirmKind === 'primary' ? 'button button--primary' : 'button button--danger'} onClick={p.onConfirm}>
+        <button
+          className={p.confirmKind === 'primary' ? 'button button--primary' : 'button button--danger'}
+          disabled={p.busy}
+          onClick={p.onConfirm}
+        >
           {p.confirmLabel}
         </button>
       </div>

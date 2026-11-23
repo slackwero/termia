@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { composeTabName } from '../../shared/naming'
 import type { MenuAction } from '../../shared/types'
 import { ActivityBar } from './components/ActivityBar'
@@ -15,7 +15,7 @@ import { startExplorerSync } from './state/explorerSync'
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
 import { requestSearchFocus } from './state/searchState'
-import { appStore, startProcessPolling, useAppState } from './state/store'
+import { appStore, startProcessPolling, useAppState, type EditorTab } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
 
@@ -121,9 +121,19 @@ function CloseConfirmation(): React.JSX.Element | null {
 function EditorCloseConfirmation(): React.JSX.Element | null {
   const editor = useAppState((s) => s.editors.find((e) => e.id === s.confirmCloseEditorId) ?? null)
   if (!editor) return null
+  return <EditorCloseDialog key={editor.id} editor={editor} />
+}
+
+function EditorCloseDialog({ editor }: { editor: EditorTab }): React.JSX.Element {
+  // Mientras guarda, ningún botón responde: ni otro Guardar ni «No guardar» ni Cancelar.
+  const [saving, setSaving] = useState(false)
   const name = editor.rel.split('/').pop() || editor.rel
   // Un archivo borrado por fuera también pregunta: Guardar lo vuelve a crear.
   const deleted = getEditor(editor.id)?.diskHash === null
+  // Cuando el diálogo ya se cerró: mientras está abierto, nada fuera de él recibe el foco.
+  const backToEditor = (): void => {
+    requestAnimationFrame(() => focusEditor(editor.id))
+  }
   return (
     <ConfirmDialog
       message={
@@ -131,20 +141,28 @@ function EditorCloseConfirmation(): React.JSX.Element | null {
           ? `«${name}» ya no existe en el disco. ¿Guardarlo antes de cerrar?`
           : `«${name}» tiene cambios sin guardar. ¿Guardarlos antes de cerrar?`
       }
-      confirmLabel="Guardar"
+      confirmLabel={saving ? 'Guardando…' : 'Guardar'}
       confirmKind="primary"
       cancelLabel="Cancelar"
+      busy={saving}
       alt={{ label: 'No guardar', onClick: () => appStore.closeEditor(editor.id) }}
       onConfirm={() => {
+        if (saving) return
+        setSaving(true)
         void appStore.saveEditor(editor.id).then((saved) => {
-          if (saved) appStore.closeEditor(editor.id)
-          else appStore.cancelCloseEditor()
+          if (saved) {
+            appStore.closeEditor(editor.id)
+            return
+          }
+          // No se guardó: el editor queda abierto, con el aviso de por qué y el foco.
+          setSaving(false)
+          appStore.cancelCloseEditor()
+          backToEditor()
         })
       }}
       onCancel={() => {
         appStore.cancelCloseEditor()
-        // Cuando el diálogo ya se cerró: mientras está abierto, nada fuera de él recibe el foco.
-        requestAnimationFrame(() => focusEditor(editor.id))
+        backToEditor()
       }}
     />
   )
