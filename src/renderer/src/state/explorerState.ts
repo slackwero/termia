@@ -72,9 +72,10 @@ export function visibleRows(s: TreeState): TreeRow[] {
 // La fila que se resalta para el archivo del editor activo: el archivo si se
 // ve; si no, la carpeta plegada que lo contiene (la más cercana, que es la única
 // visible de sus ancestros). null si no hay archivo o no está en lo listado.
-export function highlightedRel(s: TreeState, activeRel: string | null): string | null {
+// `rows` son las filas visibles de `s` que el explorador ya calculó: recorrer
+// el árbol otra vez en cada dibujo (también al desplazar) costaría de más.
+export function highlightedRel(s: TreeState, rows: TreeRow[], activeRel: string | null): string | null {
   if (activeRel === null) return null
-  const rows = visibleRows(s)
   if (rows.some((r) => r.rel === activeRel)) return activeRel
   const folded = rows.find(
     (r) => r.entry.kind === 'dir' && !s.expanded.has(r.rel) && (r.rel === '' || activeRel.startsWith(`${r.rel}/`))

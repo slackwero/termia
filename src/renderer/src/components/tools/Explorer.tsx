@@ -166,7 +166,7 @@ export function Explorer({ root }: { root: string }): React.JSX.Element {
     return e && e.root === root ? e.rel : null
   })
   // La fila del archivo activo; si su carpeta está plegada, esa carpeta.
-  const highlighted = highlightedRel(tree, activeRel)
+  const highlighted = useMemo(() => highlightedRel(tree, rows, activeRel), [tree, rows, activeRel])
   const [cursor, setCursor] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ row: TreeRow; x: number; y: number } | null>(null)
   const [view, setView] = useState({ top: 0, height: 0 })

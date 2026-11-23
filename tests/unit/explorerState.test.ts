@@ -163,27 +163,38 @@ describe('memoria de árboles por raíz', () => {
 })
 
 describe('highlightedRel', () => {
+  // Con las filas que muestra el árbol, como las pasa el explorador.
+  const resaltada = (s: TreeState, rel: string | null): string | null => highlightedRel(s, visibleRows(s), rel)
+
   it('con el archivo a la vista, es el archivo', () => {
     const s = withExpanded(tree(), 'src', true)
-    expect(highlightedRel(s, 'src/a.ts')).toBe('src/a.ts')
+    expect(resaltada(s, 'src/a.ts')).toBe('src/a.ts')
   })
 
   it('con su carpeta plegada, es la carpeta plegada más cercana que lo contiene', () => {
     const abierto = withExpanded(withExpanded(tree(), 'src', true), 'src/lib', true)
-    expect(highlightedRel(abierto, 'src/lib/b.ts')).toBe('src/lib/b.ts')
+    expect(resaltada(abierto, 'src/lib/b.ts')).toBe('src/lib/b.ts')
     const libPlegada = withExpanded(abierto, 'src/lib', false)
-    expect(highlightedRel(libPlegada, 'src/lib/b.ts')).toBe('src/lib')
+    expect(resaltada(libPlegada, 'src/lib/b.ts')).toBe('src/lib')
     const srcPlegada = withExpanded(libPlegada, 'src', false)
-    expect(highlightedRel(srcPlegada, 'src/lib/b.ts')).toBe('src')
-    expect(highlightedRel(withExpanded(srcPlegada, '', false), 'src/lib/b.ts')).toBe('')
+    expect(resaltada(srcPlegada, 'src/lib/b.ts')).toBe('src')
+    expect(resaltada(withExpanded(srcPlegada, '', false), 'src/lib/b.ts')).toBe('')
   })
 
   it('un nombre que solo empieza igual no cuenta como contenido de la carpeta', () => {
-    expect(highlightedRel(withExpanded(tree(), 'src', false), 'src-viejo/x.ts')).toBeNull()
+    expect(resaltada(withExpanded(tree(), 'src', false), 'src-viejo/x.ts')).toBeNull()
+  })
+
+  it('usa las filas que recibe (las ya calculadas del explorador): no vuelve a recorrer el árbol', () => {
+    const s = withExpanded(tree(), 'src', true)
+    const filas = visibleRows(s)
+    expect(highlightedRel(s, filas, 'src/a.ts')).toBe('src/a.ts')
+    // Sin filas no hay nada que resaltar, aunque el árbol sí muestre el archivo.
+    expect(highlightedRel(s, [], 'src/a.ts')).toBeNull()
   })
 
   it('sin archivo activo o con el archivo fuera de lo listado, nada', () => {
-    expect(highlightedRel(tree(), null)).toBeNull()
-    expect(highlightedRel(tree(), 'no-esta.txt')).toBeNull()
+    expect(resaltada(tree(), null)).toBeNull()
+    expect(resaltada(tree(), 'no-esta.txt')).toBeNull()
   })
 })
