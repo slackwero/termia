@@ -77,16 +77,35 @@ function ExplorerMenu({ root, row, x, y, onClose }: MenuProps): React.JSX.Elemen
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose(true)
+      if (e.key === 'Escape') {
+        onClose(true)
+        return
+      }
+      // Flechas entre las opciones habilitadas, con vuelta; Inicio y Fin a los extremos.
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+      const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+      if (items.length === 0) return
+      const at = items.indexOf(document.activeElement as HTMLButtonElement)
+      let next: number
+      if (e.key === 'Home') next = 0
+      else if (e.key === 'End') next = items.length - 1
+      else if (e.key === 'ArrowDown') next = at < 0 ? 0 : (at + 1) % items.length
+      else next = at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length
+      e.preventDefault()
+      items[next]?.focus()
     }
     const onDown = (e: MouseEvent): void => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose(false)
     }
+    // Sin el foco de la ventana, el menú no tiene a quién atender.
+    const onBlur = (): void => onClose(false)
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onDown)
+    window.addEventListener('blur', onBlur)
     return () => {
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('blur', onBlur)
     }
   }, [onClose])
 
@@ -262,6 +281,8 @@ export function Explorer({ root }: { root: string }): React.JSX.Element {
         onScroll={(e) => {
           const el = e.currentTarget
           scrollByRoot.set(root, el.scrollTop)
+          // Un menú abierto quedaría lejos de su fila: se cierra al desplazar.
+          if (menu) closeMenu(true)
           setView({ top: el.scrollTop, height: el.clientHeight })
         }}
       >

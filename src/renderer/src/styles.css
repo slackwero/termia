@@ -1754,6 +1754,12 @@ button {
   font-size: 13px;
 }
 
+/* Con el árbol enfocado se ve un contorno, haya o no una fila elegida. */
+.explorer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .explorer__denied {
   padding: 8px 14px;
   color: var(--muted);

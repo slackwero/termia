@@ -301,3 +301,72 @@ test('el archivo activo se resalta en su carpeta plegada y vuelve a su fila al d
     await closeApp(app)
   }
 })
+
+test('el menú del explorador se recorre con las flechas, y se cierra al desplazar el árbol o al perder la ventana el foco', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo', { grande: true })
+    await openExplorer(win, 'demo')
+    const menu = win.getByRole('menu')
+    const items = menu.getByRole('menuitem')
+
+    // Flechas: el foco recorre las opciones, con vuelta en los extremos.
+    await row(win, 'README.md').click({ button: 'right' })
+    await expect(items.first()).toBeFocused()
+    await win.keyboard.press('ArrowDown')
+    await expect(items.nth(1)).toBeFocused()
+    await win.keyboard.press('ArrowUp')
+    await expect(items.first()).toBeFocused()
+    await win.keyboard.press('ArrowUp')
+    await expect(items.last()).toBeFocused()
+    await win.keyboard.press('ArrowDown')
+    await expect(items.first()).toBeFocused()
+    await win.keyboard.press('End')
+    await expect(items.last()).toBeFocused()
+    await win.keyboard.press('Home')
+    await expect(items.first()).toBeFocused()
+    await win.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(win.getByRole('tree')).toBeFocused()
+
+    // Al perder la ventana el foco, el menú se cierra.
+    await row(win, 'README.md').click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await win.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await expect(menu).toHaveCount(0)
+
+    // Al desplazar el árbol, también.
+    await row(win, 'grande').click()
+    await expect(row(win, 'grande/f0000.txt')).toBeVisible()
+    await row(win, 'grande/f0000.txt').click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await win.getByRole('tree').evaluate((el) => {
+      el.scrollTop = 400
+    })
+    await expect(menu).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('el árbol muestra un indicador de foco visible, también sin fila elegida', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home, 'demo')
+    await openExplorer(win, 'demo')
+    const tree = win.getByRole('tree')
+    const outline = (): Promise<{ style: string; width: string }> =>
+      tree.evaluate((el) => ({ style: getComputedStyle(el).outlineStyle, width: getComputedStyle(el).outlineWidth }))
+    // Con Tab, tras el botón de cerrar, el foco llega al árbol sin ninguna fila elegida.
+    await win.getByTestId('tools-close').focus()
+    expect((await outline()).style).toBe('none')
+    await win.keyboard.press('Tab')
+    await expect(tree).toBeFocused()
+    await expect(win.locator('.explorer__row--cursor')).toHaveCount(0)
+    const focused = await outline()
+    expect(focused.style).not.toBe('none')
+    expect(focused.width).not.toBe('0px')
+  } finally {
+    await closeApp(app)
+  }
+})
