@@ -30,6 +30,22 @@ test('Sesiones lleva a Clawd y Sistema un ícono de servicios, del mismo color q
   }
 })
 
+test('el + de Consolas abiertas abre otra consola junto a la activa', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await expect(win.locator('[data-testid="tab"]')).toHaveCount(1)
+    await win.getByRole('button', { name: 'Consolas abiertas' }).click()
+    const add = win.getByTestId('consoles-new')
+    await expect(add).toHaveAccessibleName('Nueva consola')
+    await add.click()
+    await expect(win.locator('[data-testid="tab"]')).toHaveCount(2)
+    await expect(win.locator(rows)).toHaveCount(2)
+    await expect(win.locator('[data-testid="tab"]').nth(1)).toHaveAttribute('data-active', 'true')
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('la vista Consolas abiertas lista las consolas y activa la que se toca', async () => {
   const { app, win } = await launchApp()
   await expect(win.locator('[data-testid="tab"]')).toHaveCount(1)

@@ -112,6 +112,18 @@ export function ConsolesView(): React.JSX.Element {
     <section className="consoles" data-testid="view-consoles" aria-label="Consolas abiertas">
       <header className="routes__header">
         <h2 className="section-title">CONSOLAS ABIERTAS</h2>
+        {/* Igual que el + de la tira de pestañas: abre otra consola junto a la activa. */}
+        <button
+          className="icon-button"
+          data-testid="consoles-new"
+          aria-label="Nueva consola"
+          title="Nueva consola (⌘T)"
+          onClick={() => void appStore.addConsoleNextToActive()}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
       </header>
       {groups.length === 0 && <p className="routes__empty">No hay consolas abiertas.</p>}
       {groups.map((g) => (
