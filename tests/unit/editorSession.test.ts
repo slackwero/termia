@@ -120,6 +120,40 @@ describe('sesión del editor: cambios de fuera', () => {
     expect(t.dirty()).toBe(true)
   })
 
+  it('si el usuario escribe mientras dura la lectura de una recarga, la segunda decisión muestra el aviso y no pisa', async () => {
+    const t = setup()
+    // La pestaña está limpia: el cambio de fuera se va a recargar y empieza a leer.
+    t.session.fileChanged('B')
+    expect(t.files.read).toHaveBeenCalledTimes(1)
+    // Mientras se lee, el usuario escribe.
+    t.type('mio ')
+    t.reads[0]!.resolve({ status: 'ok', text: 'de fuera', hash: 'B' })
+    await settle()
+    expect(t.text()).toBe('mio uno\ndos\ntres')
+    expect(t.ui().outside).toEqual({ kind: 'changed', hash: 'B' })
+    expect(t.dirty()).toBe(true)
+    // El editor sigue sabiendo lo que leyó: ⌘S sin resolver el aviso no pisa.
+    expect(t.entry.diskHash).toBe('A')
+  })
+
+  it('«Mantener el mío» con la pestaña ya limpia: ⌘S igual escribe la versión del editor', async () => {
+    const t = setup()
+    t.type('mio ')
+    t.session.fileChanged('B')
+    expect(t.ui().outside).toEqual({ kind: 'changed', hash: 'B' })
+    // Deshacer deja el texto como se leyó: la pestaña queda limpia, el aviso sigue.
+    t.undo()
+    expect(t.text()).toBe('uno\ndos\ntres')
+    expect(t.dirty()).toBe(false)
+    t.session.keepMine('B')
+    expect(t.ui().outside).toBeNull()
+    const saving = t.session.save()
+    expect(t.writes[0]).toMatchObject({ text: 'uno\ndos\ntres', expected: 'B' })
+    t.writes[0]!.resolve({ status: 'saved', hash: 'A' })
+    expect(await saving).toBe(true)
+    expect(t.entry).toMatchObject({ diskHash: 'A', keepMine: false })
+  })
+
   it('Recargar descarta lo del editor y trae lo del disco', async () => {
     const t = setup()
     t.type('mio ')

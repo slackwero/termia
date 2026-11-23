@@ -490,6 +490,36 @@ test('con cambios sin guardar, un cambio de fuera muestra el aviso: Mantener el 
   }
 })
 
+test('«Mantener el mío» con la pestaña ya limpia: ⌘S igual escribe la versión del editor encima del cambio de fuera', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    const file = join(dir, 'src', 'a.ts')
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+    await runInConsole(win, 'echo nuevo >> src/a.ts', 'limpia')
+    const banner = win.locator(BANNER)
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+
+    // ⌘Z deja el texto como se leyó: la pestaña queda limpia y el aviso sigue.
+    await expect(win.locator(`${EDITOR} .cm-content`)).toBeFocused()
+    await win.keyboard.press('Meta+z')
+    await expect(win.locator(LINES)).toHaveText(['export const a = 1', 'export const b = 2', 'export const c = 3'])
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+
+    await banner.getByRole('button', { name: 'Mantener el mío' }).click()
+    await expect(banner).toHaveCount(0)
+    await clickMenu(app, 'save')
+    await expect.poll(() => readFileSync(file, 'utf8')).toBe(A_TS)
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('si el archivo cambió justo antes de ⌘S, sin que llegue el aviso, guardar no pisa y muestra el aviso', async () => {
   const { app, win, home } = await launchApp()
   try {
