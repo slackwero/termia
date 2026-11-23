@@ -175,6 +175,11 @@ describe('SearchService', () => {
     hijo.stdout.write((una + '\n').repeat(2001))
     const r = await p
     expect(r).toMatchObject({ status: 'ok', truncated: true })
+    // Se leyó una más que el tope: es lo que dice que hay más.
+    if (r.status === 'ok') {
+      expect(r.total).toBeGreaterThanOrEqual(2001)
+      expect(r.files[0]!.matches.reduce((n, m) => n + m.hits, 0)).toBe(2000)
+    }
     expect(hijo.kill).toHaveBeenCalled()
   })
 
@@ -198,7 +203,7 @@ describe('SearchService', () => {
     if (r.status === 'ok') expect(r.files[0]!.matches.reduce((n, m) => n + m.hits, 0)).toBe(2000)
   })
 
-  it('una línea de más de 256 KB se descarta sin juntarla ni procesarla, se cuenta y las demás se leen', async () => {
+  it('una línea de más de 1 MB se descarta sin juntarla ni procesarla, se cuenta y las demás se leen', async () => {
     const parse = vi.spyOn(JSON, 'parse')
     try {
       const { servicio, hijo, spawn } = crear()
@@ -213,10 +218,45 @@ describe('SearchService', () => {
       expect(r).toMatchObject({ status: 'ok', total: 1, truncated: false, skipped: 1 })
       if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['a.txt'])
       const mayor = parse.mock.calls.reduce((n, [s]) => Math.max(n, typeof s === 'string' ? s.length : 0), 0)
-      expect(mayor).toBeLessThanOrEqual(256 * 1024)
+      expect(mayor).toBeLessThanOrEqual(1024 * 1024)
     } finally {
       parse.mockRestore()
     }
+  })
+
+  it('una línea de 40 KB con una búsqueda de una letra no se descarta aunque su JSON pase de 256 KB', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    // 40 KB con una «e» cada 4 caracteres: 10 000 coincidencias, unos 500 KB de JSON.
+    const texto = 'exyz'.repeat(10_000)
+    const subs: Array<[number, number]> = []
+    for (let i = 0; i < texto.length; i += 4) subs.push([i, i + 1])
+    const json = lineaJson('./a.txt', texto + '\n', subs)
+    expect(json.length).toBeGreaterThan(256 * 1024)
+    hijo.stdout.write(json)
+    hijo.end(0)
+    const r = await p
+    expect(r).toMatchObject({ status: 'ok', truncated: true })
+    if (r.status === 'ok') {
+      expect(r.skipped).toBeUndefined()
+      expect(r.files.map((f) => f.rel)).toEqual(['a.txt'])
+    }
+  })
+
+  it('el tope de 32 MB cuenta solo lo retenido: las líneas descartadas solo se recorren', async () => {
+    const { servicio, hijo, spawn } = crear()
+    const p = servicio.search('1', req)
+    await esperarSpawn(spawn)
+    // 20 líneas minificadas de 2,5 MB (50 MB en total, más que el tope) y después código propio.
+    const enorme = lineaJson('./vendor.min.js', 'e'.repeat(2_500_000) + '\n', [[0, 1]])
+    for (let i = 0; i < 20; i++) hijo.stdout.write(enorme)
+    hijo.stdout.write(lineaJson('./propio.ts', 'hola\n', [[0, 4]]))
+    hijo.end(0)
+    const r = await p
+    expect(r).toMatchObject({ status: 'ok', total: 1, truncated: false, skipped: 20 })
+    if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['propio.ts'])
+    expect(hijo.kill).not.toHaveBeenCalled()
   })
 
   it('pasados 32 MB de salida se detiene rg y se entrega lo leído como truncado', async () => {

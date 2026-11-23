@@ -1,3 +1,4 @@
+import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -81,7 +82,7 @@ describe('búsqueda con el ripgrep real', () => {
     if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['propio.txt'])
   })
 
-  it('una letra en archivos minificados enormes: nada de lo que se procesa pasa de 256 KB y el proceso no se bloquea', async () => {
+  it('una letra en archivos minificados enormes: nada de lo que se procesa pasa de 1 MB y el proceso no se bloquea', async () => {
     const dir = join(base, 'minificados')
     mkdirSync(dir)
     // 20 archivos de una sola línea de 1,5 MB, con una «e» cada 8 caracteres.
@@ -97,10 +98,10 @@ describe('búsqueda con el ripgrep real', () => {
     }, 5)
     try {
       const r = await buscar(dir, 'e', false)
-      expect(r).toMatchObject({ status: 'ok', truncated: true })
-      if (r.status === 'ok') expect(r.skipped).toBeGreaterThan(0)
+      // Cada línea pasa de 1 MB de JSON: todas se descartan, solo se recorren y se cuentan.
+      expect(r).toMatchObject({ status: 'ok', total: 0, truncated: false, skipped: 20 })
       const mayor = parse.mock.calls.reduce((n, [s]) => Math.max(n, typeof s === 'string' ? s.length : 0), 0)
-      expect(mayor).toBeLessThanOrEqual(256 * 1024)
+      expect(mayor).toBeLessThanOrEqual(1024 * 1024)
       expect(maxLag).toBeLessThan(500)
     } finally {
       clearInterval(tick)
@@ -113,5 +114,62 @@ describe('búsqueda con el ripgrep real', () => {
     mkdirSync(dir)
     writeFileSync(join(dir, 'a.txt'), 'usa -rf aquí\n')
     expect(await buscar(dir, '-rf', false)).toMatchObject({ status: 'ok', total: 1 })
+  })
+
+  it('un archivo de más de 2 MB no aparece (--max-filesize)', async () => {
+    const dir = join(base, 'tam')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'chico.txt'), 'aguja\n')
+    writeFileSync(join(dir, 'grande.txt'), 'aguja\n' + 'relleno\n'.repeat(300_000)) // unos 2,4 MB
+    const r = await buscar(dir, 'aguja', false)
+    expect(r.status).toBe('ok')
+    if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['chico.txt'])
+  })
+
+  it('un archivo binario (con un byte nulo) no aparece', async () => {
+    const dir = join(base, 'bin')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'texto.txt'), 'aguja\n')
+    writeFileSync(join(dir, 'datos.bin'), Buffer.concat([Buffer.from('aguja\n'), Buffer.from([0]), Buffer.from('mas\n')]))
+    const r = await buscar(dir, 'aguja', false)
+    expect(r.status).toBe('ok')
+    if (r.status === 'ok') expect(r.files.map((f) => f.rel)).toEqual(['texto.txt'])
+  })
+
+  it('cancelar mata el proceso rg de verdad: no queda ninguno huérfano', async () => {
+    const dir = join(base, 'cancel')
+    mkdirSync(dir)
+    // Mucha salida (unos 3 MB) pero menos de 2000 coincidencias, para que el tope no lo detenga:
+    // con la lectura en pausa, rg llena la tubería y se queda bloqueado escribiendo.
+    const linea = 'aguja ' + 'x'.repeat(1500) + '\n'
+    writeFileSync(join(dir, 'a.txt'), linea.repeat(1000))
+    writeFileSync(join(dir, 'b.txt'), linea.repeat(900))
+    let hijo: ChildProcess | null = null
+    const espiado = ((...args: Parameters<typeof nodeSpawn>) => {
+      const h = nodeSpawn(...args)
+      hijo = h
+      // Con el servicio ya leyendo (sus oyentes se ponen justo después de este retorno), se pausa:
+      // rg queda vivo, bloqueado al escribir.
+      queueMicrotask(() => h.stdout?.pause())
+      return h
+    }) as typeof nodeSpawn
+    const s = new SearchService({ rgPath, roots, home: '/nadie/home', spawn: espiado })
+    const p = s.search('c1', { root: dir, query: 'aguja', regex: false, caseSensitive: false })
+    await vi.waitFor(() => expect(hijo).not.toBeNull())
+    const proc = hijo as unknown as ChildProcess
+    const pid = proc.pid!
+    await new Promise((r) => setTimeout(r, 300))
+    const vivo = (): boolean => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
+      }
+    }
+    expect(vivo()).toBe(true)
+    s.cancel('c1')
+    expect(await p).toEqual({ status: 'canceled' })
+    await vi.waitFor(() => expect(vivo()).toBe(false), { timeout: 3000 })
   })
 })

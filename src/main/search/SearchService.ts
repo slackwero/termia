@@ -19,8 +19,11 @@ export interface SearchServiceDeps {
 const MAX_STDERR = 8192
 // Una línea de `--json` más larga que esto (una línea minificada con muchas
 // coincidencias, por ejemplo) se descarta sin juntarla ni procesarla: solo se cuenta.
-export const MAX_LINE_BYTES = 256 * 1024
-// Pasado este total de salida, se detiene rg y se entrega lo leído como truncado.
+// Se mide sobre el JSON, que suma unos 60 bytes por coincidencia: con una búsqueda
+// de una letra, una línea de 40 KB ya pesa cientos de KB.
+export const MAX_LINE_BYTES = 1024 * 1024
+// Pasado este total de salida retenida (lo procesado; lo descartado solo se recorre
+// y lo acota el plazo de la búsqueda), se detiene rg y se entrega lo leído como truncado.
 export const MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
 interface Running {
@@ -90,7 +93,7 @@ export class SearchService {
           let partsLen = 0
           let tooLong = false
           let skipped = 0
-          let received = 0
+          let retained = 0
           let stderr = ''
 
           const result = (cut: boolean): SearchResult => {
@@ -106,7 +109,10 @@ export class SearchService {
           // Con --json, solo una coincidencia trae una línea así de larga.
           const endLine = (): void => {
             if (tooLong) skipped++
-            else if (partsLen > 0) collector.push((parts.length === 1 ? parts[0]! : Buffer.concat(parts, partsLen)).toString('utf8'))
+            else if (partsLen > 0) {
+              retained += partsLen
+              collector.push((parts.length === 1 ? parts[0]! : Buffer.concat(parts, partsLen)).toString('utf8'))
+            }
             parts = []
             partsLen = 0
             tooLong = false
@@ -114,7 +120,6 @@ export class SearchService {
 
           child.stdout?.on('data', (chunk: Buffer) => {
             if (done) return
-            received += chunk.length
             let from = 0
             while (from < chunk.length) {
               const nl = chunk.indexOf(0x0a, from)
@@ -136,7 +141,7 @@ export class SearchService {
               // Ya hay de sobra.
               if (collector.full) return stop(false)
             }
-            if (received > MAX_OUTPUT_BYTES) stop(true)
+            if (retained > MAX_OUTPUT_BYTES) stop(true)
           })
           child.stderr?.setEncoding('utf8')
           child.stderr?.on('data', (chunk: string) => {
