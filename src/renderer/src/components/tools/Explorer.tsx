@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { absPath, updateTree, useTree, visibleRows, withExpanded, type TreeRow } from '../../state/explorerState'
 import { retryRoot } from '../../state/explorerSync'
 import { appStore, useAppState } from '../../state/store'
+import { quotePath } from '../../../../shared/shellQuote'
 import { clampMenuPosition } from '../routes/menuPosition'
 import { FileIcon } from './fileIcons'
 
@@ -89,6 +90,14 @@ function ExplorerMenu({ root, row, x, y, onClose }: MenuProps): React.JSX.Elemen
   }, [onClose])
 
   const abs = absPath(root, row.rel)
+  // Una ruta con un salto de línea u otro carácter de control no se escribe: la
+  // shell ejecutaría lo que viene después.
+  const writable = quotePath(abs) !== null
+  const writeTitle = !consoleAlive
+    ? 'No hay una consola abierta.'
+    : !writable
+      ? 'El nombre tiene un carácter de control: no se puede escribir en la consola sin riesgo.'
+      : undefined
   const run = (action: () => void) => () => {
     onClose(true)
     action()
@@ -116,8 +125,8 @@ function ExplorerMenu({ root, row, x, y, onClose }: MenuProps): React.JSX.Elemen
       <button
         className="route-menu__item"
         role="menuitem"
-        disabled={!consoleAlive}
-        title={consoleAlive ? undefined : 'No hay una consola abierta.'}
+        disabled={!consoleAlive || !writable}
+        title={writeTitle}
         onClick={run(() => appStore.writePathToConsole(abs))}
       >
         Escribir la ruta en la consola

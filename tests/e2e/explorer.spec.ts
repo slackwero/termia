@@ -258,3 +258,24 @@ test('Escape con el panel de Explicar visible cierra primero el menú del explor
     await closeApp(app)
   }
 })
+
+test('«Escribir la ruta en la consola» se deshabilita, con su motivo, si el nombre tiene un carácter de control', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home, 'demo')
+    writeFileSync(join(dir, 'raro\nsalto.txt'), '')
+    await openExplorer(win, 'demo')
+
+    await win.locator(ROW, { hasText: 'salto.txt' }).click({ button: 'right' })
+    const escribir = win.getByRole('menuitem', { name: 'Escribir la ruta en la consola' })
+    await expect(escribir).toBeDisabled()
+    await expect(escribir).toHaveAttribute('title', /carácter de control/)
+    await win.keyboard.press('Escape')
+
+    // Con un nombre normal, y una consola viva, sigue habilitada.
+    await row(win, 'README.md').click({ button: 'right' })
+    await expect(win.getByRole('menuitem', { name: 'Escribir la ruta en la consola' })).toBeEnabled()
+  } finally {
+    await closeApp(app)
+  }
+})
