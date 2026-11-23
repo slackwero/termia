@@ -89,7 +89,16 @@ export function parseRgJson(lines: string[], limit: number): { files: SearchFile
       if (a < clean.length) ranges.push([a, Math.min(b, clean.length)])
     }
     const t = trim(clean, ranges)
-    const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges }
+    // Lo que se selecciona al abrir: la primera coincidencia no vacía (o la
+    // primera), con sus columnas en la línea completa, antes del recorte.
+    const target = validos.find((x) => x.end > x.start) ?? validos[0]
+    let columns: [number, number] | null = null
+    if (target) {
+      const a = index.get(Math.max(0, Math.min(target.start, lineBytes.length))) ?? 0
+      const b = index.get(Math.max(0, Math.min(target.end, lineBytes.length))) ?? 0
+      columns = [Math.min(a, clean.length), Math.min(b, clean.length)]
+    }
+    const match: SearchMatch = { line: lineNumber, text: t.text, ranges: t.ranges, columns }
 
     const rel = path.replace(/^\.\//, '')
     let file = byFile.get(rel)

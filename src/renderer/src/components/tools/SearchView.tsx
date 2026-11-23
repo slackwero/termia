@@ -177,10 +177,10 @@ export function SearchView({ root }: { root: string }): React.JSX.Element {
                           data-testid="search-match"
                           data-line={m.line}
                           onClick={() => {
-                            const first = m.ranges.find(([a, b]) => b > a) ?? m.ranges[0]
+                            // Las columnas de la línea completa: el texto mostrado puede estar recortado.
                             appStore.openFile(root, f.rel, {
                               line: m.line,
-                              ...(first ? { from: first[0], to: first[1] } : {})
+                              ...(m.columns ? { from: m.columns[0], to: m.columns[1] } : {})
                             })
                           }}
                         >

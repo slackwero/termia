@@ -90,6 +90,27 @@ test('un clic en la coincidencia abre el archivo con lo encontrado seleccionado'
   }
 })
 
+test('en una línea de miles de caracteres, el clic selecciona la coincidencia y no otras columnas', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home, 'demo')
+    // 5001 caracteres con la aguja en las columnas 4000–4005: el resultado muestra la línea recortada.
+    writeFileSync(join(dir, 'largo.txt'), 'a'.repeat(4000) + 'AGUJA' + 'b'.repeat(996) + '\n')
+    await openSearch(win, 'demo')
+    await win.locator(INPUT).fill('AGUJA')
+    await expect(file(win, 'largo.txt')).toContainText('(1)', slow)
+
+    await file(win, 'largo.txt').locator(`${MATCH}[data-line="1"]`).click()
+    await expect(win.locator(`${EDITOR} .cm-content`)).toBeFocused()
+    // El cursor queda al final de lo seleccionado: columna 4005 (desde 0), la 4006 en la barra.
+    await expect(win.getByTestId('statusbar-cursor')).toHaveText('Ln 1, Col 4006')
+    const selected = await win.evaluate(() => window.getSelection()?.toString() ?? '')
+    expect(selected).toBe('AGUJA')
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('⇧⌘F abre la búsqueda con el texto seleccionado del editor y el foco en el campo', async () => {
   const { app, win, home } = await launchApp()
   try {

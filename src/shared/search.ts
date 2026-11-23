@@ -10,9 +10,13 @@ export interface SearchRequest {
 
 export interface SearchMatch {
   line: number
+  // La línea tal como se muestra: recortada alrededor de la primera coincidencia si es larga.
   text: string
   // Rangos en unidades de JS (UTF-16) sobre `text`.
   ranges: Array<[number, number]>
+  // Columnas (desde 0, en unidades de JS) de la coincidencia que se selecciona
+  // al abrir el archivo, sobre la línea completa: no dependen del recorte.
+  columns: [number, number] | null
 }
 
 export interface SearchFile {

@@ -18,7 +18,7 @@ describe('parseRgJson', () => {
   it('agrupa por archivo, quita ./ y el salto de línea', () => {
     const r = parseRgJson([match('./src/a.ts', 3, 'hola mundo\n', [['mundo', 5, 10]])], 2000)
     expect(r).toEqual({
-      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]] }] }],
+      files: [{ rel: 'src/a.ts', matches: [{ line: 3, text: 'hola mundo', ranges: [[5, 10]], columns: [5, 10] }] }],
       total: 1,
       truncated: false
     })
@@ -57,6 +57,28 @@ describe('parseRgJson', () => {
     expect(m.text.startsWith('…')).toBe(true)
     expect(m.text.endsWith('…')).toBe(true)
     expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('AGUJA')
+  })
+
+  it('la coincidencia lleva sus columnas en la línea completa, aunque el texto mostrado esté recortado', () => {
+    // 5001 caracteres con la aguja en 4000–4005: el texto mostrado empieza mucho después.
+    const texto = 'a'.repeat(4000) + 'AGUJA' + 'b'.repeat(996)
+    const r = parseRgJson([match('./a.txt', 1, texto + '\n', [['AGUJA', 4000, 4005]])], 2000)
+    const m = r.files[0]!.matches[0]!
+    expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('AGUJA')
+    expect(m.ranges[0]![0]).toBeLessThan(100)
+    expect(m.columns).toEqual([4000, 4005])
+  })
+
+  it('las columnas se cuentan en unidades de JS, no en bytes', () => {
+    const texto = 'ñandú café\n'
+    const ini = Buffer.byteLength('ñandú ')
+    const r = parseRgJson([match('./a.txt', 1, texto, [['café', ini, ini + Buffer.byteLength('café')]])], 2000)
+    expect(r.files[0]!.matches[0]!.columns).toEqual([6, 10])
+  })
+
+  it('si la primera coincidencia es vacía, las columnas son las de la primera que no lo es', () => {
+    const r = parseRgJson([match('./a.txt', 1, 'xx abc\n', [['', 0, 0], ['abc', 3, 6]])], 2000)
+    expect(r.files[0]!.matches[0]!.columns).toEqual([3, 6])
   })
 
   it('recorta sin puntos suspensivos al inicio si la coincidencia está al principio', () => {
