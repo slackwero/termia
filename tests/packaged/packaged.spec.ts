@@ -1,5 +1,5 @@
 import { _electron as electron, test, expect } from '@playwright/test'
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { NO_WINDOW_RESTORE } from '../support/electron'
@@ -34,4 +34,58 @@ test('la app empaquetada arranca con la integración y el entorno de una termina
   // path_helper de la shell de login agrega /usr/local/bin, que el entorno mínimo no traía.
   await expect(win.locator(ROWS)).toContainText('/usr/local/bin')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.destroy())).catch(() => {})
+})
+
+// El panel de herramientas en la app real: ripgrep corre desde app.asar.unpacked
+// con la firma ad hoc y el editor guarda. Las variables TERMIA_* de prueba no se
+// leen aquí, así que se usa el camino de siempre: una consola que entra al
+// proyecto, el panel, el buscador y el explorador.
+test('la app empaquetada busca con ripgrep y abre y guarda un archivo', async () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'termia-pkg-home-')))
+  const userData = realpathSync(mkdtempSync(join(tmpdir(), 'termia-pkg-data-')))
+  const proyecto = join(home, 'proyectos', 'demo')
+  mkdirSync(join(proyecto, 'src'), { recursive: true })
+  writeFileSync(join(proyecto, 'src', 'a.ts'), 'export const a = 1\n')
+  writeFileSync(join(proyecto, 'notas.md'), 'una aguja en el pajar\n')
+  const app = await electron.launch({
+    executablePath: APP,
+    args: NO_WINDOW_RESTORE,
+    env: {
+      HOME: home,
+      USER: process.env.USER ?? '',
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      TERMIA_USER_DATA_DIR: userData,
+      TERMIA_RENDERER: 'dom'
+    }
+  })
+  try {
+    const win = await app.firstWindow()
+    await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('· zsh')
+    await win.locator('[data-testid="terminal"][data-active="true"] .xterm-helper-textarea').focus()
+    await win.keyboard.type('cd ~/proyectos/demo\n')
+    await expect(win.locator(ROWS)).toContainText('demo %', { timeout: 15_000 })
+    await win.getByTestId('toggle-tools').click()
+
+    // Búsqueda: si ripgrep no arranca, el panel dice "No se encontró ripgrep" y no hay resultados.
+    await win.getByRole('tab', { name: 'Búsqueda' }).click()
+    await win.locator('[data-testid="search-input"]').fill('aguja')
+    await expect(win.locator('[data-testid="search-file"][data-rel="notas.md"]')).toContainText('notas.md (1)', { timeout: 20_000 })
+
+    // Explorador y editor: abre, edita y guarda con el menú (el mismo camino que ⌘S).
+    await win.getByRole('tab', { name: 'Explorador' }).click()
+    const fila = (rel: string) => win.locator(`[data-testid="explorer-row"][data-rel="${rel}"]`)
+    await fila('src').click()
+    await fila('src/a.ts').click()
+    const editor = win.locator('[data-testid="tab"][data-kind="editor"]').first()
+    await expect(editor).toHaveAttribute('data-active', 'true')
+    await win.locator('[data-testid="editor"][data-active="true"] .cm-content').click()
+    await win.keyboard.press('Meta+ArrowUp')
+    await win.keyboard.type('// guardado\n')
+    await expect(editor).toHaveAttribute('data-dirty', 'true')
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('save')?.click())
+    await expect(editor).toHaveAttribute('data-dirty', 'false')
+    expect(readFileSync(join(proyecto, 'src', 'a.ts'), 'utf8')).toBe('// guardado\nexport const a = 1\n')
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.destroy())).catch(() => {})
+  }
 })

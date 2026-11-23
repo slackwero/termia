@@ -118,6 +118,34 @@ Bajo la consola activa hay una barra de estado con:
 
 TermIA consulta `git status` fuera de la interfaz, con un tiempo límite de 3 s y sin tomar bloqueos opcionales ni ejecutar el monitor de archivos de un repo ajeno. Si en un repo enorme vence el tiempo, muestra solo la rama, con la marca «estado incompleto» (sin cambios ni remota, que en ese caso se desconocen), y no vuelve a consultarlo durante 60 s. Se actualiza en cada prompt, al activar una pestaña y al volver a la ventana, y mientras la ventana tiene el foco, cada 5 s.
 
+## Panel de herramientas
+
+Un panel entre la barra lateral y la consola, con un **Explorador** y una **Búsqueda** del proyecto de la pestaña activa, y un editor en pestañas junto a las consolas. Se abre y se cierra con el botón de herramientas de la barra superior o con ⌥⌘B (Ver, Panel de herramientas). Su ancho se cambia arrastrando su borde (o con las flechas, con el borde enfocado), TermIA lo recuerda y un doble clic en el borde vuelve al ancho inicial.
+
+- **Proyecto:** si la pestaña activa es una consola, la raíz de su repo git o, fuera de uno, su carpeta actual. Si es un editor, el proyecto de ese archivo. Un `cd` dentro del mismo repo no cambia el panel.
+- **Carpetas demasiado amplias:** si la raíz sería `/`, tu carpeta personal, una carpeta que la contiene o algo dentro de `~/Library`, el panel no la abre y dice «Abre una consola dentro de una carpeta de proyecto». Así no recorre todo tu home, no dispara los permisos de privacidad de macOS y no se edita por accidente algo como `~/.ssh`. Una carpeta normal dentro del home que no es un repo sí se abre.
+- **Solo dentro del proyecto:** lo que se lista, se lee, se vigila y se guarda está siempre dentro de la raíz. Un enlace simbólico que apunta afuera se muestra marcado, pero no se abre.
+
+### Explorador
+
+El árbol carga cada carpeta al desplegarla (`node_modules` no cuesta nada hasta que se abre), con carpetas primero y los archivos ocultos incluidos. Lo que git ignora va en cursiva y más tenue; fuera de un repo no se marca nada. Se mantiene al día solo cuando algo cambia en una carpeta desplegada. Un clic abre el archivo en el editor; el clic derecho ofrece copiar la ruta (absoluta o relativa), mostrarla en Finder o escribirla en la consola. Con el teclado, las flechas se mueven, → y ← despliegan y pliegan, y Enter abre.
+
+### Editor
+
+Un archivo se abre en una pestaña junto a las consolas, con números de línea, colores de sintaxis, buscar y reemplazar dentro del archivo (⌘F) e ir a una línea.
+
+- **Guardar con ⌘S.** Un punto en la pestaña marca los cambios sin guardar, y cerrar la pestaña, la ventana o salir de TermIA con cambios pendientes pregunta antes. El archivo se guarda como venía: mismos finales de línea (LF o CRLF; si venían mezclados, al editar se unifican con el de la mayoría), mismo salto de línea final y mismos permisos. Se escribe en un temporal y se renombra, así que nunca queda a medias.
+- **Conflictos:** si Claude, la consola u otro programa cambian el archivo, la pestaña sin cambios tuyos se recarga sola. Si tenías cambios sin guardar, un aviso sobre el editor ofrece **Recargar** (descarta lo tuyo) o **Mantener el mío**. Guardar nunca pisa en silencio un cambio de fuera, y si el archivo se borra, ⌘S lo vuelve a crear.
+- **Límites:** no se abren para editar los archivos de más de 2 MB ni los binarios o que no sean UTF-8; en su lugar la pestaña lo explica y ofrece mostrarlo en Finder.
+
+### Búsqueda global
+
+⇧⌘F abre la búsqueda con el foco en el campo, y usa como búsqueda el texto seleccionado del editor, si lo hay. Busca mientras escribes, con dos interruptores: **Aa** (distinguir mayúsculas) y **.\*** (expresión regular; apagado busca el texto literal). Los resultados se agrupan por archivo, con lo encontrado resaltado, y un clic abre el archivo con esa coincidencia seleccionada.
+
+- Dentro de un repo respeta `.gitignore`; fuera de uno no hay nada que respetar y busca en todo. Incluye los archivos ocultos y salta `.git`, los binarios y los archivos de más de 2 MB.
+- Muestra hasta 2000 coincidencias (lo avisa) y se corta a los 20 s. Una expresión regular inválida se avisa bajo el campo.
+- **ripgrep viene incluido** en la app (`@vscode/ripgrep`, en una versión exacta): no hay que instalar nada. Se lanza sin shell, con tiempo y salida acotados, y se cancela al escribir de nuevo o al cerrar TermIA.
+
 ## Explicar con Claude Code
 
 Cuando un comando sale con un código distinto de 0 (salvo 130, Ctrl-C), la barra de estado ofrece **Explicar**, también con ⇧⌘E. TermIA le manda a Claude Code el comando, el código de salida, la carpeta y las últimas líneas de la salida (hasta 200 líneas o 12 000 caracteres), y muestra la explicación en un panel con los botones Copiar y Cerrar. Usa tu inicio de sesión de Claude Code, sin API key.
