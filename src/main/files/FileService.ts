@@ -24,19 +24,24 @@ export const hashOf = (data: Buffer): string => createHash('sha256').update(data
 const decoder = (): TextDecoder => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 // Qué nombres de una carpeta ignora git. Fuera de un repositorio, o si git
-// falla, devuelve un conjunto vacío.
+// falla, devuelve un conjunto vacío. Como al leer el estado de git, nunca
+// ejecuta lo que configure el repo (su fsmonitor) ni toma bloqueos opcionales:
+// el repo puede venir de otro. `env` es el entorno de los programas externos.
 export async function gitIgnoredNames(
   run: typeof runCommand,
   root: string,
   relDir: string,
   names: string[],
+  env?: Record<string, string>,
 ): Promise<Set<string>> {
   if (names.length === 0) return new Set()
   const prefijo = relDir === '' ? '' : relDir.replace(/\/+$/, '') + '/'
-  const r = await run('git', ['-C', root, 'check-ignore', '-z', '--stdin'], {
+  const args = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', root, 'check-ignore', '-z', '--stdin']
+  const r = await run('git', args, {
     timeoutMs: GIT_TIMEOUT_MS,
     input: names.map((n) => prefijo + n).join('\0') + '\0',
     maxOutput: 4 * 1024 * 1024,
+    ...(env ? { env } : {}),
   })
   // Código 1: nada ignorado. Otro código distinto de 0: no es un repositorio o git falló.
   if (r.error || r.timedOut || r.code !== 0) return new Set()

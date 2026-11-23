@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { watch } from 'node:fs'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -30,6 +30,23 @@ describe('gitIgnoredNames', () => {
     expect([...raiz].sort()).toEqual(['a.log', 'node_modules'])
     const sub = await gitIgnoredNames(runCommand, repo, 'src', ['b.log', 'b.ts'])
     expect([...sub]).toEqual(['b.log'])
+  })
+
+  it('no ejecuta el fsmonitor que configure el repo, y sigue marcando lo ignorado', async () => {
+    const repo = join(base, 'repo-fsmonitor')
+    mkdirSync(repo)
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    writeFileSync(join(repo, '.gitignore'), '*.log\n')
+    writeFileSync(join(repo, 'a.log'), 'x')
+    writeFileSync(join(repo, 'a.ts'), 'x')
+    // Un repo recibido de otro: su configuración apunta a un programa que deja una marca.
+    const marca = join(base, 'fsmonitor-ejecutado')
+    const script = join(base, 'fsmonitor.sh')
+    writeFileSync(script, `#!/bin/sh\ntouch '${marca}'\n`, { mode: 0o755 })
+    execFileSync('git', ['config', 'core.fsmonitor', script], { cwd: repo })
+    const r = await gitIgnoredNames(runCommand, repo, '', ['a.log', 'a.ts'])
+    expect([...r]).toEqual(['a.log'])
+    expect(existsSync(marca)).toBe(false)
   })
 
   it('fuera de un repositorio devuelve un conjunto vacío', async () => {

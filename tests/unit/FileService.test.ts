@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { FileService, hashOf } from '../../src/main/files/FileService'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FileService, gitIgnoredNames, hashOf } from '../../src/main/files/FileService'
 import type { RootRegistry } from '../../src/main/files/RootRegistry'
 import { MAX_EDIT_BYTES } from '../../src/shared/files'
 
@@ -188,5 +188,20 @@ describe('write', () => {
 
   it('rechaza una ruta que escapa de la raíz', async () => {
     expect(await svc.write(root, '../x.txt', 'x', null)).toEqual({ status: 'not-allowed' })
+  })
+})
+
+describe('gitIgnoredNames', () => {
+  const vacio = { code: 1, stdout: '', stderr: '', timedOut: false, canceled: false, error: null }
+
+  it('nunca ejecuta lo que configure el repo: sin bloqueos opcionales, sin fsmonitor y con el entorno de las herramientas', async () => {
+    const run = vi.fn(async () => vacio)
+    const env = { PATH: '/usr/bin:/bin', HOME: '/Users/u' }
+    await gitIgnoredNames(run, '/p', 'src', ['a.log'], env)
+    const [file, args, opts] = run.mock.calls[0] as unknown as [string, string[], { env?: Record<string, string>; input: string }]
+    expect(file).toBe('git')
+    expect(args).toEqual(['--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', '/p', 'check-ignore', '-z', '--stdin'])
+    expect(opts.env).toBe(env)
+    expect(opts.input).toBe('src/a.log\0')
   })
 })

@@ -266,7 +266,7 @@ void app.whenReady().then(() => {
     {
       files: new FileService({
         roots: fileRoots,
-        gitIgnored: (root, relDir, names) => gitIgnoredNames(runCommand, root, relDir, names)
+        gitIgnored: async (root, relDir, names) => gitIgnoredNames(runCommand, root, relDir, names, await toolEnv.env())
       }),
       roots: fileRoots,
       watcher: fileWatcher,
