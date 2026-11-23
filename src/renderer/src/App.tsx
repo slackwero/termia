@@ -11,10 +11,11 @@ import { TabStrip } from './components/TabStrip'
 import { ToolsPanel } from './components/tools/ToolsPanel'
 import { TopBar } from './components/TopBar'
 import { EditorView } from './editor/EditorView'
-import { focusEditor, saveEditor } from './editor/registry'
+import { focusEditor, getEditor, saveEditor } from './editor/registry'
 import { startExplorerSync } from './state/explorerSync'
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
+import { requestSearchFocus } from './state/searchState'
 import { appStore, startProcessPolling, useAppState } from './state/store'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
@@ -68,9 +69,15 @@ function handleMenu(action: MenuAction): void {
     case 'toggleToolsPanel':
       appStore.toggleToolsPanel()
       break
-    case 'globalSearch':
+    case 'globalSearch': {
+      // El texto seleccionado del editor activo, de una sola línea, va al campo.
+      const view = activeEditorId !== null ? getEditor(activeEditorId)?.view : undefined
+      const sel = view?.state.selection.main
+      const picked = view && sel && !sel.empty ? view.state.sliceDoc(sel.from, sel.to) : ''
       appStore.showToolsView('search')
+      requestSearchFocus(picked !== '' && !/[\r\n]/.test(picked) ? picked : undefined)
       break
+    }
     case 'save':
       // Solo un editor guarda: con una consola activa, ⌘S no hace nada.
       if (activeEditorId !== null) void appStore.saveEditor(activeEditorId)

@@ -1,6 +1,7 @@
 import { isTooBroad } from '../../../../shared/rootRules'
 import { appStore, panelRootOf, useAppState, type ToolsView } from '../../state/store'
 import { Explorer } from './Explorer'
+import { SearchView } from './SearchView'
 
 const TABS: { id: ToolsView; label: string }[] = [
   { id: 'explorer', label: 'Explorador' },
@@ -48,6 +49,8 @@ export function ToolsPanel({ width }: { width: number }): React.JSX.Element {
           <p className="tools__message">{message}</p>
         ) : view === 'explorer' && root !== null ? (
           <Explorer key={root} root={root} />
+        ) : view === 'search' && root !== null ? (
+          <SearchView root={root} />
         ) : null}
       </div>
     </section>

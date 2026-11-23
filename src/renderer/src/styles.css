@@ -1592,6 +1592,156 @@ button {
   line-height: 1.5;
 }
 
+/* Búsqueda global del panel. */
+.search {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 13px;
+}
+
+.search__bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  font: inherit;
+  outline: none;
+}
+
+.search__input:focus {
+  border-color: var(--accent);
+}
+
+.search__toggle {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font: 600 12px var(--font-mono);
+  cursor: default;
+}
+
+.search__toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.search__toggle--on,
+.search__toggle--on:hover {
+  background: var(--bg-raised);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.search__note {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.search__note--error {
+  color: var(--fail);
+}
+
+.search__results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.search__file-head,
+.search__match {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.search__file-head {
+  height: 24px;
+  padding: 0 8px;
+}
+
+.search__match {
+  height: 22px;
+  padding: 0 8px 0 22px;
+}
+
+.search__file-head:hover,
+.search__match:hover {
+  background: var(--bg-hover);
+}
+
+.search__file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search__chev {
+  flex: 0 0 auto;
+  width: 10px;
+  color: var(--muted);
+  transition: transform 0.1s;
+}
+
+.search__chev--open {
+  transform: rotate(90deg);
+}
+
+.search__line {
+  flex: 0 0 auto;
+  min-width: 28px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: right;
+}
+
+.search__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.search__text mark {
+  background: rgba(79, 209, 197, 0.28);
+  color: var(--text);
+  border-radius: 2px;
+}
+
 /* Explorador del proyecto. Las filas van con posición absoluta y alto fijo:
    solo se dibujan las que se ven. */
 .explorer {
