@@ -481,6 +481,39 @@ test('⌘F busca dentro del editor, pero con la consola activa no abre nada y lo
   }
 })
 
+test('si el editor no se puede cargar, la pestaña lo dice y las consolas siguen funcionando', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    // El módulo del editor, que se carga al abrir el primer archivo, no llega
+    // (como si faltara en la app). El resto de los archivos se sirven igual.
+    await app.evaluate(({ protocol, net }) => {
+      protocol.handle('file', (request) =>
+        /\/assets\/EditorView-[^/]*\.js$/.test(new URL(request.url).pathname)
+          ? new Response('', { status: 404 })
+          : net.fetch(request, { bypassCustomProtocolHandlers: true })
+      )
+    })
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(EDITOR)).toContainText('No se pudo cargar el editor.')
+
+    // La ventana no queda en blanco: la consola sigue andando.
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await typeInConsole(win, 'echo sigue-$((4+4))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('sigue-8')
+    // Otro archivo también lo dice, en su pestaña, y las pestañas se cierran.
+    await openFile(win, 'crlf.txt')
+    await expect(win.locator(EDITOR)).toContainText('No se pudo cargar el editor.')
+    await clickMenu(app, 'close-console')
+    await clickMenu(app, 'close-console')
+    await expect(editorTab(win)).toHaveCount(0)
+    await expect(win.locator(CONSOLE_TABS)).toHaveAttribute('data-active', 'true')
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('con un editor activo, Explicar y Limpiar no hacen nada; con la consola activa vuelven a funcionar', async () => {
   const { app, win, home } = await launchApp({ env: { TERMIA_CLAUDE_BIN: resolve(__dirname, 'fixtures/fake-claude.sh') } })
   try {

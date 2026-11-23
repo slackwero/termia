@@ -3,6 +3,7 @@ import { composeTabName } from '../../shared/naming'
 import type { MenuAction } from '../../shared/types'
 import { ActivityBar } from './components/ActivityBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { EditorBoundary } from './components/EditorBoundary'
 import { ExplainPanel } from './components/ExplainPanel'
 import { Sidebar } from './components/Sidebar'
 import { PaneResizer, usePaneWidths } from './components/PaneResizer'
@@ -267,8 +268,11 @@ export function App(): React.JSX.Element {
             ))}
             {editors.length > 0 && (
               <Suspense fallback={null}>
+                {/* Uno por pestaña: si el editor no carga, cada una lo dice y las consolas siguen. */}
                 {editors.map((e) => (
-                  <EditorView key={e.id} editor={e} active={e.id === activeEditorId} />
+                  <EditorBoundary key={e.id} id={e.id} active={e.id === activeEditorId}>
+                    <EditorView editor={e} active={e.id === activeEditorId} />
+                  </EditorBoundary>
                 ))}
               </Suspense>
             )}
