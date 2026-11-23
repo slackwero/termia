@@ -197,16 +197,17 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
     setOutside(null)
   }
 
-  // Lee el disco y lo trae al editor. Con `discard` (el botón Recargar) lo
-  // del editor se descarta; si no, se vuelve a decidir con lo leído, porque
-  // mientras se leía el usuario pudo escribir. Manda la lectura más nueva.
+  // Lee el disco y lo trae al editor. Con `discard` (el texto del editor al
+  // hacer clic en Recargar) se descarta ese texto; si no, o si el usuario
+  // escribió algo mientras se leía, se vuelve a decidir con lo leído: lo que
+  // no se vio al hacer clic no se pierde. Manda la lectura más nueva.
   let reading = 0
   let readInFlight = false
-  let discardPending = false
-  const reloadFromDisk = async (discard: boolean): Promise<void> => {
+  let discardFrom: Text | null = null
+  const reloadFromDisk = async (discard: Text | null): Promise<void> => {
     const n = ++reading
     readInFlight = true
-    if (discard) discardPending = true
+    if (discard) discardFrom = discard
     let r: FileRead | null
     try {
       r = await files.read(root, rel)
@@ -215,8 +216,8 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
     }
     if (!alive || n !== reading) return
     readInFlight = false
-    const force = discardPending
-    discardPending = false
+    const force = discardFrom !== null && view.state.doc.eq(discardFrom)
+    discardFrom = null
     if (r === null) {
       setNotice(RELOAD_FAILED)
     } else if (r.status === 'missing') {
@@ -238,12 +239,12 @@ export function createEditorSession(deps: SessionDeps): EditorSession {
       const d = decide(hash)
       // Con una lectura en curso se vuelve a leer, para no quedarse con una
       // versión anterior a este cambio: decide lo que se lea.
-      if (d === 'reload' || readInFlight) void reloadFromDisk(false)
+      if (d === 'reload' || readInFlight) void reloadFromDisk(null)
       else show(d, hash)
     },
 
     reload() {
-      void reloadFromDisk(true)
+      void reloadFromDisk(view.state.doc)
     },
 
     keepMine(hash) {

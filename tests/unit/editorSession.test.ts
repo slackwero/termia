@@ -167,6 +167,41 @@ describe('sesión del editor: cambios de fuera', () => {
   })
 })
 
+describe('sesión del editor: Recargar', () => {
+  it('lo que se escribió mientras se leía no se descarta: vuelve el aviso', async () => {
+    const t = setup()
+    t.type('mio ')
+    t.session.fileChanged('B')
+    // Clic en Recargar: empieza a leer...
+    t.session.reload()
+    // ...y el usuario sigue escribiendo antes de que termine.
+    t.type('más ')
+    t.reads[0]!.resolve({ status: 'ok', text: 'de fuera', hash: 'B' })
+    await settle()
+    expect(t.text()).toBe('más mio uno\ndos\ntres')
+    expect(t.ui().outside).toEqual({ kind: 'changed', hash: 'B' })
+    expect(t.dirty()).toBe(true)
+    expect(t.entry.diskHash).toBe('A')
+  })
+
+  it('sin escribir durante la lectura, descarta y trae lo más nuevo del disco aunque cambie otra vez', async () => {
+    const t = setup()
+    t.type('mio ')
+    t.session.fileChanged('B')
+    t.session.reload()
+    // Otro cambio de fuera mientras se lee: se vuelve a leer y manda lo más nuevo.
+    t.session.fileChanged('C')
+    expect(t.files.read).toHaveBeenCalledTimes(2)
+    t.reads[0]!.resolve({ status: 'ok', text: 'de fuera B', hash: 'B' })
+    t.reads[1]!.resolve({ status: 'ok', text: 'de fuera C', hash: 'C' })
+    await settle()
+    expect(t.text()).toBe('de fuera C')
+    expect(t.entry.diskHash).toBe('C')
+    expect(t.dirty()).toBe(false)
+    expect(t.ui().outside).toBeNull()
+  })
+})
+
 describe('sesión del editor: guardar', () => {
   it('escribe solo si el disco sigue con lo que conoce el editor', async () => {
     const t = setup()
