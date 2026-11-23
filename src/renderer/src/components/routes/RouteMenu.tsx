@@ -28,6 +28,7 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
   return (
     <ContextMenu x={x} y={y} label={`Opciones de ${favorite.name ?? favorite.path}`} onClose={onClose}>
       <button
+        role="menuitem"
         className="route-menu__item"
         onClick={() => {
           appStore.openRoute(favorite.path, true)
@@ -36,10 +37,21 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
       >
         Abrir en esta consola
       </button>
-      <div className="route-menu__colors" aria-label="Elegir color">
+      <div className="route-menu__colors" role="group" aria-label="Elegir color">
+        {/* «automático» primero, como en el menú de la consola. */}
+        <button
+          role="menuitemradio"
+          aria-checked={favorite.color === null}
+          className={favorite.color === null ? 'swatch swatch--auto swatch--selected' : 'swatch swatch--auto'}
+          aria-label="Color automático"
+          title="automático"
+          onClick={() => setColor(null)}
+        />
         {PALETTE.map((c) => (
           <button
             key={c}
+            role="menuitemradio"
+            aria-checked={favorite.color === c}
             className={favorite.color === c ? 'swatch swatch--selected' : 'swatch'}
             style={{ background: c }}
             aria-label={`Color ${COLOR_NAMES[c]}`}
@@ -47,12 +59,6 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
             onClick={() => setColor(c)}
           />
         ))}
-        <button
-          className={favorite.color === null ? 'swatch swatch--auto swatch--selected' : 'swatch swatch--auto'}
-          aria-label="Color automático"
-          title="automático"
-          onClick={() => setColor(null)}
-        />
       </div>
       {renaming ? (
         <input
@@ -66,11 +72,12 @@ export function RouteMenu({ favorite, x, y, onClose }: RouteMenuProps): React.JS
           }}
         />
       ) : (
-        <button className="route-menu__item" onClick={() => setRenaming(true)}>
+        <button role="menuitem" className="route-menu__item" onClick={() => setRenaming(true)}>
           Renombrar
         </button>
       )}
       <button
+        role="menuitem"
         className="route-menu__item route-menu__item--danger"
         onClick={() => {
           void window.termia.routes.removeFavorite(favorite.path)

@@ -12,12 +12,14 @@ interface ConsoleMenuProps {
   onClose: () => void
   // Muestra el campo para renombrar donde se abrió el menú (la fila o la pestaña).
   onRename: () => void
+  // El ⋮ que lo abrió, si fue desde la fila: su clic lo cierra.
+  anchor?: React.RefObject<HTMLElement | null>
 }
 
 // Menú de una consola (⋮ de su fila en Consolas, o clic derecho en la fila o en
 // su pestaña): fijar, copiar la rama o la carpeta, renombrar, cerrar y, si está
 // en un proyecto, el color del proyecto.
-export function ConsoleMenu({ console: c, name, x, y, onClose, onRename }: ConsoleMenuProps): React.JSX.Element {
+export function ConsoleMenu({ console: c, name, x, y, onClose, onRename, anchor }: ConsoleMenuProps): React.JSX.Element {
   const root = c.project?.root ?? null
   const chosen = useAppState((s) => (root ? (s.colorOverrides[root] ?? null) : null))
   const branch = c.git?.branch ?? null
@@ -28,29 +30,31 @@ export function ConsoleMenu({ console: c, name, x, y, onClose, onRename }: Conso
   }
 
   return (
-    <ContextMenu x={x} y={y} label={`Menú de ${name}`} onClose={onClose} testId="console-menu">
-      <button className="route-menu__item" onClick={run(() => appStore.togglePin(c.id))}>
+    <ContextMenu x={x} y={y} label={`Menú de ${name}`} onClose={onClose} testId="console-menu" anchor={anchor}>
+      <button role="menuitem" className="route-menu__item" onClick={run(() => appStore.togglePin(c.id))}>
         {c.pinned ? 'Desfijar pestaña' : 'Fijar pestaña'}
       </button>
-      <div className="route-menu__separator" />
-      <button className="route-menu__item" disabled={!branch} onClick={run(() => branch && window.termia.app.copyText(branch))}>
+      <div className="route-menu__separator" role="separator" />
+      <button role="menuitem" className="route-menu__item" disabled={!branch} onClick={run(() => branch && window.termia.app.copyText(branch))}>
         Copiar rama
       </button>
-      <button className="route-menu__item" disabled={!cwd} onClick={run(() => cwd && window.termia.app.copyText(cwd))}>
+      <button role="menuitem" className="route-menu__item" disabled={!cwd} onClick={run(() => cwd && window.termia.app.copyText(cwd))}>
         Copiar carpeta
       </button>
-      <div className="route-menu__separator" />
-      <button className="route-menu__item" onClick={run(onRename)}>
+      <div className="route-menu__separator" role="separator" />
+      <button role="menuitem" className="route-menu__item" onClick={run(onRename)}>
         Renombrar pestaña
       </button>
-      <button className="route-menu__item route-menu__item--danger" onClick={run(() => void appStore.requestClose(c.id))}>
+      <button role="menuitem" className="route-menu__item route-menu__item--danger" onClick={run(() => void appStore.requestClose(c.id))}>
         Cerrar pestaña
       </button>
       {root && (
         <>
-          <div className="route-menu__separator" />
-          <div className="route-menu__colors" aria-label="Color del proyecto">
+          <div className="route-menu__separator" role="separator" />
+          <div className="route-menu__colors" role="group" aria-label="Color del proyecto">
             <button
+              role="menuitemradio"
+              aria-checked={chosen === null}
               className={chosen === null ? 'swatch swatch--auto swatch--selected' : 'swatch swatch--auto'}
               aria-label="Color automático"
               title="automático"
@@ -59,6 +63,8 @@ export function ConsoleMenu({ console: c, name, x, y, onClose, onRename }: Conso
             {PALETTE.map((color) => (
               <button
                 key={color}
+                role="menuitemradio"
+                aria-checked={chosen === color}
                 className={chosen === color ? 'swatch swatch--selected' : 'swatch'}
                 style={{ background: color }}
                 aria-label={`Color ${COLOR_NAMES[color]}`}

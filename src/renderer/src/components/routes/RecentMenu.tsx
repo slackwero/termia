@@ -14,6 +14,7 @@ export function RecentMenu({ path, x, y, onClose }: RecentMenuProps): React.JSX.
   return (
     <ContextMenu x={x} y={y} label={`Opciones de ${path}`} onClose={onClose}>
       <button
+        role="menuitem"
         className="route-menu__item"
         onClick={() => {
           appStore.openRoute(path, true)
@@ -23,6 +24,7 @@ export function RecentMenu({ path, x, y, onClose }: RecentMenuProps): React.JSX.
         Abrir en esta consola
       </button>
       <button
+        role="menuitem"
         className="route-menu__item"
         onClick={() => {
           void window.termia.routes.addFavorite(path)

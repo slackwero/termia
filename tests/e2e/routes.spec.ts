@@ -23,7 +23,7 @@ async function addDemoFavorite(win: Page): Promise<void> {
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   // Se agrega desde Recientes, con el clic derecho.
   await win.locator(recents).filter({ hasText: 'demo' }).click({ button: 'right' })
-  await win.getByRole('button', { name: 'Agregar a Favoritas' }).click()
+  await win.getByRole('menuitem', { name: 'Agregar a Favoritas' }).click()
   await expect(win.locator(favorites)).toContainText(['demo'])
 }
 
@@ -51,7 +51,7 @@ test('«Abrir en esta consola» del menú de una reciente hace cd en la activa',
   await typeInConsole(win, 'cd ~\n')
   await expect(win.locator(activeTab)).toContainText('~ · zsh')
   await win.locator(recents).filter({ hasText: 'demo' }).click({ button: 'right' })
-  await win.getByRole('button', { name: 'Abrir en esta consola' }).click()
+  await win.getByRole('menuitem', { name: 'Abrir en esta consola' }).click()
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await expect(win.locator(tabs)).toHaveCount(1)
   await closeApp(app)
@@ -113,7 +113,7 @@ test('«Abrir en esta consola» del menú de una favorita hace cd en la activa',
   await typeInConsole(win, 'cd ~\n')
   await expect(win.locator(activeTab)).toContainText('~ · zsh')
   await win.locator(favorites).first().click({ button: 'right' })
-  await win.getByRole('button', { name: 'Abrir en esta consola' }).click()
+  await win.getByRole('menuitem', { name: 'Abrir en esta consola' }).click()
   await expect(win.locator(activeTab)).toContainText('demo · zsh')
   await expect(win.locator(tabs)).toHaveCount(1)
   await closeApp(app)
@@ -141,14 +141,15 @@ test('el color elegido para una favorita pinta las pestañas de ese proyecto', a
   const tabColor = win.locator(`${activeTab} [data-testid="tab-color"]`)
   const auto = await tabColor.evaluate((el) => getComputedStyle(el).backgroundColor)
   await win.locator(favorites).first().click({ button: 'right' })
-  // Sin color elegido, el menú marca «automático».
-  await expect(win.getByRole('button', { name: 'Color automático' })).toHaveClass(/swatch--selected/)
-  await win.getByRole('button', { name: 'Color rosa' }).click()
+  // Sin color elegido, el menú marca «automático», que va primero, como en el menú de la consola.
+  await expect(win.getByRole('menuitemradio', { name: 'Color automático' })).toHaveAttribute('aria-checked', 'true')
+  await expect(win.getByRole('menuitemradio').first()).toHaveAccessibleName('Color automático')
+  await win.getByRole('menuitemradio', { name: 'Color rosa' }).click()
   await expect(win.locator(`${activeTab} [data-testid="tab-color"]`)).toHaveCSS('background-color', 'rgb(247, 143, 179)')
   // Y «automático» lo quita.
   await win.locator(favorites).first().click({ button: 'right' })
-  await expect(win.getByRole('button', { name: 'Color rosa' })).toHaveClass(/swatch--selected/)
-  await win.getByRole('button', { name: 'Color automático' }).click()
+  await expect(win.getByRole('menuitemradio', { name: 'Color rosa' })).toHaveAttribute('aria-checked', 'true')
+  await win.getByRole('menuitemradio', { name: 'Color automático' }).click()
   // Y vuelve el automático de antes (que puede ser rosa: depende de la ruta temporal).
   await expect(tabColor).toHaveCSS('background-color', auto)
   await closeApp(app)
@@ -158,7 +159,7 @@ test('el nombre de una favorita no pasa de 80 caracteres', async () => {
   const { app, win } = await launchApp({ prepare: ({ home }) => makeRepo(home, 'demo') })
   await addDemoFavorite(win)
   await win.locator(favorites).first().click({ button: 'right' })
-  await win.getByRole('button', { name: 'Renombrar' }).click()
+  await win.getByRole('menuitem', { name: 'Renombrar' }).click()
   const input = win.getByRole('textbox', { name: 'Nombre de la ruta' })
   await input.fill('x'.repeat(100))
   expect((await input.inputValue()).length).toBe(80)
