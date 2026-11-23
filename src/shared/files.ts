@@ -32,6 +32,8 @@ export const MAX_EDIT_BYTES = 2 * 1024 * 1024
 const byName = new Intl.Collator('es', { sensitivity: 'base' })
 
 // Carpetas primero; dentro de cada grupo, por nombre sin distinguir mayúsculas ni acentos.
+// Un enlace que sale de la raíz (o roto) va entre los archivos aunque apunte a
+// una carpeta: no se sigue, así que no se sabe qué es.
 export function compareEntries(a: DirEntry, b: DirEntry): number {
   const da = a.kind === 'dir' ? 0 : 1
   const db = b.kind === 'dir' ? 0 : 1

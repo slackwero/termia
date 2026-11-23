@@ -65,4 +65,10 @@ describe('compareEntries', () => {
     const lista = [e('b.txt'), e('docs', 'dir'), e('.git', 'dir'), e('A.md')]
     expect(lista.sort(compareEntries).map((x) => x.name)).toEqual(['.git', 'docs', 'A.md', 'b.txt'])
   })
+
+  it('un enlace que sale de la raíz, aunque apunte a una carpeta, y uno roto van entre los archivos', () => {
+    const e = (name: string, kind: DirEntry['kind']): DirEntry => ({ name, kind, ignored: false })
+    const lista = [e('zeta', 'dir'), e('b-afuera', 'link-outside'), e('c.txt', 'file'), e('a-roto', 'link-broken')]
+    expect(lista.sort(compareEntries).map((x) => x.name)).toEqual(['zeta', 'a-roto', 'b-afuera', 'c.txt'])
+  })
 })
