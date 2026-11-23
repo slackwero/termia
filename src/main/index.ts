@@ -88,7 +88,7 @@ let busyCount = 0
 // Editores con cambios sin guardar, según la interfaz.
 let dirtyCount = 0
 // La interfaz pidió cerrar porque se quedó sin pestañas (ni consolas ni editores).
-let closingWithoutConsoles = false
+let closingWithoutTabs = false
 
 // IPv4 de esta Mac (sin loopback): las reglas del router que apuntan aquí.
 function localIPv4(): string[] {
@@ -362,7 +362,7 @@ void app.whenReady().then(() => {
   registerAppIpc(isTrusted, {
     closeWindow: () => {
       // La interfaz la cierra al quedar sin pestañas: no hay nada que confirmar.
-      closingWithoutConsoles = true
+      closingWithoutTabs = true
       mainWindow?.close()
     },
     setBusyCount: (n) => {
@@ -391,7 +391,7 @@ void app.whenReady().then(() => {
   watchRendererCrash(mainWindow)
   mainWindow.webContents.on('did-start-loading', () => menuQueue.reset())
   mainWindow.on('close', (event) => {
-    if (closingWithoutConsoles || !mainWindow) return
+    if (closingWithoutTabs || !mainWindow) return
     // Lo que informa la interfaz, más los procesos en primer plano que ve el
     // proceso principal: esto último vale aunque falten las marcas.
     const busy = Math.max(busyCount, ptyManager.foregroundBusyCount())
