@@ -35,4 +35,26 @@ describe('lineSegments', () => {
   it('no confunde un rango vacío con una coincidencia', () => {
     expect(lineSegments('abc', [[1, 1]]).filter((s) => s.hit)).toEqual([])
   })
+
+  describe('el recorte no parte un par sustituto', () => {
+    const SUELTA = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    const emoji = '😀'
+    const unido = (segs: ReturnType<typeof lineSegments>): string => segs.map((x) => x.text).join('')
+
+    it('con un emoji en el borde inicial', () => {
+      // La coincidencia empieza en la unidad 100: el recorte empieza en la 88, que es la mitad baja del emoji de 87 y 88.
+      const text = 'a'.repeat(87) + emoji + 'b'.repeat(11) + 'foo' + 'c'.repeat(400)
+      const segs = lineSegments(text, [[100, 103]])
+      expect(unido(segs)).not.toMatch(SUELTA)
+      expect(segs.filter((s) => s.hit).map((s) => s.text)).toEqual(['foo'])
+    })
+
+    it('con un emoji en el borde final', () => {
+      // El recorte termina en la unidad 103 + 160 = 263: el emoji ocupa la 262 y la 263.
+      const text = 'a'.repeat(100) + 'foo' + 'b'.repeat(159) + emoji + 'c'.repeat(300)
+      const segs = lineSegments(text, [[100, 103]])
+      expect(unido(segs)).not.toMatch(SUELTA)
+      expect(unido(segs).endsWith('…')).toBe(true)
+    })
+  })
 })

@@ -2,6 +2,8 @@
 // alrededor de la primera coincidencia si es muy larga, y partida en trozos
 // con lo encontrado marcado. Todo es texto: nunca se arma HTML.
 
+import { pairSafeCut } from '../../../../shared/surrogates'
+
 export interface LineSegment {
   text: string
   hit: boolean
@@ -20,8 +22,7 @@ export function lineSegments(text: string, ranges: Array<[number, number]>): Lin
   let head = ''
   let tail = ''
   if (firstHit && end - start > BEFORE + AFTER + (firstHit[1] - firstHit[0])) {
-    const cutStart = Math.max(start, firstHit[0] - BEFORE)
-    const cutEnd = Math.min(end, firstHit[1] + AFTER)
+    const [cutStart, cutEnd] = pairSafeCut(text, Math.max(start, firstHit[0] - BEFORE), Math.min(end, firstHit[1] + AFTER))
     if (cutStart > start) head = ELLIPSIS
     if (cutEnd < end) tail = ELLIPSIS
     start = cutStart

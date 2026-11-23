@@ -259,5 +259,34 @@ describe('parseRgJson', () => {
       }
     })
   })
-})
 
+  describe('el recorte no parte un par sustituto', () => {
+    // Una unidad suelta de un par (alta sin baja o baja sin alta).
+    const SUELTA = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    const emoji = '😀'
+    const bytes = (t: string): number => Buffer.byteLength(t)
+
+    it('con un emoji justo en el borde final de la ventana', () => {
+      // La ventana va de 0 a 300 unidades; el emoji ocupa las unidades 299 y 300.
+      const texto = 'foo' + 'a'.repeat(296) + emoji + 'b'.repeat(100) + '\n'
+      const r = parseRgJson([match('./a.txt', 1, texto, [['foo', 0, 3]])], 2000)
+      const m = r.files[0]!.matches[0]!
+      expect(m.text.endsWith('…')).toBe(true)
+      expect(m.text).not.toMatch(SUELTA)
+    })
+
+    it('con un emoji justo en el borde inicial de la ventana', () => {
+      // La primera coincidencia está en la unidad 400: la ventana empieza en la 320,
+      // que es la mitad baja del emoji de las unidades 319 y 320.
+      const antes = 'a'.repeat(319) + emoji + 'b'.repeat(79)
+      const texto = antes + 'foo' + 'c'.repeat(500) + '\n'
+      const ini = bytes(antes)
+      const r = parseRgJson([match('./a.txt', 1, texto, [['foo', ini, ini + 3]])], 2000)
+      const m = r.files[0]!.matches[0]!
+      expect(m.text.startsWith('…')).toBe(true)
+      expect(m.text).not.toMatch(SUELTA)
+      // El rango sigue sobre la coincidencia.
+      expect(m.text.slice(m.ranges[0]![0], m.ranges[0]![1])).toBe('foo')
+    })
+  })
+})

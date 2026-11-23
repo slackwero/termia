@@ -1,3 +1,4 @@
+import { pairSafeCut } from '../../shared/surrogates'
 import type { SearchFile, SearchMatch } from '../../shared/search'
 
 // Una línea más larga que esto se recorta alrededor de la primera coincidencia.
@@ -73,8 +74,8 @@ function visibleLine(buf: Buffer, end: number, subs: Sub[]): { text: string; ran
   if (whole && text.length <= MAX_LINE) return { text, ranges }
 
   const first = at(b0)
-  const winFrom = Math.max(0, Math.min(first - CONTEXT_BEFORE, text.length - MAX_LINE))
-  const winTo = Math.min(text.length, winFrom + MAX_LINE)
+  const rawFrom = Math.max(0, Math.min(first - CONTEXT_BEFORE, text.length - MAX_LINE))
+  const [winFrom, winTo] = pairSafeCut(text, rawFrom, Math.min(text.length, rawFrom + MAX_LINE))
   const prefix = from > 0 || winFrom > 0 ? ELLIPSIS : ''
   const suffix = to < end || winTo < text.length ? ELLIPSIS : ''
   const shifted: Array<[number, number]> = []
