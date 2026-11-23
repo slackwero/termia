@@ -62,8 +62,11 @@ test('la app empaquetada busca con ripgrep y abre y guarda un archivo', async ()
     const win = await app.firstWindow()
     await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('· zsh')
     await win.locator('[data-testid="terminal"][data-active="true"] .xterm-helper-textarea').focus()
-    await win.keyboard.type('cd ~/proyectos/demo\n')
-    await expect(win.locator(ROWS)).toContainText('demo %', { timeout: 15_000 })
+    // La consola está lista cuando responde, no cuando muestra cierto prompt (que
+    // depende de la configuración de zsh de quien corre la prueba). La cuenta
+    // evita que coincida con lo que se acaba de teclear.
+    await win.keyboard.type('cd ~/proyectos/demo && echo lista-$((6 * 7))\n')
+    await expect(win.locator(ROWS)).toContainText('lista-42', { timeout: 15_000 })
     await win.getByTestId('toggle-tools').click()
 
     // Búsqueda: si ripgrep no arranca, el panel dice "No se encontró ripgrep" y no hay resultados.

@@ -21,6 +21,11 @@ asarUnpack:
   - node_modules/node-pty/**
   # ripgrep se lanza como programa externo: su binario no puede estar dentro del asar.
   # Desde la 1.18 vive en un paquete por plataforma (@vscode/ripgrep-darwin-arm64).
+  # Solo se desempaqueta ese paquete (@vscode/ripgrep-*): el JS de @vscode/ripgrep
+  # (el que da la ruta) se carga con require() desde el asar, que Electron sabe
+  # leer, y el proceso principal solo cambia `app.asar` por `app.asar.unpacked` en
+  # la ruta del binario. El patrón lleva el guion a propósito: sin él también
+  # sacaría ese JS del asar sin ninguna ventaja.
   - node_modules/@vscode/ripgrep-*/**
 # Una terminal suele tener permisos de privacidad de macOS (Acceso total al
 # disco, por ejemplo). Estos fuses impiden que otro proceso lance TermIA como un

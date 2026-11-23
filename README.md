@@ -137,13 +137,13 @@ Un archivo se abre en una pestaña junto a las consolas, con números de línea,
 
 - **Guardar con ⌘S.** Un punto en la pestaña marca los cambios sin guardar, y cerrar la pestaña, la ventana o salir de TermIA con cambios pendientes pregunta antes. El archivo se guarda como venía: mismos finales de línea (LF o CRLF; si venían mezclados, al editar se unifican con el de la mayoría), mismo salto de línea final y mismos permisos. Se escribe en un temporal y se renombra, así que nunca queda a medias.
 - **Conflictos:** si Claude, la consola u otro programa cambian el archivo, la pestaña sin cambios tuyos se recarga sola. Si tenías cambios sin guardar, un aviso sobre el editor ofrece **Recargar** (descarta lo tuyo) o **Mantener el mío**. Guardar nunca pisa en silencio un cambio de fuera, y si el archivo se borra, ⌘S lo vuelve a crear.
-- **Límites:** no se abren para editar los archivos de más de 2 MB ni los binarios o que no sean UTF-8; en su lugar la pestaña lo explica y ofrece mostrarlo en Finder.
+- **Límites del editor:** no se abren para editar los archivos de más de 2 MB ni los binarios o que no sean UTF-8; en su lugar la pestaña lo explica y ofrece mostrarlo en Finder. Este tope es propio del editor y no depende de la búsqueda.
 
 ### Búsqueda global
 
 ⇧⌘F abre la búsqueda con el foco en el campo, y usa como búsqueda el texto seleccionado del editor, si lo hay. Busca mientras escribes, con dos interruptores: **Aa** (distinguir mayúsculas) y **.\*** (expresión regular; apagado busca el texto literal). Los resultados se agrupan por archivo, con lo encontrado resaltado, y un clic abre el archivo con esa coincidencia seleccionada.
 
-- Dentro de un repo respeta `.gitignore`; fuera de uno no hay nada que respetar y busca en todo. Incluye los archivos ocultos y salta `.git`, los binarios y los archivos de más de 2 MB.
+- Dentro de un repo respeta `.gitignore`; fuera de uno no hay nada que respetar y busca en todo. Incluye los archivos ocultos y salta `.git`, los binarios y los archivos de más de 2 MB (el tope de la búsqueda es otro, propio de ripgrep: coincide en valor con el del editor, pero cada uno se cambia por separado, así que un archivo que se puede abrir y uno en el que se puede buscar son preguntas distintas).
 - Muestra hasta 2000 coincidencias (lo avisa) y se corta a los 20 s o si ripgrep devuelve más de 32 MB. Una línea demasiado larga (de un archivo minificado, por ejemplo) no se muestra, y se avisa. Una expresión regular inválida se avisa bajo el campo.
 - **ripgrep viene incluido** en la app (`@vscode/ripgrep`, en una versión exacta): no hay que instalar nada. Se lanza sin shell, con tiempo y salida acotados, y se cancela al escribir de nuevo o al cerrar TermIA.
 
