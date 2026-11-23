@@ -231,6 +231,15 @@ describe('RootRegistry con enlaces simbólicos reales', () => {
     expect(await reg.isAllowed(join(home, 'p'))).toBe(false)
   })
 
+  it('en APFS, una raíz pedida con otras mayúsculas se resuelve a la misma', async () => {
+    const home = join(base, 'home6')
+    mkdirSync(join(home, 'Proj'), { recursive: true })
+    const reg = crearEn(home)
+    expect(await reg.pin(join(home, 'PROJ'))).toBe(join(home, 'Proj'))
+    expect(await reg.isAllowed(join(home, 'proj'))).toBe(true)
+    expect(await reg.isAllowed(join(home, 'Proj'))).toBe(true)
+  })
+
   it('una carpeta normal fijada se permite, entre el enlace y la ruta real', async () => {
     const home = join(base, 'home4')
     mkdirSync(join(home, 'p'), { recursive: true })

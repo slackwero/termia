@@ -218,14 +218,53 @@ describe('FileWatcher', () => {
     expect(abiertos).toEqual([])
   })
 
-  it('si watch lanza (carpeta inexistente) se ignora y sigue con las demás', () => {
-    const emitidos: FilesChange[] = []
-    let n = 0
+  it('si watch lanza (carpeta inexistente) se ignora, abre las demás y un set posterior lo reintenta', () => {
+    const intentos: string[] = []
+    const abiertas: string[] = []
+    let falla = true
     const watch = ((path: string) => {
-      if (n++ === 0) throw new Error('ENOENT ' + path)
+      intentos.push(path)
+      if (falla && path === '/p/x') throw new Error('ENOENT ' + path)
+      abiertas.push(path)
       return { close: () => undefined, on: () => undefined }
     }) as never
-    const fw = new FileWatcher({ watch, readHash: async () => null, emit: (e) => emitidos.push(e) })
+    const fw = new FileWatcher({ watch, readHash: async () => null, emit: () => undefined })
     expect(() => fw.set({ root: '/p', dirs: ['x', 'y'], files: [] })).not.toThrow()
+    expect(abiertas).toEqual(['/p/y'])
+    // La carpeta ya existe: el siguiente conjunto la vuelve a intentar, y la otra no se reabre.
+    falla = false
+    fw.set({ root: '/p', dirs: ['x', 'y'], files: [] })
+    expect(intentos).toEqual(['/p/x', '/p/y', '/p/x'])
+    expect(abiertas).toEqual(['/p/y', '/p/x'])
+  })
+
+  it('si watch lanza al vigilar la carpeta de un archivo, un set posterior lo reintenta', () => {
+    const intentos: string[] = []
+    let falla = true
+    const watch = ((path: string) => {
+      intentos.push(path)
+      if (falla) throw new Error('ENOENT ' + path)
+      return { close: () => undefined, on: () => undefined }
+    }) as never
+    const fw = new FileWatcher({ watch, readHash: async () => null, emit: () => undefined })
+    const set = { root: null, dirs: [], files: [{ root: '/p', rel: 'sub/a.ts', hash: null }] }
+    fw.set(set)
+    falla = false
+    fw.set(set)
+    fw.set(set)
+    expect(intentos).toEqual(['/p/sub', '/p/sub'])
+  })
+
+  it('la carpeta de los archivos abiertos se cierra al sacar el último de ellos, no antes', () => {
+    const { fw, abiertos } = crear()
+    const a = { root: '/p', rel: 'sub/a.ts', hash: H1 }
+    const b = { root: '/p', rel: 'sub/b.ts', hash: H1 }
+    fw.set({ root: null, dirs: [], files: [a, b] })
+    expect(abiertos.map((w) => w.path)).toEqual(['/p/sub'])
+    fw.set({ root: null, dirs: [], files: [b] })
+    expect(abiertos[0]!.cerrado).toBe(false)
+    fw.set({ root: null, dirs: [], files: [] })
+    expect(abiertos[0]!.cerrado).toBe(true)
+    expect(abiertos).toHaveLength(1)
   })
 })

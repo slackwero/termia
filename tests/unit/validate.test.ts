@@ -161,6 +161,15 @@ describe('asContainerName', () => {
     expect(() => asEditorText('a'.repeat(2 * 1024 * 1024 + 1))).toThrow(InvalidInputError)
     expect(() => asEditorText(3)).toThrow(InvalidInputError)
   })
+  it('asEditorText mide bytes, no caracteres: menos de 2 M unidades con más de 2 MB se rechaza', () => {
+    // 'ñ' es una unidad de UTF-16 y dos bytes de UTF-8: 1,5 M unidades son 3 MB.
+    const enie = 'ñ'.repeat(1_500_000)
+    expect(enie.length).toBeLessThan(2 * 1024 * 1024)
+    expect(() => asEditorText(enie)).toThrow(InvalidInputError)
+    // Y justo en el límite, con caracteres de dos bytes, se acepta.
+    expect(asEditorText('ñ'.repeat(1024 * 1024))).toHaveLength(1024 * 1024)
+    expect(() => asEditorText('ñ'.repeat(1024 * 1024) + 'a')).toThrow(InvalidInputError)
+  })
   it('asOptionalHash acepta null o 64 hex en minúsculas', () => {
     expect(asOptionalHash(null)).toBeNull()
     expect(asOptionalHash('a'.repeat(64))).toBe('a'.repeat(64))
