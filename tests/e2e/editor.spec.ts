@@ -720,6 +720,79 @@ test('si el archivo cambió justo antes de ⌘S, sin que llegue el aviso, guarda
   }
 })
 
+test('con el teclado se llega a los botones del aviso: Escape desde el editor y Escape para volver', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+    await runInConsole(win, 'echo nuevo >> src/a.ts', 'teclado')
+    const banner = win.locator(BANNER)
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(banner.locator('.editor__banner-text')).toHaveAttribute('title', /Esc/)
+    const content = win.locator(`${EDITOR} .cm-content`)
+    await expect(content).toBeFocused()
+
+    // Tab indenta dentro del editor; Escape lleva el foco al aviso.
+    await win.keyboard.press('Escape')
+    await expect(banner.getByRole('button', { name: 'Recargar' })).toBeFocused()
+    await win.keyboard.press('Tab')
+    await expect(banner.getByRole('button', { name: 'Mantener el mío' })).toBeFocused()
+    // Escape vuelve al editor, sin elegir nada.
+    await win.keyboard.press('Escape')
+    await expect(content).toBeFocused()
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(win.locator(LINES).first()).toHaveText('mio export const a = 1')
+
+    // Y desde el aviso se elige con el teclado.
+    await win.keyboard.press('Escape')
+    await win.keyboard.press('Tab')
+    await win.keyboard.press('Enter')
+    await expect(banner).toHaveCount(0)
+    await expect(content).toBeFocused()
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'true')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un aviso que apareció con la pestaña oculta se vuelve a anunciar al mostrarla, y solo esa vez', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('mio ')
+
+    // El cambio de fuera llega con la consola a la vista: el editor está oculto.
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await typeInConsole(win, 'echo nuevo >> src/a.ts\n')
+    const hidden = win.locator('[data-testid="editor"][data-active="false"] [data-testid="editor-banner"]')
+    await expect(hidden).toBeAttached()
+    // Se marca el elemento: si al mostrar la pestaña es otro, se volvió a montar
+    // y su role="alert" se anuncia.
+    await hidden.evaluate((el) => (el.dataset.marca = 'oculta'))
+
+    await editorTab(win).locator('.tab__label').click()
+    const banner = win.locator(BANNER)
+    await expect(banner).toHaveAttribute('role', 'alert')
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(banner).not.toHaveAttribute('data-marca', 'oculta')
+
+    // Volver a la pestaña sin avisos nuevos no lo repite.
+    await banner.evaluate((el) => (el.dataset.marca = 'vista'))
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await editorTab(win).locator('.tab__label').click()
+    await expect(banner).toContainText('Este archivo cambió en el disco.')
+    await expect(banner).toHaveAttribute('data-marca', 'vista')
+  } finally {
+    await closeApp(app)
+  }
+})
+
 test('un archivo borrado por fuera muestra el aviso y ⌘S lo vuelve a crear', async () => {
   const { app, win, home } = await launchApp()
   try {

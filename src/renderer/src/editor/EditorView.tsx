@@ -33,6 +33,10 @@ const BLOCKED: Record<Exclude<LoadState, 'loading' | 'ok'>, { text: string; reve
   error: { text: 'No se pudo leer el archivo.', reveal: false }
 }
 
+// Tab no sale del editor (indenta), así que Escape es el camino del teclado
+// hasta los botones de los avisos, y Escape en ellos vuelve al editor.
+const ALERT_KEYS_TITLE = 'Desde el editor, Escape lleva el foco a los botones de este aviso; Escape otra vez vuelve al editor.'
+
 // ¿El foco está en el panel de herramientas? Abrir un archivo desde el árbol (o
 // desde la búsqueda) deja el foco donde estaba, para seguir usando el teclado ahí.
 function focusInToolsPanel(): boolean {
@@ -54,12 +58,24 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
   const [saves, setSaves] = useState(0)
   const sessionRef = useRef<EditorSession | null>(null)
   const reveal = useAppState((s) => (s.editorReveal?.id === id ? s.editorReveal : null))
+  // Un aviso (role="alert") que aparece con la pestaña oculta no se anuncia: al
+  // volver a ella se monta de nuevo, una sola vez, para que se anuncie.
+  const [alertGen, setAlertGen] = useState(0)
+  const missedAlert = useRef(false)
+  const activeRef = useRef(active)
 
   useEffect(() => {
     let alive = true
     let unregister = (): void => {}
     let unwatch = (): void => {}
     let session: EditorSession | null = null
+    // El primer botón de los avisos, si hay alguno a la vista.
+    const focusAlertButton = (): boolean => {
+      const button = hostRef.current?.parentElement?.querySelector<HTMLButtonElement>('.editor__banner button, .editor__notice button')
+      if (!button) return false
+      button.focus()
+      return true
+    }
     window.termia.files.read(root, rel).then(
       (r) => {
         const host = hostRef.current
@@ -88,7 +104,14 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
             bracketMatching(),
             highlightActiveLine(),
             search({ top: true }),
-            keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+            keymap.of([
+              ...defaultKeymap,
+              ...historyKeymap,
+              ...searchKeymap,
+              indentWithTab,
+              // Después de los Escape del editor (cerrar la búsqueda, dejar un solo cursor).
+              { key: 'Escape', run: () => focusAlertButton() }
+            ]),
             languageExtension(languageFor(rel)),
             termiaTheme,
             CodeMirror.updateListener.of((u) => {
@@ -152,6 +175,26 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
     if (!focusInToolsPanel()) view.focus()
   }, [active, load])
 
+  // Los avisos cambiaron con la pestaña oculta: quedan sin anunciar. Al volver a
+  // ella se vuelven a montar. Cambiar de pestaña sin avisos nuevos no los repite.
+  useEffect(() => {
+    if (!activeRef.current) missedAlert.current = ui.notice !== null || ui.outside !== null
+  }, [ui])
+  useEffect(() => {
+    activeRef.current = active
+    if (active && missedAlert.current) {
+      missedAlert.current = false
+      setAlertGen((g) => g + 1)
+    }
+  }, [active])
+
+  // Escape en un aviso vuelve al editor, sin elegir nada.
+  const backToEditorOnEscape = (event: React.KeyboardEvent): void => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    viewRef.current?.focus()
+  }
+
   // Un pedido de mostrar una posición (la búsqueda): se selecciona, se trae a
   // la vista y el editor recibe el foco. Cada pedido se aplica una sola vez.
   useEffect(() => {
@@ -180,10 +223,19 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
       style={{ display: active ? 'flex' : 'none' }}
     >
       {outside && (
-        <div className="editor__banner" role="alert" data-testid="editor-banner" data-kind={outside.kind}>
+        <div
+          key={`banner-${alertGen}`}
+          className="editor__banner"
+          role="alert"
+          data-testid="editor-banner"
+          data-kind={outside.kind}
+          onKeyDown={backToEditorOnEscape}
+        >
           {outside.kind === 'changed' ? (
             <>
-              <span className="editor__banner-text">Este archivo cambió en el disco.</span>
+              <span className="editor__banner-text" title={ALERT_KEYS_TITLE}>
+                Este archivo cambió en el disco.
+              </span>
               <button
                 className="button button--small"
                 title="Descarta lo tuyo y muestra lo que hay en el disco"
@@ -213,9 +265,22 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
         </div>
       )}
       {notice && (
-        <div className="editor__notice" role="alert" data-testid="editor-notice">
-          <span>{notice}</span>
-          <button className="editor__notice-close" aria-label="Cerrar el aviso" onClick={() => sessionRef.current?.dismissNotice()}>
+        <div
+          key={`notice-${alertGen}`}
+          className="editor__notice"
+          role="alert"
+          data-testid="editor-notice"
+          onKeyDown={backToEditorOnEscape}
+        >
+          <span title={ALERT_KEYS_TITLE}>{notice}</span>
+          <button
+            className="editor__notice-close"
+            aria-label="Cerrar el aviso"
+            onClick={() => {
+              sessionRef.current?.dismissNotice()
+              viewRef.current?.focus()
+            }}
+          >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
