@@ -1,7 +1,7 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
-import { EditorSelection, EditorState, Text } from '@codemirror/state'
+import { EditorSelection, EditorState } from '@codemirror/state'
 import {
   drawSelection,
   EditorView as CodeMirror,
@@ -12,13 +12,12 @@ import {
   lineNumbers
 } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
-import { MAX_EDIT_BYTES, type FileRead, type FileWrite } from '../../../shared/files'
-import { joinFormat, splitFormat } from '../../../shared/textFormat'
+import { splitFormat } from '../../../shared/textFormat'
 import { appStore, useAppState, type EditorTab } from '../state/store'
 import { languageExtension, languageFor } from './languages'
 import { cursorAt, rangeFor } from './position'
-import { decideOnChange, isTabDirty, remapSelection, replacementFor, type OnChangeDecision } from './reload'
 import { forgetEditor, registerEditor, setCursor, setDiskHash, type EditorEntry } from './registry'
+import { createEditorSession, type EditorSession, type SessionUi } from './session'
 import { termiaTheme } from './theme'
 
 type LoadState = 'loading' | 'ok' | 'too-big' | 'binary' | 'missing' | 'unreadable' | 'not-allowed' | 'error'
@@ -32,46 +31,6 @@ const BLOCKED: Record<Exclude<LoadState, 'loading' | 'ok'>, { text: string; reve
   unreadable: { text: 'No se pudo leer el archivo.', reveal: true },
   'not-allowed': { text: 'TermIA no puede abrir este archivo: está fuera de las carpetas de las consolas abiertas.', reveal: false },
   error: { text: 'No se pudo leer el archivo.', reveal: false }
-}
-
-const SAVE_FAILED = 'No se pudo guardar el archivo.'
-const RELOAD_FAILED = 'No se pudo recargar el archivo.'
-
-// Un conflicto no llega aquí: se muestra con el aviso de los cambios de fuera.
-function saveFailure(r: Exclude<FileWrite, { status: 'saved' | 'conflict' }>): string {
-  switch (r.status) {
-    case 'not-allowed':
-      return 'No se guardó: TermIA ya no tiene acceso a la carpeta de este archivo.'
-    case 'read-only':
-      return 'El archivo es de solo lectura.'
-    case 'error':
-      return SAVE_FAILED
-  }
-}
-
-// Por qué no se pudo traer al editor lo que hay en el disco.
-function reloadFailure(r: Exclude<FileRead, { status: 'ok' | 'missing' }>): string {
-  switch (r.status) {
-    case 'too-big':
-      return 'El archivo cambió en el disco y ahora pesa más de 2 MB: no se recarga en TermIA.'
-    case 'binary':
-      return 'El archivo cambió en el disco y ya no es texto UTF-8: no se recarga en TermIA.'
-    case 'not-allowed':
-      return 'No se pudo recargar: TermIA ya no tiene acceso a la carpeta de este archivo.'
-    case 'unreadable':
-      return RELOAD_FAILED
-  }
-}
-
-// Un cambio de fuera que el editor no aplicó solo, porque había algo que
-// perder: el archivo cambió (con el hash nuevo, el que «Mantener el mío» acepta
-// pisar) o se borró.
-type Outside = { kind: 'changed'; hash: string } | { kind: 'deleted' }
-
-// Lo que hacen los botones del aviso; los arma el editor al cargar.
-interface OutsideActions {
-  reload: () => void
-  keepMine: (hash: string) => void
 }
 
 // ¿El foco está en el panel de herramientas? Abrir un archivo desde el árbol (o
@@ -89,15 +48,15 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
   const viewRef = useRef<CodeMirror | null>(null)
   const revealSeqRef = useRef(0)
   const [load, setLoad] = useState<LoadState>('loading')
-  const [notice, setNotice] = useState<string | null>(null)
-  const [outside, setOutside] = useState<Outside | null>(null)
-  const actionsRef = useRef<OutsideActions | null>(null)
+  const [ui, setUi] = useState<SessionUi>({ notice: null, outside: null })
+  const sessionRef = useRef<EditorSession | null>(null)
   const reveal = useAppState((s) => (s.editorReveal?.id === id ? s.editorReveal : null))
 
   useEffect(() => {
     let alive = true
     let unregister = (): void => {}
     let unwatch = (): void => {}
+    let session: EditorSession | null = null
     window.termia.files.read(root, rel).then(
       (r) => {
         const host = hostRef.current
@@ -107,8 +66,6 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
           return
         }
         const { text, ...format } = splitFormat(r.text)
-        // El texto que está en el disco: si el editor tiene otro, hay cambios sin guardar.
-        let saved: Text
         const state = EditorState.create({
           doc: text,
           extensions: [
@@ -132,156 +89,35 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
             languageExtension(languageFor(rel)),
             termiaTheme,
             CodeMirror.updateListener.of((u) => {
-              if (u.docChanged) appStore.setEditorDirty(id, isTabDirty(!u.state.doc.eq(saved), entry.diskHash))
+              if (u.docChanged) session?.docChanged()
               if (u.docChanged || u.selectionSet) setCursor(id, cursorAt(u.state.doc, u.state.selection.main.head))
             })
           ]
         })
-        saved = state.doc
         const view = new CodeMirror({ state, parent: host })
         const entry: EditorEntry = { view, format, diskHash: r.hash, keepMine: false }
+        const current = createEditorSession({
+          root,
+          rel,
+          view,
+          saved: state.doc,
+          entry,
+          files: window.termia.files,
+          setDiskHash: (hash) => setDiskHash(id, hash),
+          setDirty: (dirty) => appStore.setEditorDirty(id, dirty),
+          render: setUi
+        })
+        session = current
 
         // Cambios de fuera: el archivo cambió o se borró sin pasar por TermIA.
-        const decide = (hash: string | null): OnChangeDecision =>
-          decideOnChange({ dirty: !view.state.doc.eq(saved), keepMine: entry.keepMine, diskHash: entry.diskHash }, { hash })
-
-        // Lo que no es recargar: avisar o, si el disco volvió a lo que el editor
-        // conoce, quitar el aviso de un cambio que ya no está.
-        const show = (d: Exclude<OnChangeDecision, 'reload'>, hash: string | null): void => {
-          if (d === 'banner-deleted') {
-            // ⌘S lo vuelve a crear: se escribe esperando que el archivo no exista.
-            // Mientras tanto el texto solo vive en el editor: cuenta como sin guardar.
-            setDiskHash(id, null)
-            appStore.setEditorDirty(id, true)
-            setOutside({ kind: 'deleted' })
-          } else if (d === 'banner-changed' && hash !== null) {
-            setOutside({ kind: 'changed', hash })
-          } else if (d === 'ignore') {
-            setOutside((o) => (o?.kind === 'changed' ? null : o))
-          }
-        }
-
-        const save = async (): Promise<boolean> => {
-          const doc = view.state.doc
-          // Sin cambios no se escribe: un archivo que no se tocó nunca se reescribe.
-          // Salvo con «Mantener el mío» o con el archivo borrado: ahí ⌘S escribe
-          // lo que muestra el editor, aunque sea lo último que se leyó.
-          if (doc.eq(saved) && !entry.keepMine && entry.diskHash !== null) return true
-          const out = joinFormat(doc.toString(), entry.format)
-          if (new TextEncoder().encode(out).length > MAX_EDIT_BYTES) {
-            if (alive) setNotice('No se guardó: el archivo pasaría de 2 MB, lo máximo que se edita en TermIA.')
-            return false
-          }
-          let result: FileWrite
-          try {
-            // Se escribe solo si el disco sigue con lo que el editor conoce. Con
-            // «Mantener el mío», diskHash es el del cambio de fuera que se acepta
-            // pisar; con el archivo borrado es null: se escribe solo si sigue sin existir.
-            result = await window.termia.files.write(root, rel, out, entry.diskHash)
-          } catch {
-            if (alive) setNotice(SAVE_FAILED)
-            return false
-          }
-          if (result.status === 'conflict') {
-            // El disco cambió y el aviso todavía no llegaba: no se pisa, se avisa.
-            if (alive) show(result.diskHash === null ? 'banner-deleted' : 'banner-changed', result.diskHash)
-            return false
-          }
-          if (result.status !== 'saved') {
-            if (alive) setNotice(saveFailure(result))
-            return false
-          }
-          saved = doc
-          entry.keepMine = false
-          setDiskHash(id, result.hash)
-          if (alive) {
-            // Lo escrito mientras se guardaba sigue sin guardar.
-            appStore.setEditorDirty(id, !view.state.doc.eq(doc))
-            setNotice(null)
-            setOutside(null)
-          }
-          return true
-        }
-
-        // Pone en el editor lo que hay en el disco. Solo cambia lo distinto, así
-        // el desplazamiento no se mueve, y el cursor queda en la misma línea y
-        // columna. Es un paso propio del historial: ⌘Z lo deshace.
-        const applyDisk = (raw: string, hash: string): void => {
-          const { text, ...format } = splitFormat(raw)
-          const old = view.state.doc.toString()
-          // Antes del cambio, para que la pestaña no se marque sucia ni por un momento.
-          saved = Text.of(text.split('\n'))
-          view.dispatch({
-            changes: replacementFor(old, text),
-            selection: remapSelection(old, text, view.state.selection),
-            annotations: isolateHistory.of('full')
-          })
-          entry.format = format
-          entry.keepMine = false
-          setDiskHash(id, hash)
-          appStore.setEditorDirty(id, !view.state.doc.eq(saved))
-          setOutside(null)
-        }
-
-        // Lee el disco y lo trae al editor. Con `discard` (el botón Recargar) lo
-        // del editor se descarta; si no, se vuelve a decidir con lo leído, porque
-        // mientras se leía el usuario pudo escribir. Manda la lectura más nueva.
-        let reading = 0
-        let readInFlight = false
-        let discardPending = false
-        const reloadFromDisk = async (discard: boolean): Promise<void> => {
-          const n = ++reading
-          readInFlight = true
-          if (discard) discardPending = true
-          let r: FileRead | null
-          try {
-            r = await window.termia.files.read(root, rel)
-          } catch {
-            r = null
-          }
-          if (!alive || n !== reading) return
-          readInFlight = false
-          const force = discardPending
-          discardPending = false
-          if (r === null) {
-            setNotice(RELOAD_FAILED)
-          } else if (r.status === 'missing') {
-            show('banner-deleted', null)
-          } else if (r.status !== 'ok') {
-            setNotice(reloadFailure(r))
-          } else {
-            const d = force ? 'reload' : decide(r.hash)
-            if (d === 'reload') applyDisk(r.text, r.hash)
-            else show(d, r.hash)
-          }
-        }
-
         unwatch = window.termia.files.onChange((e) => {
-          if (!alive || e.kind !== 'file' || e.root !== root || e.rel !== rel) return
-          const d = decide(e.hash)
-          // Con una lectura en curso se vuelve a leer, para no quedarse con una
-          // versión anterior a este cambio: decide lo que se lea.
-          if (d === 'reload' || readInFlight) void reloadFromDisk(false)
-          else show(d, e.hash)
+          if (e.kind === 'file' && e.root === root && e.rel === rel) current.fileChanged(e.hash)
         })
 
-        actionsRef.current = {
-          reload: () => {
-            void reloadFromDisk(true)
-            view.focus()
-          },
-          // El próximo ⌘S guarda la versión del editor encima de esta del disco.
-          keepMine: (hash) => {
-            entry.keepMine = true
-            setDiskHash(id, hash)
-            setOutside(null)
-            view.focus()
-          }
-        }
-
+        sessionRef.current = current
         viewRef.current = view
         setCursor(id, cursorAt(state.doc, 0))
-        unregister = registerEditor(id, entry, save)
+        unregister = registerEditor(id, entry, () => current.save())
         setLoad('ok')
       },
       () => {
@@ -290,9 +126,10 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
     )
     return () => {
       alive = false
+      session?.dispose()
       unregister()
       unwatch()
-      actionsRef.current = null
+      sessionRef.current = null
       viewRef.current?.destroy()
       viewRef.current = null
       forgetEditor(id)
@@ -323,6 +160,7 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
   }, [reveal, load])
 
   const blocked = load === 'ok' || load === 'loading' ? null : BLOCKED[load]
+  const { notice, outside } = ui
 
   return (
     <div
@@ -341,14 +179,20 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
               <button
                 className="button button--small"
                 title="Descarta lo tuyo y muestra lo que hay en el disco"
-                onClick={() => actionsRef.current?.reload()}
+                onClick={() => {
+                  sessionRef.current?.reload()
+                  viewRef.current?.focus()
+                }}
               >
                 Recargar
               </button>
               <button
                 className="button button--small"
                 title="El próximo ⌘S guarda tu versión"
-                onClick={() => actionsRef.current?.keepMine(outside.hash)}
+                onClick={() => {
+                  sessionRef.current?.keepMine(outside.hash)
+                  viewRef.current?.focus()
+                }}
               >
                 Mantener el mío
               </button>
@@ -363,7 +207,7 @@ export function EditorView({ editor, active }: { editor: EditorTab; active: bool
       {notice && (
         <div className="editor__notice" role="alert" data-testid="editor-notice">
           <span>{notice}</span>
-          <button className="editor__notice-close" aria-label="Cerrar el aviso" onClick={() => setNotice(null)}>
+          <button className="editor__notice-close" aria-label="Cerrar el aviso" onClick={() => sessionRef.current?.dismissNotice()}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
