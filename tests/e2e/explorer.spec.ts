@@ -58,6 +58,11 @@ test('la raíz va en orden, lo ignorado en cursiva, el enlace marcado, y un clic
     await expect(row(win, 'dist')).toHaveAttribute('data-ignored', 'true')
     await expect(row(win, 'src')).toHaveAttribute('data-ignored', 'false')
     expect(await row(win, 'dist').evaluate((el) => getComputedStyle(el.querySelector('.explorer__name')!).fontStyle)).toBe('italic')
+    // Y más tenue que lo demás.
+    const opacity = (rel: string): Promise<number> =>
+      row(win, rel).evaluate((el) => Number(getComputedStyle(el.querySelector('.explorer__name')!).opacity))
+    expect(await opacity('dist')).toBeLessThan(1)
+    expect(await opacity('src')).toBe(1)
 
     // El enlace que sale del proyecto está marcado y no abre nada.
     const enlace = row(win, 'enlace')
@@ -366,6 +371,34 @@ test('el árbol muestra un indicador de foco visible, también sin fila elegida'
     const focused = await outline()
     expect(focused.style).not.toBe('none')
     expect(focused.width).not.toBe('0px')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un cambio en vivo conserva la posición de desplazamiento del árbol', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home, 'demo', { grande: true })
+    await openExplorer(win, 'demo')
+    await row(win, 'grande').click()
+    await expect(row(win, 'grande/f0000.txt')).toBeVisible()
+    const tree = win.getByRole('tree')
+    const alto = (): Promise<number> => win.locator('.explorer__rows').evaluate((el) => el.getBoundingClientRect().height)
+    const before = await alto()
+
+    await tree.evaluate((el) => {
+      el.scrollTop = 2200
+    })
+    await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBe(2200)
+    await expect(row(win, 'grande/f0100.txt')).toBeVisible()
+
+    await typeInConsole(win, 'touch grande/zzz-nuevo.txt\n')
+    await expect.poll(() => existsSync(join(dir, 'grande', 'zzz-nuevo.txt'))).toBe(true)
+    // El árbol creció una fila: el cambio ya llegó.
+    await expect.poll(alto).toBeGreaterThan(before)
+    expect(await tree.evaluate((el) => el.scrollTop)).toBe(2200)
+    await expect(row(win, 'grande/f0100.txt')).toBeVisible()
   } finally {
     await closeApp(app)
   }
