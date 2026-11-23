@@ -21,7 +21,7 @@ import { decideOnChange, isTabDirty, remapSelection, replacementFor, type OnChan
 import { forgetEditor, registerEditor, setCursor, setDiskHash, type EditorEntry } from './registry'
 import { termiaTheme } from './theme'
 
-type LoadState = 'loading' | 'ok' | 'too-big' | 'binary' | 'missing' | 'not-allowed' | 'error'
+type LoadState = 'loading' | 'ok' | 'too-big' | 'binary' | 'missing' | 'unreadable' | 'not-allowed' | 'error'
 
 // Por qué un archivo no se abre para editar. Los que existen en el disco
 // ofrecen mostrarlos en el Finder.
@@ -29,6 +29,7 @@ const BLOCKED: Record<Exclude<LoadState, 'loading' | 'ok'>, { text: string; reve
   'too-big': { text: 'Este archivo pesa más de 2 MB y no se edita en TermIA.', reveal: true },
   binary: { text: 'Este archivo es binario o no es texto UTF-8, y no se edita en TermIA.', reveal: true },
   missing: { text: 'Este archivo ya no existe.', reveal: false },
+  unreadable: { text: 'No se pudo leer el archivo.', reveal: true },
   'not-allowed': { text: 'TermIA no puede abrir este archivo: está fuera de las carpetas de las consolas abiertas.', reveal: false },
   error: { text: 'No se pudo leer el archivo.', reveal: false }
 }
@@ -55,6 +56,8 @@ function reloadFailure(r: Exclude<FileRead, { status: 'ok' | 'missing' }>): stri
       return 'El archivo cambió en el disco y ya no es texto UTF-8: no se recarga en TermIA.'
     case 'not-allowed':
       return 'No se pudo recargar: TermIA ya no tiene acceso a la carpeta de este archivo.'
+    case 'unreadable':
+      return RELOAD_FAILED
   }
 }
 

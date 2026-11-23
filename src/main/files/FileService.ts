@@ -23,6 +23,12 @@ export const hashOf = (data: Buffer): string => createHash('sha256').update(data
 
 const decoder = (): TextDecoder => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
+// El archivo no está: no existe, o una parte de la ruta es un archivo y no una carpeta.
+function noExiste(e: unknown): boolean {
+  const code = (e as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 // Qué nombres de una carpeta ignora git. Fuera de un repositorio, o si git
 // falla, devuelve un conjunto vacío. Como al leer el estado de git, nunca
 // ejecuta lo que configure el repo (su fsmonitor) ni toma bloqueos opcionales:
@@ -99,8 +105,9 @@ export class FileService {
         return { status: 'binary' }
       }
       return { status: 'ok', text, hash: hashOf(data) }
-    } catch {
-      return { status: 'missing' }
+    } catch (e) {
+      // Que no exista no es lo mismo que no poder leerlo (sin permiso, un error de disco).
+      return noExiste(e) ? { status: 'missing' } : { status: 'unreadable' }
     }
   }
 

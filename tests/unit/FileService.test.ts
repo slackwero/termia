@@ -100,6 +100,33 @@ describe('read', () => {
     expect(await svc.read(root, 'nada.txt')).toEqual({ status: 'not-allowed' })
   })
 
+  it('un archivo sin permiso de lectura es unreadable, no missing', async () => {
+    const p = join(root, 'cerrado.txt')
+    writeFileSync(p, 'secreto')
+    chmodSync(p, 0o000)
+    try {
+      expect(await svc.read(root, 'cerrado.txt')).toEqual({ status: 'unreadable' })
+    } finally {
+      chmodSync(p, 0o644)
+    }
+  })
+
+  it('un archivo dentro de una carpeta sin permiso de paso es unreadable', async () => {
+    mkdirSync(join(root, 'cerrada'))
+    writeFileSync(join(root, 'cerrada', 'a.txt'), 'x')
+    chmodSync(join(root, 'cerrada'), 0o000)
+    try {
+      expect(await svc.read(root, 'cerrada/a.txt')).toEqual({ status: 'unreadable' })
+    } finally {
+      chmodSync(join(root, 'cerrada'), 0o755)
+    }
+  })
+
+  it('una ruta que pasa por un archivo como si fuera carpeta es missing', async () => {
+    writeFileSync(join(root, 'f.txt'), 'x')
+    expect(await svc.read(root, 'f.txt/otro')).toEqual({ status: 'missing' })
+  })
+
   it('una carpeta no se lee como archivo', async () => {
     mkdirSync(join(root, 'd'))
     expect(await svc.read(root, 'd')).toEqual({ status: 'missing' })

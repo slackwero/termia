@@ -11,6 +11,8 @@ export type FileRead =
   | { status: 'too-big'; size: number }
   | { status: 'binary' }
   | { status: 'missing' }
+  // Existe, pero no se pudo leer: sin permiso u otro error del disco.
+  | { status: 'unreadable' }
   | { status: 'not-allowed' }
 
 export type FileWrite =
