@@ -22,6 +22,8 @@ interface DirWatch extends Pending {
   root: string
   rel: string
   handle: FSWatcher
+  // Ya no se vigila, aunque su watcher todavía espere su turno para cerrarse.
+  closed: boolean
 }
 
 interface FileEntry extends Pending {
@@ -40,6 +42,11 @@ interface ParentWatch {
 
 const SEP = '\0'
 
+// Cuántos watchers se cierran por vuelta del bucle de eventos. En macOS cerrar
+// uno cuesta unos 0,7 ms: cerrar 500 de una vez (al cambiar de proyecto)
+// bloqueaba el proceso principal unos 350 ms; de a 50, cada tramo queda en ~35 ms.
+const CLOSE_BATCH = 50
+
 // Vigila lo que la interfaz tiene a la vista: las carpetas abiertas del árbol y
 // los archivos abiertos en el editor. Un watcher por carpeta (sin recursión) y
 // los eventos se juntan hasta 150 ms de calma, pero nunca más de 500 ms desde
@@ -56,6 +63,11 @@ export class FileWatcher {
   private readonly debounceMs: number
   private readonly maxWaitMs: number
   private disposed = false
+  // Watchers que esperan su tanda para cerrarse, y cuántos se cerraron desde
+  // la última vuelta del bucle (`budgetReset` la espera).
+  private readonly toClose: FSWatcher[] = []
+  private closedThisTurn = 0
+  private budgetReset: ReturnType<typeof setImmediate> | null = null
 
   constructor(private readonly deps: FileWatcherDeps) {
     this.debounceMs = deps.debounceMs ?? 150
@@ -95,7 +107,7 @@ export class FileWatcher {
         p.files.delete(rel)
       }
       if (!group) {
-        p.handle.close()
+        this.closeHandle(p.handle)
         this.parents.delete(key)
       }
     }
@@ -132,9 +144,14 @@ export class FileWatcher {
 
   // Suelta todo y no vuelve a avisar: una lectura en vuelo encuentra su
   // archivo fuera de la lista y se descarta, y un set tardío no abre nada.
+  // Al salir de TermIA se cierra todo en el acto, también lo que esperaba su tanda.
   dispose(): void {
     this.disposed = true
-    for (const d of this.dirs.values()) this.closeDir(d)
+    for (const d of this.dirs.values()) {
+      this.cancel(d)
+      d.closed = true
+      d.handle.close()
+    }
     this.dirs.clear()
     for (const p of this.parents.values()) {
       for (const e of p.files.values()) this.cancel(e)
@@ -142,11 +159,35 @@ export class FileWatcher {
       p.handle.close()
     }
     this.parents.clear()
+    for (const h of this.toClose.splice(0)) h.close()
+    if (this.budgetReset) clearImmediate(this.budgetReset)
+    this.budgetReset = null
   }
 
   private closeDir(d: DirWatch): void {
     this.cancel(d)
-    d.handle.close()
+    d.closed = true
+    this.closeHandle(d.handle)
+  }
+
+  // Cierra un watcher en esta vuelta del bucle si todavía hay cupo; si no, lo
+  // deja para la siguiente tanda.
+  private closeHandle(h: FSWatcher): void {
+    if (this.toClose.length === 0 && this.closedThisTurn < CLOSE_BATCH) {
+      this.closedThisTurn++
+      h.close()
+    } else {
+      this.toClose.push(h)
+    }
+    this.budgetReset ??= setImmediate(() => this.nextTurn())
+  }
+
+  // Una vuelta nueva: cupo nuevo, y se cierra la tanda siguiente de los que esperan.
+  private nextTurn(): void {
+    const tanda = this.toClose.splice(0, CLOSE_BATCH)
+    for (const h of tanda) h.close()
+    this.closedThisTurn = tanda.length
+    this.budgetReset = this.toClose.length > 0 || tanda.length > 0 ? setImmediate(() => this.nextTurn()) : null
   }
 
   // Un evento más: avisa tras la calma, o al cumplirse la espera máxima desde
@@ -183,8 +224,10 @@ export class FileWatcher {
   }
 
   private openDir(root: string, rel: string): DirWatch | null {
-    const d: DirWatch = { root, rel, handle: null as never, timer: null, deadline: null }
-    const handle = this.open(root, rel, () => this.bump(d, () => this.deps.emit({ root, rel, kind: 'dir' })))
+    const d: DirWatch = { root, rel, handle: null as never, closed: false, timer: null, deadline: null }
+    const handle = this.open(root, rel, () => {
+      if (!d.closed) this.bump(d, () => this.deps.emit({ root, rel, kind: 'dir' }))
+    })
     if (!handle) return null
     d.handle = handle
     return d

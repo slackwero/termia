@@ -192,6 +192,63 @@ describe('FileWatcher', () => {
     expect(emitidos).toEqual([])
   })
 
+  describe('cerrar muchos watchers', () => {
+    // Un watch falso que anota cuántos cierres hubo en cada vuelta del bucle de eventos.
+    function contarPorVuelta() {
+      const porVuelta: number[] = [0]
+      const listeners: Listener[] = []
+      const watch = ((_path: string, _opts: unknown, listener: Listener) => {
+        listeners.push(listener)
+        return { close: () => void porVuelta[porVuelta.length - 1]!++, on: () => undefined }
+      }) as never
+      const emitidos: FilesChange[] = []
+      const fw = new FileWatcher({ watch, readHash: async () => null, emit: (e) => emitidos.push(e) })
+      // Corre la siguiente vuelta pendiente (un setImmediate) y empieza a contar otra.
+      const otraVuelta = (): void => {
+        porVuelta.push(0)
+        vi.advanceTimersToNextTimer()
+      }
+      return { fw, porVuelta, listeners, emitidos, otraVuelta }
+    }
+    const carpetas = (n: number) => Array.from({ length: n }, (_, i) => `d${i}`)
+
+    it('500 carpetas se cierran de a 50 por vuelta, para no bloquear el proceso principal', () => {
+      const { fw, porVuelta, otraVuelta } = contarPorVuelta()
+      fw.set({ root: '/p', dirs: carpetas(500), files: [] })
+      fw.set({ root: '/p', dirs: [], files: [] })
+      for (let i = 0; i < 20 && porVuelta.reduce((a, b) => a + b, 0) < 500; i++) otraVuelta()
+      expect(porVuelta.reduce((a, b) => a + b, 0)).toBe(500)
+      expect(Math.max(...porVuelta)).toBeLessThanOrEqual(50)
+      // La primera tanda se cierra en el acto.
+      expect(porVuelta[0]).toBe(50)
+    })
+
+    it('pocas carpetas se cierran en el acto', () => {
+      const { fw, porVuelta } = contarPorVuelta()
+      fw.set({ root: '/p', dirs: carpetas(10), files: [] })
+      fw.set({ root: '/p', dirs: [], files: [] })
+      expect(porVuelta).toEqual([10])
+    })
+
+    it('una carpeta que espera su cierre no emite', async () => {
+      const { fw, listeners, emitidos } = contarPorVuelta()
+      fw.set({ root: '/p', dirs: carpetas(100), files: [] })
+      fw.set({ root: '/p', dirs: [], files: [] })
+      // La última todavía no se cerró: un evento suyo no cuenta.
+      listeners[99]!('change', 'x')
+      await vi.advanceTimersByTimeAsync(600)
+      expect(emitidos).toEqual([])
+    })
+
+    it('dispose cierra en el acto también las que esperaban', () => {
+      const { fw, porVuelta } = contarPorVuelta()
+      fw.set({ root: '/p', dirs: carpetas(200), files: [] })
+      fw.set({ root: '/p', dirs: carpetas(200).slice(0, 100), files: [] })
+      fw.dispose()
+      expect(porVuelta).toEqual([200])
+    })
+  })
+
   it('dispose cierra todos', () => {
     const { fw, abiertos } = crear()
     fw.set({ root: '/p', dirs: ['a', 'b'], files: [{ root: '/q', rel: 'f', hash: null }] })
