@@ -34,6 +34,8 @@ export interface TermiaPtyApi {
   kill(id: ConsoleId): void
   ack(id: ConsoleId, chars: number): void
   foregroundProcess(id: ConsoleId): Promise<string | null>
+  // Abre en el Finder la carpeta en la que está la shell de esa consola.
+  openFolder(id: ConsoleId): void
   onData(cb: (e: PtyDataEvent) => void): Unsubscribe
   onExit(cb: (e: PtyExitEvent) => void): Unsubscribe
 }

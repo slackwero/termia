@@ -25,6 +25,7 @@ const api: TermiaApi = {
     kill: (id) => ipcRenderer.send('pty:kill', id),
     ack: (id, chars) => ipcRenderer.send('pty:ack', id, chars),
     foregroundProcess: (id) => ipcRenderer.invoke('pty:foreground', id),
+    openFolder: (id) => ipcRenderer.send('pty:openFolder', id),
     onData: (cb) => subscribe('pty:data', cb),
     onExit: (cb) => subscribe('pty:exit', cb)
   },

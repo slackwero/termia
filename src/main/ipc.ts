@@ -157,13 +157,17 @@ export function registerPortsIpc(ports: PortsService, isTrusted: SenderCheck): v
 export function registerPtyIpc(
   manager: PtyManager,
   isTrusted: SenderCheck,
-  resolveCwd: (cwd: string | undefined) => Promise<string>
+  resolveCwd: (cwd: string | undefined) => Promise<string>,
+  openFolder: (id: string) => Promise<void>
 ): void {
   handleChannel(isTrusted, 'pty:spawn', async (req) => {
     const r = asSpawnRequest(req)
     return manager.spawn({ ...r, cwd: await resolveCwd(r.cwd) })
   })
   handleChannel(isTrusted, 'pty:foreground', (id) => manager.foregroundProcess(asConsoleId(id)))
+  onChannel(isTrusted, 'pty:openFolder', (id) => {
+    openFolder(asConsoleId(id)).catch((err) => console.error('[consolas] abrir en el Finder:', err))
+  })
   onChannel(isTrusted, 'pty:write', (id, data) => manager.write(asConsoleId(id), asPtyInput(data)))
   onChannel(isTrusted, 'pty:writeBinary', (id, bytes) => manager.write(asConsoleId(id), asPtyBytes(bytes)))
   onChannel(isTrusted, 'pty:resize', (id, cols, rows) =>

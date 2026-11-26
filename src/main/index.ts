@@ -36,6 +36,7 @@ import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
 import { isDirectory, resolveCwd } from './pty/cwd'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
+import { isBundle, openConsoleFolder } from './pty/openFolder'
 import { createRendererGoneHandler } from './rendererCrash'
 import { createMainWindow } from './window'
 
@@ -166,7 +167,22 @@ app.on('will-quit', () => {
 void app.whenReady().then(() => {
   const isTrusted = (sender: WebContents): boolean =>
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
-  registerPtyIpc(ptyManager, isTrusted, (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }))
+  registerPtyIpc(
+    ptyManager,
+    isTrusted,
+    (cwd) => resolveCwd({ cwd, home: homedir(), isDirectory }),
+    (id) =>
+      openConsoleFolder(
+        {
+          shellPid: (consoleId) => ptyManager.shellPids().get(consoleId),
+          shellCwd: async (pid) => (await lsofCwds(runCommand, [pid])).get(pid) ?? null,
+          isBundle,
+          open: (dir) => shell.openPath(dir),
+          reveal: (dir) => shell.showItemInFolder(dir)
+        },
+        id
+      )
+  )
   registerGitIpc(new GitStatusReader({ run: runCommand, env: () => toolEnv.env() }), isTrusted)
   // GitLab global: el navegador se abre para autorizar y, al volver, TermIA pasa al frente.
   registerGitlabIpc(

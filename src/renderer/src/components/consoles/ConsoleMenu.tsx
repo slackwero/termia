@@ -17,8 +17,8 @@ interface ConsoleMenuProps {
 }
 
 // Menú de una consola (⋮ de su fila en Consolas, o clic derecho en la fila o en
-// su pestaña): fijar, copiar la rama o la carpeta, renombrar, cerrar y, si está
-// en un proyecto, el color del proyecto.
+// su pestaña): fijar, copiar la rama o la carpeta, abrir la carpeta en el Finder,
+// renombrar, cerrar y, si está en un proyecto, el color del proyecto.
 export function ConsoleMenu({ console: c, name, x, y, onClose, onRename, anchor }: ConsoleMenuProps): React.JSX.Element {
   const root = c.project?.root ?? null
   const chosen = useAppState((s) => (root ? (s.colorOverrides[root] ?? null) : null))
@@ -40,6 +40,14 @@ export function ConsoleMenu({ console: c, name, x, y, onClose, onRename, anchor 
       </button>
       <button role="menuitem" className="route-menu__item" disabled={!cwd} onClick={run(() => cwd && window.termia.app.copyText(cwd))}>
         Copiar carpeta
+      </button>
+      <button
+        role="menuitem"
+        className="route-menu__item"
+        disabled={!cwd || c.phase === 'exited'}
+        onClick={run(() => window.termia.pty.openFolder(c.id))}
+      >
+        Abrir en Finder
       </button>
       <div className="route-menu__separator" role="separator" />
       <button role="menuitem" className="route-menu__item" onClick={run(onRename)}>

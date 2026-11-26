@@ -222,3 +222,29 @@ test('al renombrar desde la fila, la fila no reserva lugar para ⋮ y ×, y con 
     await closeApp(app)
   }
 })
+
+test('«Abrir en Finder» abre la carpeta en la que está la consola', async () => {
+  const { app, win, home } = await launchApp({
+    prepare: ({ home }) => mkdirSync(join(home, 'proyectos', 'demo'), { recursive: true })
+  })
+  try {
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = []
+      ;(globalThis as unknown as { __opened: string[] }).__opened = opened
+      shell.openPath = async (p: string) => {
+        opened.push(p)
+        return ''
+      }
+    })
+    await expect(win.locator(activeTab)).toContainText('zsh')
+    await typeInConsole(win, 'cd ~/proyectos/demo\n')
+    await expect(win.locator(activeTab)).toContainText('demo · zsh')
+    await win.locator(tabs).first().locator('.tab__label').click({ button: 'right' })
+    await win.getByRole('menuitem', { name: 'Abrir en Finder' }).click()
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened))
+      .toEqual([join(home, 'proyectos', 'demo')])
+  } finally {
+    await closeApp(app)
+  }
+})
