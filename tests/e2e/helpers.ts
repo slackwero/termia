@@ -36,6 +36,18 @@ export async function closeApp(app: ElectronApplication): Promise<void> {
   await closed
 }
 
+// Sale de TermIA como con ⌘Q, respondiendo «Salir» si aparece el diálogo de
+// comandos en curso. A diferencia de closeApp, pasa por el cierre de la ventana:
+// ahí se fija la foto de las pestañas que se reabren.
+export async function quitApp(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ dialog }) => {
+    ;(dialog as unknown as { showMessageBoxSync: () => number }).showMessageBoxSync = () => 0
+  })
+  const closed = app.waitForEvent('close', { timeout: 10_000 })
+  await app.evaluate(({ app: electronApp }) => electronApp.quit())
+  await closed
+}
+
 // La consola visible.
 export const ACTIVE_ROWS = '[data-testid="terminal"][data-active="true"] .xterm-rows'
 
