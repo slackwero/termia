@@ -118,6 +118,7 @@ export class YoutubeMusicSource {
 
   async start(): Promise<void> {
     this.stopped = false
+    this.failures = 0
     const client = this.d.testClient ? [this.d.testClient] : []
     const r = await this.call([...client, 'test'], TEST_TIMEOUT_MS)
     if (this.stopped) return

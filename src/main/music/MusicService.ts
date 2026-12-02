@@ -42,24 +42,50 @@ export class MusicService {
   private lastPlaying: MusicApp | null = null
   private lastEmitted = JSON.stringify(NO_MUSIC)
   private retryOnFocus = false
+  // Lo que dicen los ajustes de la música: una fuente apagada no corre ni se muestra.
+  private enabled = { spotify: true, youtube: true }
+  private started = false
 
   constructor(private readonly d: MusicServiceDeps) {}
 
   start(): void {
-    this.d.spotify?.start()
-    void this.d.youtube?.start()
+    this.started = true
+    if (this.enabled.spotify) this.d.spotify?.start()
+    if (this.enabled.youtube) void this.d.youtube?.start()
     this.refresh()
   }
 
   stop(): void {
+    this.started = false
     this.d.spotify?.stop()
     this.d.youtube?.stop()
   }
 
+  // Prende o apaga cada fuente según los ajustes. Antes de start() solo lo anota.
+  setEnabled(e: { spotify: boolean; youtube: boolean }): void {
+    const before = this.enabled
+    this.enabled = { ...e }
+    if (this.started) {
+      if (before.spotify && !e.spotify) this.d.spotify?.stop()
+      if (before.youtube && !e.youtube) this.d.youtube?.stop()
+      if (!before.spotify && e.spotify) this.d.spotify?.start()
+      if (!before.youtube && e.youtube) void this.d.youtube?.start()
+    }
+    this.refresh()
+  }
+
+  private spotifyState(): SourceState | null {
+    return this.enabled.spotify ? (this.d.spotify?.state() ?? null) : null
+  }
+
+  private youtubeState(): SourceState | null {
+    return this.enabled.youtube ? (this.d.youtube?.state() ?? null) : null
+  }
+
   // Lo llaman las fuentes cuando algo cambia.
   refresh(): void {
-    const spotify = this.d.spotify?.state() ?? null
-    const youtube = this.d.youtube?.state() ?? null
+    const spotify = this.spotifyState()
+    const youtube = this.youtubeState()
     const spotifyPlaying = spotify?.track.playing === true
     const youtubePlaying = youtube?.track.playing === true
     if (spotifyPlaying !== youtubePlaying) this.lastPlaying = spotifyPlaying ? 'spotify' : 'youtube-music'
@@ -72,8 +98,8 @@ export class MusicService {
 
   snapshot(): MusicSnapshot {
     return {
-      shown: chooseShown(this.d.spotify?.state() ?? null, this.d.youtube?.state() ?? null, this.lastPlaying),
-      spotifyDenied: this.d.spotify?.denied() ?? false
+      shown: chooseShown(this.spotifyState(), this.youtubeState(), this.lastPlaying),
+      spotifyDenied: this.enabled.spotify && (this.d.spotify?.denied() ?? false)
     }
   }
 

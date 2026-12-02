@@ -26,6 +26,8 @@ import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { mediaRemotePaths } from './music/adapterPaths'
 import { SettingsStore, type LoginItem } from './settings/SettingsStore'
+import { applyMainSettings, type MainEffects } from './settings/applyMainSettings'
+import type { Settings } from '../shared/settings'
 import { MusicService } from './music/MusicService'
 import { SpotifySource } from './music/SpotifySource'
 import { YoutubeMusicSource, spawnLineStream } from './music/YoutubeMusicSource'
@@ -183,9 +185,15 @@ void app.whenReady().then(async () => {
     file: join(app.getPath('userData'), 'ajustes.json'),
     loginItem,
     onChange: (s) => {
+      // Lo del proceso principal (ícono, Dock, música) se aplica aquí; lo demás, en la interfaz.
+      if (mainEffects) applyMainSettings(s.settings, appliedSettings, mainEffects)
+      appliedSettings = s.settings
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings:changed', s)
     }
   })
+  // Se completan cuando existen el ícono, el Dock y la música (más abajo).
+  let mainEffects: MainEffects | null = null
+  let appliedSettings: Settings | null = null
   await settingsStore.load()
   registerSettingsIpc(settingsStore, isTrusted)
   registerPtyIpc(
@@ -331,7 +339,10 @@ void app.whenReady().then(async () => {
   const claudeNotifier = new ClaudeNotifier({
     now: () => Date.now(),
     show: (n, onClick) => {
-      const notification = new Notification({ title: n.title, body: n.body, silent: false })
+      // Los ajustes «Notificación de macOS» y «Sonido». El aviso en la pestaña sigue siempre.
+      const prefs = settingsStore.current()
+      if (!prefs.notifications) return
+      const notification = new Notification({ title: n.title, body: n.body, silent: !prefs.notificationSound })
       notification.on('click', onClick)
       retainNotification(aliveNotifications, notification)
       notification.show()
@@ -395,24 +406,42 @@ void app.whenReady().then(async () => {
       void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation')
     }
   })
-  music.start()
   app.on('will-quit', () => music.stop())
   registerMusicIpc(music, isTrusted)
-  // Ícono de la barra de menú: vive mientras vive la app.
-  tray = new AppTray({
-    iconPath: trayIconPath({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
-    actions: {
-      toggleAwake: () => void system.setAwake(!caffeinate.isOn()).catch(() => {}),
-      service: (index, action) => void system.service(index, action).catch(() => {}),
-      open: () => {
-        if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)
-      },
-      quit: () => app.quit()
+  // Ícono de la barra de menú: vive mientras vive la app, salvo que el ajuste lo
+  // apague. Al volver, muestra los límites y el sistema de ese momento.
+  const setTray = (on: boolean): void => {
+    if (!on) {
+      tray?.dispose()
+      tray = null
+      return
     }
-  })
-  tray.start(limits.current())
-  void system.notify()
+    if (tray) return
+    tray = new AppTray({
+      iconPath: trayIconPath({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
+      actions: {
+        toggleAwake: () => void system.setAwake(!caffeinate.isOn()).catch(() => {}),
+        service: (index, action) => void system.service(index, action).catch(() => {}),
+        open: () => {
+          if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)
+        },
+        quit: () => app.quit()
+      }
+    })
+    tray.start(limits.current())
+    void system.notify()
+  }
   app.on('will-quit', () => tray?.dispose())
+  mainEffects = {
+    setTray,
+    setDockBadge: (on) => dockBadge.setEnabled(on),
+    setMusic: (m) => music.setEnabled(m)
+  }
+  applyMainSettings(settingsStore.current(), null, mainEffects)
+  appliedSettings = settingsStore.current()
+  // El estado del sistema llega a la ventana aunque el ícono esté apagado.
+  void system.notify()
+  music.start()
   registerLimitsIpc(limits, isTrusted)
   registerAppIpc(isTrusted, {
     closeWindow: () => {

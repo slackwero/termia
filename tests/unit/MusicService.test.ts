@@ -107,4 +107,30 @@ describe('MusicService', () => {
     t.service.stop()
     expect(t.calls).toEqual(['spotify.stop', 'youtube.stop'])
   })
+  it('setEnabled para y arranca cada fuente, y lo apagado no se muestra', () => {
+    const t = setup({ spotify: state('spotify', true), youtube: state('youtube-music', false) })
+    t.service.start()
+    t.calls.length = 0
+    t.service.setEnabled({ spotify: false, youtube: true })
+    expect(t.calls).toEqual(['spotify.stop'])
+    expect(t.service.snapshot().shown?.app).toBe('youtube-music')
+    t.service.setEnabled({ spotify: false, youtube: false })
+    expect(t.service.snapshot().shown).toBeNull()
+    t.service.setEnabled({ spotify: true, youtube: true })
+    expect(t.calls).toEqual(['spotify.stop', 'youtube.stop', 'spotify.start', 'youtube.start'])
+  })
+
+  it('al arrancar, solo arranca lo habilitado', () => {
+    const t = setup({ spotify: state('spotify', true) })
+    t.service.setEnabled({ spotify: false, youtube: true })
+    t.calls.length = 0
+    t.service.start()
+    expect(t.calls).toEqual(['youtube.start'])
+  })
+
+  it('con Spotify apagado no avisa la falta de permiso', () => {
+    const t = setup({ denied: true })
+    t.service.setEnabled({ spotify: false, youtube: true })
+    expect(t.service.snapshot().spotifyDenied).toBe(false)
+  })
 })
