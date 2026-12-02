@@ -1,6 +1,6 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands'
 import { bracketMatching } from '@codemirror/language'
-import { search, searchKeymap } from '@codemirror/search'
+import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import {
   drawSelection,
@@ -16,7 +16,7 @@ import { splitFormat } from '../../../shared/textFormat'
 import { appStore, useAppState, type EditorTab } from '../state/store'
 import { languageExtension, languageFor } from './languages'
 import { cursorAt, rangeFor } from './position'
-import { forgetEditor, registerEditor, setCursor, setDiskHash, type EditorEntry } from './registry'
+import { forgetEditor, provideEditorCommands, registerEditor, setCursor, setDiskHash, type EditorEntry } from './registry'
 import { createEditorSession, type EditorSession, type SessionUi } from './session'
 import { termiaTheme } from './theme'
 
@@ -24,6 +24,10 @@ type LoadState = 'loading' | 'ok' | 'too-big' | 'binary' | 'missing' | 'unreadab
 
 // Por qué un archivo no se abre para editar. Los que existen en el disco
 // ofrecen mostrarlos en el Finder.
+// La barra de estado ofrece Deshacer y Buscar con un clic; se los entrega el
+// editor al cargarse, para que la interfaz no cargue CodeMirror antes de tiempo.
+provideEditorCommands({ undo, openSearch: openSearchPanel })
+
 const BLOCKED: Record<Exclude<LoadState, 'loading' | 'ok'>, { text: string; reveal: boolean }> = {
   'too-big': { text: 'Este archivo pesa más de 2 MB y no se edita en TermIA.', reveal: true },
   binary: { text: 'Este archivo es binario o no es texto UTF-8, y no se edita en TermIA.', reveal: true },

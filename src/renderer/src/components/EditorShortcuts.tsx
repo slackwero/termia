@@ -1,7 +1,5 @@
-import { undo } from '@codemirror/commands'
-import { openSearchPanel } from '@codemirror/search'
 import { useSyncExternalStore } from 'react'
-import { editorsVersion, focusEditor, getEditor, subscribeEditors } from '../editor/registry'
+import { editorsVersion, focusEditor, getEditor, openSearchInEditor, subscribeEditors, undoInEditor } from '../editor/registry'
 import { appStore, type EditorId } from '../state/store'
 
 interface Shortcut {
@@ -21,9 +19,9 @@ const SHORTCUTS: Shortcut[] = [
 ]
 
 // Hace lo mismo que el atajo: Guardar y Cerrar por el mismo camino que el menú,
-// Buscar y Deshacer con los comandos de CodeMirror.
+// Buscar y Deshacer con los comandos de CodeMirror que entrega el editor (la
+// barra no importa CodeMirror: va en un archivo aparte).
 function run(action: Shortcut['action'], id: EditorId): void {
-  const view = getEditor(id)?.view
   switch (action) {
     case 'save':
       void appStore.saveEditor(id)
@@ -33,10 +31,10 @@ function run(action: Shortcut['action'], id: EditorId): void {
       appStore.requestCloseEditor(id)
       break
     case 'search':
-      if (view) openSearchPanel(view)
+      openSearchInEditor(id)
       break
     case 'undo':
-      if (view) undo(view)
+      undoInEditor(id)
       focusEditor(id)
       break
   }

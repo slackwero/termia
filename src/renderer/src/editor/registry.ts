@@ -122,6 +122,32 @@ export function subscribeEditors(listener: () => void): () => void {
   }
 }
 
+// Comandos de CodeMirror que la barra de estado ofrece con un clic. Los entrega
+// el editor al cargarse: así la barra no carga CodeMirror, que va en un archivo
+// aparte para que la interfaz arranque sin él.
+export interface EditorCommands {
+  undo: (view: EditorView) => boolean
+  openSearch: (view: EditorView) => boolean
+}
+
+let commands: EditorCommands | null = null
+
+export function provideEditorCommands(c: EditorCommands): void {
+  commands = c
+}
+
+// Deshace en un editor cargado. Sin archivo cargado no hace nada.
+export function undoInEditor(id: EditorId): void {
+  const entry = entries.get(id)
+  if (entry && commands) commands.undo(entry.view)
+}
+
+// Abre la búsqueda dentro de un editor cargado, con el foco en su campo.
+export function openSearchInEditor(id: EditorId): void {
+  const entry = entries.get(id)
+  if (entry && commands) commands.openSearch(entry.view)
+}
+
 // La posición del cursor de cada editor, para la barra de estado.
 export function setCursor(id: EditorId, cursor: CursorInfo): void {
   cursors.set(id, cursor)
