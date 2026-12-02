@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NO_LIMITS, formatAge, isFiveHourStale, type LimitsSnapshot } from '../../../shared/limits'
 import { appStore, useAppState } from '../state/store'
 import { ClawdIcon } from './ClawdIcon'
+import { MusicBar } from './music/MusicBar'
 
 const WARNING_AT = 80
 const AGE_REFRESH_MS = 30_000
@@ -110,6 +111,7 @@ export function TopBar(): React.JSX.Element {
         Term<span className="brand__ia">IA</span>
       </span>
       <span className="topbar__spacer" />
+      <MusicBar />
       {/* La antigüedad del dato queda al pasar el mouse; a la vista, solo si no hay dato. */}
       <div
         className="limits"
