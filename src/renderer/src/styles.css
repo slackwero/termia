@@ -908,17 +908,28 @@ button {
   background: var(--bg-hover);
 }
 
-/* Atajos del editor activo, al centro de la barra de estado. */
+/* Atajos del editor activo, al centro de la barra de estado. Con poco espacio
+   se encogen antes que el nombre del archivo (flex-shrink 1), y los que no caben
+   pasan a una segunda fila que queda fuera de la vista: se esconden enteros, de
+   derecha a izquierda, sin cortarse a la mitad. */
 .statusbar__shortcuts {
   display: flex;
+  flex: 0 100000 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  align-content: flex-start;
+  gap: 0 4px;
+  height: 22px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .statusbar__shortcut {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 5px;
+  height: 22px;
   padding: 0 6px;
   border: 0;
   border-radius: 4px;

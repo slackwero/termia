@@ -969,3 +969,42 @@ test('un archivo que no se puede editar solo ofrece Cerrar', async () => {
     await closeApp(app)
   }
 })
+
+test('en una ventana angosta, los atajos se esconden enteros, de derecha a izquierda, y el archivo y el cursor se leen completos', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    // Sin la barra lateral y con el panel de herramientas abierto, al editor le
+    // quedan unos 430 px: no caben los cuatro atajos junto al archivo y el cursor.
+    await win.getByTestId('toggle-sidebar').click()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(820, 600))
+    await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(820)
+    await nextFrames(win)
+
+    const layout = await win.evaluate(() => {
+      const bar = document.querySelector('[data-testid="statusbar"]')!.getBoundingClientRect()
+      const inside = (r: DOMRect) => r.top >= bar.top - 0.5 && r.bottom <= bar.bottom + 0.5 && r.left >= bar.left - 0.5 && r.right <= bar.right + 0.5
+      // Cada atajo se ve entero, queda fuera (debajo de la barra) o, si está mal, cortado.
+      const shortcuts = [...document.querySelectorAll('[data-testid="statusbar-shortcut"]')].map((el) => {
+        const r = el.getBoundingClientRect()
+        if (inside(r)) return 'visible'
+        return r.top >= bar.bottom - 0.5 ? 'oculto' : 'cortado'
+      })
+      const file = document.querySelector<HTMLElement>('[data-testid="statusbar-file"]')!
+      const cursor = document.querySelector('[data-testid="statusbar-cursor"]')!
+      return { shortcuts, fileWhole: file.scrollWidth <= file.clientWidth, cursorInside: inside(cursor.getBoundingClientRect()) }
+    })
+    expect(layout.shortcuts).not.toContain('cortado')
+    expect(layout.shortcuts).toContain('oculto')
+    expect(layout.shortcuts[0]).toBe('visible')
+    // Los ocultos van al final: después del primero oculto no hay ninguno visible.
+    expect(layout.shortcuts.slice(layout.shortcuts.indexOf('oculto'))).not.toContain('visible')
+    expect(layout.fileWhole).toBe(true)
+    expect(layout.cursorInside).toBe(true)
+  } finally {
+    await closeApp(app)
+  }
+})
