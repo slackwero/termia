@@ -85,6 +85,20 @@ button {
   flex: 1 1 0;
 }
 
+/* El espacio libre entre el título y los límites: ahí va la música, a la derecha. */
+.topbar__music {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+/* Con música, los botones siempre caben (3 de 24 px). */
+.topbar__music:has(.music) {
+  min-width: 76px;
+}
+
 /* Botón de ícono de la barra superior (mostrar u ocultar la barra lateral y el panel de herramientas). */
 .topbar__icon {
   flex: 0 0 auto;
@@ -202,6 +216,17 @@ button {
 
 .music__button:disabled {
   opacity: 0.4;
+}
+
+/* En una barra angosta se esconden los tiempos, después la barra y después el
+   nombre (musicFit); los botones quedan siempre. */
+.music[data-fit='sin-tiempos'] .music__time,
+.music[data-fit='sin-barra'] .music__time,
+.music[data-fit='sin-barra'] .music__seek,
+.music[data-fit='solo-botones'] .music__time,
+.music[data-fit='solo-botones'] .music__seek,
+.music[data-fit='solo-botones'] .music__title {
+  display: none;
 }
 
 /* El nombre: una franja fija; si no cabe, se desplaza en bucle. */

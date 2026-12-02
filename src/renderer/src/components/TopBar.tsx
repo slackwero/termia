@@ -110,8 +110,11 @@ export function TopBar(): React.JSX.Element {
       <span className="brand">
         Term<span className="brand__ia">IA</span>
       </span>
-      <span className="topbar__spacer" />
-      <MusicBar />
+      {/* El espacio libre de la barra: la música se alinea a la derecha y mide
+          cuánto le cabe. */}
+      <div className="topbar__music">
+        <MusicBar />
+      </div>
       {/* La antigüedad del dato queda al pasar el mouse; a la vista, solo si no hay dato. */}
       <div
         className="limits"

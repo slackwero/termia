@@ -221,3 +221,56 @@ test('Spotify sin permiso muestra el aviso', async () => {
     await closeApp(app)
   }
 })
+
+test('en una ventana de 720 px la música no tapa los límites ni el título, y los botones siguen', async () => {
+  const { app, win } = await launchWith({ 'spotify.txt': spotify('paused') })
+  try {
+    await expect(win.getByTestId('music')).toBeVisible()
+    // La barra lateral viene abierta; se abre también el panel de herramientas.
+    await win.getByTestId('toggle-tools').click()
+    for (const width of [1400, 1000, 860, 720]) {
+      await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]?.setSize(w, 600), width)
+      await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(width)
+      await win.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+      const r = await win.evaluate(() => {
+        const box = (sel: string) => document.querySelector(sel)?.getBoundingClientRect() ?? null
+        const music = box('[data-testid="music"]')!
+        const limits = box('[data-testid="limits"]')!
+        const brand = box('.brand')!
+        const shown = (id: string) => {
+          const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+          if (!el || el.offsetParent === null) return false
+          const b = el.getBoundingClientRect()
+          return b.width > 0 && b.left >= music.left - 0.5 && b.right <= music.right + 0.5
+        }
+        const cut = [...document.querySelectorAll<HTMLElement>('[data-testid="music"] > *')].some((el) => {
+          if (el.offsetParent === null) return false
+          const b = el.getBoundingClientRect()
+          return b.right > limits.left + 0.5
+        })
+        return {
+          overlapsLimits: music.right > limits.left + 0.5 && music.bottom > limits.top && music.top < limits.bottom,
+          overlapsBrand: music.left < brand.right - 0.5,
+          cut,
+          toggle: shown('music-toggle'),
+          elapsed: shown('music-elapsed'),
+          duration: shown('music-duration'),
+          seek: shown('music-seek'),
+          title: shown('music-title'),
+          fit: document.querySelector('[data-testid="music"]')?.getAttribute('data-fit')
+        }
+      })
+      const at = `con ${width} px (${r.fit})`
+      expect(r.overlapsLimits, at).toBe(false)
+      expect(r.overlapsBrand, at).toBe(false)
+      expect(r.cut, at).toBe(false)
+      expect(r.toggle, at).toBe(true)
+      // El orden fijo: tiempos, barra y nombre.
+      expect(r.elapsed, at).toBe(r.duration)
+      if (r.seek) expect(r.title, at).toBe(true)
+      if (r.elapsed) expect(r.seek, at).toBe(true)
+    }
+  } finally {
+    await closeApp(app)
+  }
+})

@@ -21,6 +21,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - ⌘ clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada. El clic derecho lo ofrece como «Abrir en esta consola».
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
 - **Límites de uso de Claude** en la barra superior, junto a Clawd, la mascota de Claude Code. La antigüedad del dato aparece al pasar el mouse (ver más abajo cómo activarlos).
+- **Música** en la barra superior: lo que suena en Spotify o en YouTube Music, con ⏮ ⏯ ⏭ y la barra del tiempo para mover la canción (ver más abajo).
 - **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y GitLab (secciones siguientes).
 - **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
 - **App instalable:** un `.app` que se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.
@@ -58,6 +59,14 @@ Solo guarda cuando Claude Code manda los límites. Una sesión recién abierta n
 Si llega un archivo sin alguna ventana, TermIA conserva lo último que sabía de ella. Cuando pasa la hora de reinicio de una ventana, la muestra en 0 % sin esperar un dato nuevo.
 
 TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
+
+## Música
+
+Si Spotify o YouTube Music (la app que se instala desde music.youtube.com con Chrome) están abiertos con una canción, la barra superior muestra ⏮ ⏯ ⏭, el nombre y la barra del tiempo. Un clic en la barra salta ahí, el círculo se arrastra (la canción salta al soltar) y, con la barra enfocada, ← y → mueven 5 s. Si el nombre no cabe, se desplaza solo, salvo con «Reducir movimiento» de macOS. En una ventana angosta se esconden primero los tiempos, después la barra y después el nombre. Si ninguna de las dos está abierta, no se muestra nada: TermIA nunca las abre.
+
+- **Spotify** se lee y se controla con AppleScript. La primera vez macOS pide permiso («TermIA quiere controlar Spotify»). Si lo niegas, la barra dice «Spotify sin permiso», y un clic abre Ajustes del Sistema › Privacidad y seguridad › Automatización.
+- **YouTube Music** se lee del "Ahora suena" de macOS con [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), que viene en `vendor/` (ver `vendor/mediaremote-adapter/ORIGEN.md`) y se compila con `npm run build`. Ese "Ahora suena" lo comparten todas las apps, así que los botones de YouTube Music solo actúan si es YouTube Music lo que macOS tiene como "Ahora suena". Si es otra app (un video, una llamada), quedan desactivados y lo explican. Con YouTube Music en pausa, la barra del tiempo no se mueve.
+- **Solo esas dos apps:** un video en una pestaña de Chrome, Safari o Apple Music no aparecen.
 
 ## Integración de shell
 

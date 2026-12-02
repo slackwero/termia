@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { NO_MUSIC, trackKey, type MusicCommand, type MusicSnapshot, type SourceState } from '../../../../shared/music'
-import { formatTrackTime, positionAt } from './musicFormat'
+import { formatTrackTime, musicFit, positionAt, type MusicFit } from './musicFormat'
 
 const APP_NAMES: Record<SourceState['app'], string> = { spotify: 'Spotify', 'youtube-music': 'YouTube Music' }
 const NOT_NOW_PLAYING = 'Otra app tiene el audio de macOS. Dale play en YouTube Music para volver a controlarla desde aquí'
@@ -27,6 +27,21 @@ function useMusic(): MusicSnapshot {
     }
   }, [])
   return snapshot
+}
+
+// Qué cabe según el ancho del espacio de la música en la barra superior.
+function useFit(ref: React.RefObject<HTMLElement | null>): MusicFit {
+  const [fit, setFit] = useState<MusicFit>('completo')
+  useLayoutEffect(() => {
+    const slot = ref.current?.parentElement
+    if (!slot) return
+    const measure = () => setFit(musicFit(slot.clientWidth))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(slot)
+    return () => observer.disconnect()
+  }, [ref])
+  return fit
 }
 
 // La hora, redibujada cada 250 ms solo mientras suena.
@@ -93,6 +108,8 @@ function Player(p: { source: SourceState }): React.JSX.Element {
   const now = useNow(track.playing)
   const key = trackKey(track)
   const seekRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const fit = useFit(rootRef)
   // Mientras se arrastra: la fracción y la canción con la que empezó.
   const dragRef = useRef<{ key: string; fraction: number } | null>(null)
   const [drag, setDrag] = useState<number | null>(null)
@@ -132,7 +149,7 @@ function Player(p: { source: SourceState }): React.JSX.Element {
   const total = formatTrackTime(track.durationMs)
 
   return (
-    <div className="music" data-testid="music" data-app={app}>
+    <div ref={rootRef} className="music" data-testid="music" data-app={app} data-fit={fit}>
       <div className="music__buttons">
         <button type="button" className="music__button" data-testid="music-prev" aria-label="Anterior" title={buttonsTitle ?? 'Anterior'} disabled={!controllable} onClick={() => send('previous')}>
           <Icon kind="prev" />
