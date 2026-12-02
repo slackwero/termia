@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { ACTIVE_ROWS, clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 // La pestaña Configuración: se abre con ⌘, (menú TermIA › Ajustes…) o con el
@@ -128,5 +130,131 @@ test('el sonido se ve desactivado sin notificación, y Spotify y YouTube Music s
     await expect(control(win, 'musicYoutube').getByRole('switch')).toBeDisabled()
   } finally {
     await closeApp(app)
+  }
+})
+
+const statusline = (five: number, seven: number) =>
+  JSON.stringify({ rate_limits: { five_hour: { used_percentage: five }, seven_day: { used_percentage: seven } } })
+
+test('límites solo como número y ocultos', async () => {
+  const { app, win } = await launchApp({ prepare: ({ userData }) => writeFileSync(join(userData, 'claude-statusline.json'), statusline(21, 26)) })
+  try {
+    const limits = win.getByTestId('limits')
+    await expect(limits).toContainText('21 %')
+    await expect(limits.locator('.meter__track')).toHaveCount(2)
+    await openSettings(app, win)
+    await control(win, 'limitsDisplay').getByRole('button', { name: 'Solo número' }).click()
+    await expect(limits.locator('.meter__track')).toHaveCount(0)
+    await expect(limits).toContainText('5 h')
+    await expect(limits).toContainText('21 %')
+    await control(win, 'limitsDisplay').getByRole('button', { name: 'Ocultos' }).click()
+    await expect(win.getByTestId('limits')).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('apagar la música la oculta y deja de consultar a Spotify', async () => {
+  const MUSIC_ENV = {
+    TERMIA_OSASCRIPT_BIN: resolve(__dirname, 'fixtures/fake-osascript.sh'),
+    TERMIA_MEDIAREMOTE_BIN: resolve(__dirname, 'fixtures/fake-mediaremote.sh')
+  }
+  const { app, win, home } = await launchApp({
+    env: MUSIC_ENV,
+    prepare: ({ home }) => writeFileSync(join(home, 'spotify.txt'), ['playing', 'Mi Ranchito', 'Cardenales', '227000', '61.4'].join('\u001f'))
+  })
+  try {
+    await expect(win.getByTestId('music')).toBeVisible()
+    await openSettings(app, win)
+    await control(win, 'music').getByRole('switch').click()
+    await expect(win.getByTestId('music')).toHaveCount(0)
+    const log = join(home, 'spotify-comandos.txt')
+    await win.waitForTimeout(500)
+    const before = readFileSync(log, 'utf8').length
+    await win.waitForTimeout(3000)
+    expect(readFileSync(log, 'utf8').length).toBe(before)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('el tamaño de letra cambia en la consola abierta', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await typeInConsole(win, 'echo listo-$((1+1))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('listo-2')
+    const fontSize = () => win.locator('[data-testid="terminal"] .xterm-rows').first().evaluate((el) => getComputedStyle(el).fontSize)
+    expect(await fontSize()).toBe('13px')
+    await openSettings(app, win)
+    await setNumber(win, 'fontSize', '16')
+    await expect.poll(fontSize).toBe('16px')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('achicar las líneas guardadas con una consola llena no la rompe', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await typeInConsole(win, 'seq 1 30000; echo fin-$((1+1))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('fin-2', { timeout: 20_000 })
+    await openSettings(app, win)
+    await setNumber(win, 'scrollback', '1000')
+    await win.locator(CONSOLE_TABS).first().locator('.tab__label').click()
+    await typeInConsole(win, 'echo sigue-$((2+3))\n')
+    await expect(win.locator(ACTIVE_ROWS)).toContainText('sigue-5')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('sin atajos del editor, la barra muestra solo el archivo y el cursor', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    mkdirSync(join(home, 'proyectos', 'demo'), { recursive: true })
+    writeFileSync(join(home, 'proyectos', 'demo', 'a.txt'), 'hola\n')
+    await typeInConsole(win, 'cd ~/proyectos/demo\n')
+    await openSettings(app, win)
+    await control(win, 'editorShortcuts').getByRole('switch').click()
+    await win.locator(CONSOLE_TABS).first().locator('.tab__label').click()
+    await win.getByTestId('toggle-tools').click()
+    await win.locator('[data-testid="explorer-row"][data-rel="a.txt"]').click()
+    await expect(win.getByTestId('statusbar-file')).toHaveText('a.txt')
+    await expect(win.getByTestId('statusbar-cursor')).toBeVisible()
+    await expect(win.locator('[data-testid="statusbar-shortcut"]')).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('con «Cerrar la última consola» apagado, cerrar la última pestaña abre una consola nueva en ~', async () => {
+  const { app, win } = await launchApp()
+  try {
+    await openSettings(app, win)
+    await control(win, 'closeOnLastTab').getByRole('switch').click()
+    await win.locator(CONSOLE_TABS).first().getByRole('button', { name: /Cerrar la consola/ }).click()
+    // Queda solo Configuración; al cerrarla, se abre una consola nueva.
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(0)
+    await win.locator(SETTINGS_TAB).getByRole('button', { name: 'Cerrar Configuración' }).click()
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(1)
+    await expect(win.locator(CONSOLE_TABS).first()).toContainText('~')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('con el ajuste encendido, cerrar Configuración siendo la última pestaña cierra TermIA', async () => {
+  const { app, win } = await launchApp()
+  let closed = false
+  try {
+    await openSettings(app, win)
+    await win.locator(CONSOLE_TABS).first().getByRole('button', { name: /Cerrar la consola/ }).click()
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(0)
+    const done = app.waitForEvent('close', { timeout: 10_000 })
+    await win.locator(SETTINGS_TAB).getByRole('button', { name: 'Cerrar Configuración' }).click()
+    await done
+    closed = true
+  } finally {
+    if (!closed) await closeApp(app)
   }
 })

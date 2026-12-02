@@ -7,7 +7,7 @@ import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
 import { binaryStringToBytes, splitForPty } from '../../../shared/ptyInput'
 import type { ConsoleId } from '../../../shared/types'
-import { appStore } from '../state/store'
+import { appStore, useAppState } from '../state/store'
 import { installIntegration } from './integration'
 import { attachTerminal } from './registry'
 
@@ -46,17 +46,39 @@ export function TerminalView({ id, nonce, active }: { id: ConsoleId; nonce: stri
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
+  const fontSize = useAppState((s) => s.settings.settings.fontSize)
+  const lineHeight = useAppState((s) => s.settings.settings.lineHeight)
+  const cursorBlink = useAppState((s) => s.settings.settings.cursorBlink)
+  const scrollback = useAppState((s) => s.settings.settings.scrollback)
+
+  // Un cambio en Configuración llega en vivo a las consolas abiertas, que se
+  // reajustan a su espacio (otro tamaño de letra cambia filas y columnas).
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    if (term.options.fontSize !== fontSize) term.options.fontSize = fontSize
+    if (term.options.lineHeight !== lineHeight) term.options.lineHeight = lineHeight
+    if (term.options.cursorBlink !== cursorBlink) term.options.cursorBlink = cursorBlink
+    if (term.options.scrollback !== scrollback) term.options.scrollback = scrollback
+    try {
+      fitRef.current?.fit()
+    } catch {
+      // Oculta (otra pestaña activa): se ajusta al volver a verse.
+    }
+  }, [fontSize, lineHeight, cursorBlink, scrollback])
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
+    // Tamaño de letra, interlineado (1,25 por omisión, un poco de aire como en
+    // Warp), cursor y líneas guardadas: los de la pestaña Configuración.
+    const prefs = appStore.getState().settings.settings
     const term = new Terminal({
-      scrollback: 10_000,
+      scrollback: prefs.scrollback,
       fontFamily: "'SF Mono', Menlo, monospace",
-      fontSize: 13,
-      // Un poco de aire entre líneas, como en Warp.
-      lineHeight: 1.25,
-      cursorBlink: true,
+      fontSize: prefs.fontSize,
+      lineHeight: prefs.lineHeight,
+      cursorBlink: prefs.cursorBlink,
       allowProposedApi: true,
       theme: THEME,
       // Enlaces OSC 8 (ls --hyperlink, compiladores, etc.): al navegador, por el

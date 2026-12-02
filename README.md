@@ -21,6 +21,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
   - ⌘ clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada. El clic derecho lo ofrece como «Abrir en esta consola».
 - **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
 - **Límites de uso de Claude** en la barra superior, junto a Clawd, la mascota de Claude Code. La antigüedad del dato aparece al pasar el mouse (ver más abajo cómo activarlos).
+- **Configuración** en una pestaña (⌘, o el engranaje al pie de la barra de actividad): límites, música, terminal, avisos y más, con efecto al instante (ver más abajo).
 - **Música** en la barra superior: lo que suena en Spotify o en YouTube Music, con ⏮ ⏯ ⏭ y la barra del tiempo para mover la canción (ver más abajo).
 - **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y GitLab (secciones siguientes).
 - **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
@@ -59,6 +60,18 @@ Solo guarda cuando Claude Code manda los límites. Una sesión recién abierta n
 Si llega un archivo sin alguna ventana, TermIA conserva lo último que sabía de ella. Cuando pasa la hora de reinicio de una ventana, la muestra en 0 % sin esperar un dato nuevo.
 
 TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
+
+## Configuración
+
+⌘, (menú TermIA › Ajustes…) o el engranaje al pie de la barra de actividad abren la pestaña **Configuración**, o activan la que ya está. Cada ajuste se aplica al instante, también en las consolas abiertas, y se guarda en `ajustes.json` dentro de `~/Library/Application Support/TermIA/` (solo lo que cambiaste; «Restablecer» vuelve al valor de siempre).
+
+- **Barra superior:** los límites de Claude con barra y número, solo el número u ocultos; la música, con Spotify y YouTube Music por separado. Apagadas, TermIA no consulta esas apps.
+- **Al cerrar y abrir:** si cerrar la última pestaña cierra TermIA o abre una consola nueva en `~`, y si TermIA se abre al iniciar sesión en la Mac (también se cambia en Ajustes del Sistema).
+- **Terminal:** tamaño de letra (10 a 24), interlineado (1,0 a 2,0), cursor que parpadea y líneas que se guardan hacia arriba (1.000 a 100.000).
+- **Avisos de Claude:** la notificación de macOS, su sonido y el número en el Dock, cada uno por separado. El aviso en la pestaña sigue siempre.
+- **Otros:** los atajos en la barra del editor y el ícono en la barra de menú de macOS.
+
+Un `ajustes.json` dañado no impide abrir TermIA: lo que no se entiende vuelve a su valor de siempre.
 
 ## Música
 

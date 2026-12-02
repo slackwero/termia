@@ -7,6 +7,7 @@ import { formatGitSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
   const settingsActive = useAppState((s) => s.settingsActive)
+  const showShortcuts = useAppState((s) => s.settings.settings.editorShortcuts)
   const c = useAppState((s) => s.consoles.find((x) => x.id === s.activeId) ?? null)
   const editor = useAppState((s) => (s.activeEditorId === null ? null : (s.editors.find((e) => e.id === s.activeEditorId) ?? null)))
   const cursor = useSyncExternalStore(subscribeCursor, () => (editor ? cursorOf(editor.id) : null))
@@ -26,7 +27,7 @@ export function StatusBar(): React.JSX.Element {
           {editor.rel}
         </span>
         <span className="statusbar__spacer" />
-        <EditorShortcuts id={editor.id} dirty={editor.dirty} />
+        {showShortcuts && <EditorShortcuts id={editor.id} dirty={editor.dirty} />}
         <span className="statusbar__spacer" />
         {cursor && (
           <span className="statusbar__num" data-testid="statusbar-cursor">

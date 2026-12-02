@@ -812,9 +812,12 @@ export const appStore = {
     if (tabOrder.length === 0) appStore.whenNoTabs()
   },
 
-  // Sin pestañas (ni consolas, ni editores, ni Configuración): se cierra TermIA.
+  // Sin pestañas (ni consolas, ni editores, ni Configuración): se cierra TermIA,
+  // o, con «Cerrar la última consola cierra TermIA» apagado, se abre una consola
+  // nueva en la carpeta personal.
   whenNoTabs(): void {
-    window.termia.app.closeWindow()
+    if (state.settings.settings.closeOnLastTab) window.termia.app.closeWindow()
+    else void appStore.addConsole()
   },
 
   // Los ajustes que manda el proceso principal (al arrancar y en cada cambio).

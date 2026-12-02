@@ -12,16 +12,19 @@ function resetTitle(iso: string | null): string | undefined {
   return `Se reinicia: ${new Date(iso).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })}`
 }
 
-function Meter(p: { label: string; value: number | null; stale?: boolean; resetsAt: string | null }): React.JSX.Element | null {
+function Meter(p: { label: string; value: number | null; stale?: boolean; resetsAt: string | null; bar: boolean }): React.JSX.Element | null {
   if (p.value === null) return null
   const warning = p.value >= WARNING_AT
   const title = p.stale ? 'Este dato tiene más de 5 h: la ventana pudo reiniciarse' : resetTitle(p.resetsAt)
   return (
     <div className={p.stale ? 'meter meter--stale' : 'meter'} title={title}>
       <span className="meter__label">{p.label}</span>
-      <span className="meter__track" aria-hidden="true">
-        <span className={warning ? 'meter__fill meter__fill--warning' : 'meter__fill'} style={{ width: `${p.value}%` }} />
-      </span>
+      {/* «Solo número» en Configuración: sin la barrita. */}
+      {p.bar && (
+        <span className="meter__track" aria-hidden="true">
+          <span className={warning ? 'meter__fill meter__fill--warning' : 'meter__fill'} style={{ width: `${p.value}%` }} />
+        </span>
+      )}
       <span className="meter__value">{Math.round(p.value)} %</span>
     </div>
   )
@@ -102,6 +105,8 @@ export function TopBar(): React.JSX.Element {
   }, [])
 
   const hasData = limits.fiveHour !== null || limits.sevenDay !== null
+  const display = useAppState((s) => s.settings.settings.limitsDisplay)
+  const bar = display === 'barra-y-numero'
 
   return (
     <header className="topbar">
@@ -116,6 +121,7 @@ export function TopBar(): React.JSX.Element {
         <MusicBar />
       </div>
       {/* La antigüedad del dato queda al pasar el mouse; a la vista, solo si no hay dato. */}
+      {display !== 'ocultos' && (
       <div
         className="limits"
         data-testid="limits"
@@ -126,10 +132,11 @@ export function TopBar(): React.JSX.Element {
         }
       >
         <ClawdIcon className="limits__mascot" label="Claude" />
-        <Meter label="5 h" value={limits.fiveHour} stale={isFiveHourStale(limits, now)} resetsAt={limits.fiveHourResetsAt} />
-        <Meter label="7 días" value={limits.sevenDay} resetsAt={limits.sevenDayResetsAt} />
+        <Meter label="5 h" value={limits.fiveHour} stale={isFiveHourStale(limits, now)} resetsAt={limits.fiveHourResetsAt} bar={bar} />
+        <Meter label="7 días" value={limits.sevenDay} resetsAt={limits.sevenDayResetsAt} bar={bar} />
         {!hasData && <span className="limits__age">sin dato</span>}
       </div>
+      )}
     </header>
   )
 }
