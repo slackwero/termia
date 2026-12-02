@@ -93,6 +93,10 @@ const api: TermiaApi = {
     update: (p) => ipcRenderer.invoke('settings:update', p),
     onChange: (cb) => subscribe('settings:changed', cb)
   },
+  layout: {
+    get: () => ipcRenderer.invoke('layout:get'),
+    report: (r) => ipcRenderer.send('layout:report', r)
+  },
   music: {
     get: () => ipcRenderer.invoke('music:get'),
     command: (r) => ipcRenderer.invoke('music:command', r),

@@ -6,6 +6,7 @@ import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { MusicCommandRequest, MusicSeekRequest, MusicSnapshot } from './music'
 import type { SettingsPatch, SettingsSnapshot } from './settings'
+import type { LayoutReport, RestorePlan } from './layout'
 import type { ListeningPort, RouterResult } from './ports'
 import type { ClaudeSession } from './sessions'
 import type { PaletteColor } from './palette'
@@ -63,6 +64,14 @@ export interface TermiaSettingsApi {
   get(): Promise<SettingsSnapshot>
   update(p: SettingsPatch): Promise<SettingsSnapshot>
   onChange(cb: (s: SettingsSnapshot) => void): Unsubscribe
+}
+
+// Reabrir las consolas: el plan al abrir y la disposición de las pestañas.
+export interface TermiaLayoutApi {
+  // El plan para restaurar al abrir; null si no hay nada que reabrir o «Reabrir» está apagado.
+  get(): Promise<RestorePlan | null>
+  // La disposición actual de las pestañas (una vía).
+  report(r: LayoutReport): void
 }
 
 export interface TermiaMusicApi {
@@ -152,6 +161,7 @@ export interface TermiaApi {
   limits: TermiaLimitsApi
   music: TermiaMusicApi
   settings: TermiaSettingsApi
+  layout: TermiaLayoutApi
   app: TermiaAppApi
   config: { renderer: RendererKind; home: string }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe

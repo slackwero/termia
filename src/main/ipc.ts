@@ -4,7 +4,8 @@ import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { MusicService } from './music/MusicService'
 import type { SettingsStore } from './settings/SettingsStore'
-import { asMusicCommandRequest, asMusicSeekRequest, asSettingsPatch } from './validate'
+import { asLayoutReport, asMusicCommandRequest, asMusicSeekRequest, asSettingsPatch } from './validate'
+import type { LayoutStore } from './restore/LayoutStore'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
@@ -112,6 +113,12 @@ export function registerLimitsIpc(watcher: ClaudeLimitsWatcher, isTrusted: Sende
 export function registerSettingsIpc(store: SettingsStore, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'settings:get', () => store.snapshot())
   handleChannel(isTrusted, 'settings:update', (p) => store.update(asSettingsPatch(p)))
+}
+
+// Reabrir las consolas: el plan al abrir y la disposición que informa la interfaz.
+export function registerLayoutIpc(store: LayoutStore, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'layout:get', () => store.plan())
+  onChannel(isTrusted, 'layout:report', (r) => store.report(asLayoutReport(r)))
 }
 
 // La música de la barra superior: cada pedido se valida y el servicio descarta

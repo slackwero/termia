@@ -3,6 +3,9 @@
 // seguirían pegados con datos de una interfaz que ya no existe. La ventana se
 // recarga una sola vez cada 10 s, para no entrar en un bucle si se cae al arrancar.
 export interface RendererGoneDeps {
+  // Guarda la foto de las pestañas antes de cerrar las consolas, mientras Claude
+  // todavía corre en ellas: la interfaz recargada vuelve con esa foto.
+  saveLayout: () => void
   disposeConsoles: () => void
   resetBusy: () => void
   resetBadge: () => void
@@ -16,6 +19,7 @@ export function createRendererGoneHandler(deps: RendererGoneDeps): (reason: stri
   let lastReload = 0
   return (reason) => {
     if (reason === 'clean-exit') return
+    deps.saveLayout()
     deps.disposeConsoles()
     deps.resetBusy()
     deps.resetBadge()

@@ -1,10 +1,12 @@
 import { app, dialog, ipcMain, Menu, Notification, shell, type BrowserWindow, type WebContents } from 'electron'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, watch as fsWatch } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join, sep } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { handleChannel, onChannel, registerSettingsIpc, registerMusicIpc, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { handleChannel, onChannel, registerLayoutIpc, registerSettingsIpc, registerMusicIpc, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { killAllRunning, runCommand } from './exec/run'
 import { FileService, gitIgnoredNames, watchedFileHash } from './files/FileService'
@@ -45,6 +47,8 @@ import { isDirectory, resolveCwd } from './pty/cwd'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { isBundle, openConsoleFolder } from './pty/openFolder'
 import { createRendererGoneHandler } from './rendererCrash'
+import { LayoutStore } from './restore/LayoutStore'
+import { lookupSessions, lookupSessionsSync, type SessionFinderDeps } from './restore/sessionFinder'
 import { createMainWindow } from './window'
 
 function readPackageJson(): Record<string, unknown> {
@@ -66,6 +70,9 @@ app.setPath(
 )
 
 let mainWindow: BrowserWindow | null = null
+// La foto de las pestañas para reabrirlas (consolas.json). Se crea al arrancar,
+// después de leer los ajustes.
+let layoutStore: LayoutStore | null = null
 
 // Los conteos que informa la interfaz son de esa interfaz: una que se cae o se
 // recarga se lleva sus comandos y sus editores, y la nueva informa los suyos
@@ -80,6 +87,7 @@ function resetRendererCounts(): void {
 // rendererCrash.ts).
 function watchRendererCrash(win: BrowserWindow): void {
   const onGone = createRendererGoneHandler({
+    saveLayout: () => layoutStore?.snapshotNow(),
     disposeConsoles: () => ptyManager.disposeAll(),
     resetBusy: resetRendererCounts,
     resetBadge: () => dockBadge.set(0),
@@ -188,6 +196,7 @@ void app.whenReady().then(async () => {
       // Lo del proceso principal (ícono, Dock, música) se aplica aquí; lo demás, en la interfaz.
       if (mainEffects) applyMainSettings(s.settings, appliedSettings, mainEffects)
       appliedSettings = s.settings
+      layoutStore?.settingsChanged()
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings:changed', s)
     }
   })
@@ -196,6 +205,50 @@ void app.whenReady().then(async () => {
   let appliedSettings: Settings | null = null
   await settingsStore.load()
   registerSettingsIpc(settingsStore, isTrusted)
+  // Reabrir las consolas: la sesión de Claude de cada consola sale de
+  // ~/.claude/sessions (ver restore/sessionFinder.ts).
+  const sessionFinder: SessionFinderDeps = {
+    sessionsDir: join(homedir(), '.claude', 'sessions'),
+    projectsDir: join(homedir(), '.claude', 'projects'),
+    ps: async () => {
+      const r = await runCommand('/bin/ps', ['-A', '-o', 'pid=,ppid='], { timeoutMs: 2000 })
+      return r.code === 0 ? r.stdout : null
+    },
+    psSync: () => {
+      try {
+        return execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: 1000, maxBuffer: 4 * 1024 * 1024 })
+      } catch {
+        return null
+      }
+    }
+  }
+  const layout = new LayoutStore({
+    file: join(app.getPath('userData'), 'consolas.json'),
+    home: homedir(),
+    options: () => {
+      const s = settingsStore.current()
+      return { reopen: s.reopenConsoles, resume: s.resumeClaude }
+    },
+    shellPids: () => ptyManager.shellPids(),
+    lookup: (shells) => lookupSessions(shells, sessionFinder),
+    lookupSync: (shells) => lookupSessionsSync(shells, sessionFinder),
+    isDir: async (p) => (await resolveCwd({ cwd: p, home: '', isDirectory })) === p,
+    isFile: async (p) => {
+      try {
+        return (await stat(p)).isFile()
+      } catch {
+        return false
+      }
+    },
+    setTimer: (fn, ms) => {
+      const t = setTimeout(fn, ms)
+      return () => clearTimeout(t)
+    }
+  })
+  await layout.load()
+  layoutStore = layout
+  registerLayoutIpc(layout, isTrusted)
+  app.on('will-quit', () => layout.dispose())
   registerPtyIpc(
     ptyManager,
     isTrusted,
@@ -482,21 +535,33 @@ void app.whenReady().then(async () => {
     resetRendererCounts()
   })
   mainWindow.on('close', (event) => {
-    if (closingWithoutTabs || !mainWindow) return
+    if (!mainWindow) return
+    // Se cerró por quedar sin pestañas: no hay nada que confirmar ni que reabrir.
+    if (closingWithoutTabs) {
+      layout.freeze(true)
+      return
+    }
     // Lo que informa la interfaz, más los procesos en primer plano que ve el
     // proceso principal: esto último vale aunque falten las marcas.
     const busy = Math.max(busyCount, ptyManager.foregroundBusyCount())
     const ask = quitMessage(busy, dirtyCount)
-    if (!ask) return
-    const choice = dialog.showMessageBoxSync(mainWindow, {
-      type: 'warning',
-      buttons: ask.buttons,
-      defaultId: 1,
-      cancelId: 1,
-      message: ask.message,
-      detail: ask.detail
-    })
-    if (choice !== 0) event.preventDefault()
+    if (ask) {
+      const choice = dialog.showMessageBoxSync(mainWindow, {
+        type: 'warning',
+        buttons: ask.buttons,
+        defaultId: 1,
+        cancelId: 1,
+        message: ask.message,
+        detail: ask.detail
+      })
+      if (choice !== 0) {
+        event.preventDefault()
+        return
+      }
+    }
+    // El cierre sigue: la foto queda fija con las sesiones de Claude de este
+    // momento, antes de que se corten las shells.
+    layout.freeze(false)
   })
   mainWindow.on('closed', () => {
     mainWindow = null
