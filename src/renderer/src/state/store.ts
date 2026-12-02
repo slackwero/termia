@@ -187,6 +187,9 @@ const pendingCommands = new Map<ConsoleId, string>()
 // que ese comando termina. Va en el informe por si TermIA se cierra antes de que
 // Claude escriba su archivo de sesión.
 const resumeHints = new Map<ConsoleId, { hint: ClaudeResume; started: boolean }>()
+// La carpeta donde se abrió cada consola, para informarla mientras la shell no
+// informa la suya.
+const spawnCwds = new Map<ConsoleId, string>()
 // Mientras se restaura no se informa la disposición: sería una a medio armar.
 let restoring = false
 let reporting = false
@@ -337,7 +340,7 @@ function sendLayout(): void {
   if (!reporting || restoring) return
   const hints = new Map<ConsoleId, ClaudeResume>()
   for (const [id, h] of resumeHints) hints.set(id, h.hint)
-  const report = layoutReportOf(state, hints)
+  const report = layoutReportOf(state, hints, spawnCwds)
   const json = JSON.stringify(report)
   if (json === lastLayoutJson) return
   lastLayoutJson = json
@@ -373,6 +376,7 @@ export const appStore = {
       const { id, shellName, nonce } = await window.termia.pty.spawn({ cols: 80, rows: 24, ...(cwd ? { cwd } : {}) })
       // Antes de que la consola exista en el estado: su primer prompt no se puede perder.
       if (opts.initialCommand) pendingCommands.set(id, opts.initialCommand)
+      if (cwd) spawnCwds.set(id, cwd)
       // Una consola nueva va al final de la tira y queda activa.
       setState({
         consoles: [...state.consoles, initialConsoleState(id, shellName, nonce)],
@@ -422,6 +426,7 @@ export const appStore = {
           if (r?.status === 'fulfilled' && r.value) {
             const { id, shellName, nonce } = r.value
             consoles.push({ ...initialConsoleState(id, shellName, nonce), manualName: t.name, pinned: t.pinned })
+            spawnCwds.set(id, t.cwd)
             if (t.resume !== null && isSessionId(t.resume)) {
               pendingCommands.set(id, `claude --resume ${t.resume}`)
               resumeHints.set(id, { hint: { sessionId: t.resume, cwd: t.cwd }, started: false })
@@ -765,6 +770,7 @@ export const appStore = {
     dropLastOutput(id)
     pendingCommands.delete(id)
     resumeHints.delete(id)
+    spawnCwds.delete(id)
     if (state.explain?.consoleId === id) appStore.closeExplain()
     setState({ consoles, tabOrder, activeId, activeEditorId, settingsActive, confirmCloseId })
     if (tabOrder.length === 0) appStore.whenNoTabs()

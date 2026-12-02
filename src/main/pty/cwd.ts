@@ -10,6 +10,16 @@ export async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
+// Una comprobación de disco (¿existe esta carpeta o este archivo?) con tiempo
+// límite: un disco de red que no responde cuenta como que no existe.
+export async function checkWithin(check: (path: string) => Promise<boolean>, path: string, timeoutMs = TIMEOUT_MS): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs)
+  })
+  return Promise.race([check(path).catch(() => false), timeout]).finally(() => clearTimeout(timer))
+}
+
 // La carpeta donde arranca una consola: la pedida si existe, si no la personal.
 // Asíncrona y con tiempo límite: un disco de red que no responde no puede
 // bloquear el proceso principal ni demorar la consola más de un segundo.

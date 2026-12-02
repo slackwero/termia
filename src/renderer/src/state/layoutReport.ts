@@ -3,12 +3,21 @@ import type { ConsoleId } from '../../../shared/types'
 import { isBusy } from './consoleState'
 import type { AppState } from './store'
 
-type LayoutSource = Pick<AppState, 'consoles' | 'editors' | 'tabOrder' | 'activeId' | 'activeEditorId' | 'settingsActive' | 'projectColors'>
+type LayoutSource = Pick<
+  AppState,
+  'consoles' | 'editors' | 'tabOrder' | 'activeId' | 'activeEditorId' | 'settingsActive' | 'projectColors' | 'colorOverrides'
+>
 
 // La disposición de las pestañas que se le informa al proceso principal para
 // reabrirlas (ver shared/layout.ts). Las consolas cuya shell terminó no se
-// reabren. `hints` son las sesiones de Claude que se retomaron y siguen en curso.
-export function layoutReportOf(s: LayoutSource, hints: ReadonlyMap<ConsoleId, ClaudeResume>): LayoutReport {
+// reabren. `hints` son las sesiones de Claude que se retomaron y siguen en curso;
+// `spawnCwds`, la carpeta donde se abrió cada consola, que vale mientras la shell
+// no informe la suya (si no, salir justo después de abrir la mandaría a ~).
+export function layoutReportOf(
+  s: LayoutSource,
+  hints: ReadonlyMap<ConsoleId, ClaudeResume>,
+  spawnCwds: ReadonlyMap<ConsoleId, string> = new Map()
+): LayoutReport {
   const tabs: ReportedTab[] = []
   for (const t of s.tabOrder) {
     if (t.kind === 'settings') {
@@ -25,7 +34,7 @@ export function layoutReportOf(s: LayoutSource, hints: ReadonlyMap<ConsoleId, Cl
     tabs.push({
       kind: 'console',
       id: c.id,
-      cwd: c.cwd,
+      cwd: c.cwd ?? spawnCwds.get(c.id) ?? null,
       name: c.manualName === null ? null : Array.from(c.manualName).slice(0, MAX_TAB_NAME).join(''),
       pinned: c.pinned,
       running: isBusy(c),
@@ -33,5 +42,9 @@ export function layoutReportOf(s: LayoutSource, hints: ReadonlyMap<ConsoleId, Cl
       active: !s.settingsActive && s.activeEditorId === null && s.activeId === c.id
     })
   }
-  return { tabs, colors: { ...s.projectColors } }
+  // Solo los automáticos: los elegidos a mano ya se guardan en colors.json, y si
+  // volvieran como automáticos, «Color automático» dejaría el elegido.
+  const colors: LayoutReport['colors'] = {}
+  for (const [root, color] of Object.entries(s.projectColors)) if (!s.colorOverrides[root]) colors[root] = color
+  return { tabs, colors }
 }

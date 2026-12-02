@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isDirectory, resolveCwd } from '../../src/main/pty/cwd'
+import { checkWithin, isDirectory, resolveCwd } from '../../src/main/pty/cwd'
 
 afterEach(() => vi.useRealTimers())
 
@@ -22,5 +22,19 @@ describe('resolveCwd', () => {
     const pending = resolveCwd({ cwd: '/Volumes/red', home: '/Users/ana', isDirectory: () => new Promise(() => {}) })
     await vi.advanceTimersByTimeAsync(1000)
     expect(await pending).toBe('/Users/ana')
+  })
+})
+
+describe('checkWithin', () => {
+  it('devuelve lo que diga la comprobación si responde a tiempo', async () => {
+    expect(await checkWithin(async () => true, '/x')).toBe(true)
+    expect(await checkWithin(async () => false, '/x')).toBe(false)
+    expect(await checkWithin(async () => Promise.reject(new Error('x')), '/x')).toBe(false)
+  })
+  it('un disco que no responde cuenta como que no existe, al vencer el tiempo', async () => {
+    vi.useFakeTimers()
+    const pending = checkWithin(() => new Promise<boolean>(() => {}), '/red/colgada', 1000)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await pending).toBe(false)
   })
 })

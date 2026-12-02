@@ -97,6 +97,10 @@ export class LayoutStore {
     if (!reopen || !this.lastReport) return
     const sessions = resume ? this.d.lookupSync(this.d.shellPids()) : new Map<ConsoleId, ClaudeResume>()
     this.write(photoOf(this.lastReport, sessions, resume))
+    // La interfaz que lo mandó ya no existe (o TermIA se cierra): ese informe no
+    // vuelve a usarse. Si no, salir mientras la recargada restaura lo
+    // fotografiaría con las shells nuevas y perdería las sesiones.
+    this.lastReport = null
   }
 
   // Al cerrar la ventana: la foto final (vacía si se cerró por quedar sin

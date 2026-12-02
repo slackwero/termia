@@ -1186,3 +1186,26 @@ describe('reabrir las consolas', () => {
     expect(lastReport().tabs).toHaveLength(1)
   })
 })
+
+describe('reabrir las consolas: la carpeta antes del primer prompt', () => {
+  const lastReport = () => termia.layout.report.mock.calls.at(-1)?.[0] as import('../../src/shared/layout').LayoutReport
+
+  it('el primer informe tras restaurar lleva la carpeta del plan, no null', async () => {
+    const store = await loadStore()
+    await store.restoreLayout({
+      tabs: [{ kind: 'console', cwd: '/a', name: null, pinned: false, resume: null, missing: null, active: true }],
+      colors: {}
+    })
+    store.startLayoutReporting()
+    expect(lastReport().tabs[0]).toMatchObject({ cwd: '/a' })
+  })
+
+  it('una consola nueva en una carpeta la informa antes de su primer prompt', async () => {
+    const store = await loadStore()
+    store.startLayoutReporting()
+    await store.addConsole('/b')
+    expect(lastReport().tabs[0]).toMatchObject({ cwd: '/b' })
+    store.dispatch('id-1', { type: 'cwd', cwd: '/c' })
+    expect(lastReport().tabs[0]).toMatchObject({ cwd: '/c' })
+  })
+})

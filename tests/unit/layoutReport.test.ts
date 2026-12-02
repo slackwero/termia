@@ -18,6 +18,7 @@ function state(extra: Partial<AppState>): AppState {
     activeEditorId: null,
     settingsActive: false,
     projectColors: {},
+    colorOverrides: {},
     ...extra
   } as AppState
 }
@@ -76,5 +77,18 @@ describe('layoutReportOf', () => {
       new Map()
     )
     expect(r.tabs[0]).toMatchObject({ name: 'n'.repeat(200) })
+  })
+})
+
+describe('layoutReportOf: colores', () => {
+  it('solo lleva los colores automáticos: los elegidos a mano ya se guardan aparte', () => {
+    const r = layoutReportOf(
+      state({
+        projectColors: { '/a': '#79B8FF', '/b': '#8BD17C' },
+        colorOverrides: { '/a': '#79B8FF' }
+      }),
+      new Map()
+    )
+    expect(r.colors).toEqual({ '/b': '#8BD17C' })
   })
 })

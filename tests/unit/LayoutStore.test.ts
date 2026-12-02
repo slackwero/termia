@@ -221,3 +221,19 @@ describe('LayoutStore', () => {
     expect(t.read()).toMatchObject({ tabs: [{ cwd: '/b' }] })
   })
 })
+
+describe('LayoutStore tras una caída de la interfaz', () => {
+  it('salir antes de que la interfaz recargada informe deja la foto de la caída intacta', async () => {
+    const t = setup()
+    await t.store.load()
+    t.found.set(C1, { sessionId: S1, cwd: '/a' })
+    t.store.report(report('/a', true))
+    t.store.snapshotNow()
+    const afterCrash = readFileSync(t.file, 'utf8')
+    expect(afterCrash).toContain(S1)
+    // La interfaz recargada todavía restaura: las shells nuevas no tienen ese Claude.
+    t.found.clear()
+    t.store.freeze(false)
+    expect(readFileSync(t.file, 'utf8')).toBe(afterCrash)
+  })
+})

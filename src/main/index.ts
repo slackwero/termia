@@ -43,7 +43,7 @@ import { retainNotification, revealWindow, type NotificationLike } from './notif
 import { ProjectResolver, defaultRunGit } from './projects/ProjectResolver'
 import { RoutesStore } from './store/RoutesStore'
 import { PtyManager } from './pty/PtyManager'
-import { isDirectory, resolveCwd } from './pty/cwd'
+import { checkWithin, isDirectory, resolveCwd } from './pty/cwd'
 import { buildShellEnv, childBaseEnv, integrationDir } from './pty/shellEnv'
 import { isBundle, openConsoleFolder } from './pty/openFolder'
 import { createRendererGoneHandler } from './rendererCrash'
@@ -232,14 +232,9 @@ void app.whenReady().then(async () => {
     shellPids: () => ptyManager.shellPids(),
     lookup: (shells) => lookupSessions(shells, sessionFinder),
     lookupSync: (shells) => lookupSessionsSync(shells, sessionFinder),
-    isDir: async (p) => (await resolveCwd({ cwd: p, home: '', isDirectory })) === p,
-    isFile: async (p) => {
-      try {
-        return (await stat(p)).isFile()
-      } catch {
-        return false
-      }
-    },
+    // Con tiempo límite: un disco de red colgado no puede dejar el arranque sin consolas.
+    isDir: (p) => checkWithin(isDirectory, p),
+    isFile: (p) => checkWithin(async (f) => (await stat(f)).isFile(), p),
     setTimer: (fn, ms) => {
       const t = setTimeout(fn, ms)
       return () => clearTimeout(t)
