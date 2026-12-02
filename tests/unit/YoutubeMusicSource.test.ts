@@ -214,6 +214,15 @@ describe('YoutubeMusicSource', () => {
     expect(s.calls.filter((c) => c.some((a) => a.startsWith('--bundle-id=')))).toHaveLength(before + 1)
   })
 
+  it('apagar y volver a encender mientras corre el test del arranque deja un solo stream', async () => {
+    const s = setup()
+    const first = s.source.start()
+    s.source.stop()
+    const second = s.source.start()
+    await Promise.all([first, second])
+    expect(s.streams).toHaveLength(1)
+  })
+
   it('stop mata el stream y cancela lo pendiente', async () => {
     const s = setup({ byBundle: [YT] })
     await s.source.start()

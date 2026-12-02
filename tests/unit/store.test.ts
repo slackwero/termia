@@ -993,3 +993,48 @@ describe('volver al color automático', () => {
     expect(projectColorOf(store.getState(), '/r')).toBe(auto)
   })
 })
+
+describe('con la pestaña Configuración activa', () => {
+  it('abrir una ruta en esta consola hace cd en la última consola y la muestra', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.openSettings()
+    store.openRoute('/a', true)
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', "cd -- '/a'\r")
+    expect(store.getState().settingsActive).toBe(false)
+    expect(store.getState().activeId).toBe('id-1')
+  })
+
+  it('escribir una ruta la pega en la última consola y la muestra', async () => {
+    const store = await loadStore()
+    const registry = await import('../../src/renderer/src/terminal/registry')
+    await store.addConsole()
+    registry.attachTerminal('id-1', { focus: vi.fn(), paste: vi.fn() } as unknown as Parameters<typeof registry.attachTerminal>[1], () => {})
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.openSettings()
+    expect(store.writePathToConsole('/p/a.ts')).toBe(true)
+    expect(store.getState().settingsActive).toBe(false)
+    expect(store.getState().activeId).toBe('id-1')
+  })
+})
+
+describe('sin pestañas y con «Cerrar la última consola» apagado', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+  it('abre una consola nueva; si la shell se cierra sola una y otra vez, deja de reabrir y cierra TermIA', async () => {
+    const store = await loadStore()
+    store.setSettings({ settings: { ...store.getState().settings.settings, closeOnLastTab: false }, openAtLogin: false })
+    await store.addConsole()
+    store.handleExit('id-1', 0)
+    await flush()
+    expect(store.getState().consoles.map((c) => c.id)).toEqual(['id-2'])
+    expect(termia.app.closeWindow).not.toHaveBeenCalled()
+    // Una shell que se cierra apenas abre (un .zshrc roto): no se reabre sin fin.
+    for (let i = 2; i <= 4; i++) {
+      store.handleExit(`id-${i}`, 0)
+      await flush()
+    }
+    expect(termia.app.closeWindow).toHaveBeenCalled()
+    expect(termia.pty.spawn.mock.calls.length).toBeLessThanOrEqual(4)
+  })
+})

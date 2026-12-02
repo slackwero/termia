@@ -113,15 +113,19 @@ export class YoutubeMusicSource {
   // Cada consulta lleva un número; parar o empezar otra deja viejas a las anteriores.
   private pollGen = 0
   private streamStartedAt = 0
+  // Cada start() lleva un número: si se apagó y se volvió a encender mientras
+  // corría el test, el arranque viejo no abre su stream.
+  private startGen = 0
 
   constructor(private readonly d: YoutubeMusicDeps) {}
 
   async start(): Promise<void> {
     this.stopped = false
     this.failures = 0
+    const gen = ++this.startGen
     const client = this.d.testClient ? [this.d.testClient] : []
     const r = await this.call([...client, 'test'], TEST_TIMEOUT_MS)
-    if (this.stopped) return
+    if (this.stopped || gen !== this.startGen) return
     if (r.code !== 0) {
       console.error('[música] el adaptador del Ahora suena no funciona en este macOS; YouTube Music no se mostrará')
       return
@@ -131,6 +135,7 @@ export class YoutubeMusicSource {
 
   stop(): void {
     this.stopped = true
+    this.startGen++
     const stream = this.stream
     this.stream = null
     stream?.kill()

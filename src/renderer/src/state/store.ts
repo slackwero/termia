@@ -143,6 +143,11 @@ function saveToolsPanel(v: { visible: boolean; view: ToolsView }): void {
   }
 }
 
+// Cuántas veces se reabrió una consola al quedar sin pestañas (ver whenNoTabs).
+const MAX_RESPAWNS = 3
+const RESPAWN_WINDOW_MS = 10_000
+let respawns: number[] = []
+
 let state: AppState = {
   consoles: [],
   activeId: null,
@@ -456,8 +461,8 @@ export const appStore = {
         // La línea ya no está limpia hasta el próximo prompt: un segundo clic
         // abre otra consola en vez de mandar otro cd encima.
         appStore.dispatch(active.id, { type: 'userInput' })
-        // Con un editor activo, el cd va a la última consola activa: se muestra.
-        if (state.activeEditorId !== null) appStore.activate(active.id)
+        // Con un editor o Configuración activos, el cd va a la última consola activa: se muestra.
+        if (activeConsoleId(state) !== active.id) appStore.activate(active.id)
         getTerminal(active.id)?.focus()
         return
       }
@@ -477,7 +482,7 @@ export const appStore = {
     if (!c || !term || c.phase === 'exited' || quoted === null) return false
     term.paste(quoted)
     appStore.dispatch(c.id, { type: 'userInput' })
-    if (state.activeEditorId !== null) appStore.activate(c.id)
+    if (activeConsoleId(state) !== c.id) appStore.activate(c.id)
     getTerminal(c.id)?.focus()
     return true
   },
@@ -491,8 +496,9 @@ export const appStore = {
     appStore.dispatch(id, { type: 'userInput' })
     // El foco vuelve a la consola visible: si se descargó desde la llave de una
     // pestaña inactiva, lo que se escriba después no debe ir a una consola oculta.
-    // Con un editor activo no hay consola visible: el foco no se mueve.
-    if (state.activeId && state.activeEditorId === null) getTerminal(state.activeId)?.focus()
+    // Con un editor o Configuración activos no hay consola visible: el foco no se mueve.
+    const visible = activeConsoleId(state)
+    if (visible) getTerminal(visible)?.focus()
   },
 
   setRoutes(routes: RoutesSnapshot): void {
@@ -816,8 +822,20 @@ export const appStore = {
   // o, con «Cerrar la última consola cierra TermIA» apagado, se abre una consola
   // nueva en la carpeta personal.
   whenNoTabs(): void {
-    if (state.settings.settings.closeOnLastTab) window.termia.app.closeWindow()
-    else void appStore.addConsole()
+    if (state.settings.settings.closeOnLastTab) {
+      window.termia.app.closeWindow()
+      return
+    }
+    // Una shell que se cierra apenas abre (un .zshrc roto) no se reabre sin fin:
+    // a la tercera vez en 10 s, TermIA se cierra como si el ajuste estuviera encendido.
+    const now = Date.now()
+    respawns = respawns.filter((t) => now - t < RESPAWN_WINDOW_MS)
+    if (respawns.length >= MAX_RESPAWNS) {
+      window.termia.app.closeWindow()
+      return
+    }
+    respawns.push(now)
+    void appStore.addConsole()
   },
 
   // Los ajustes que manda el proceso principal (al arrancar y en cada cambio).

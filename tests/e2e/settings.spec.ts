@@ -43,15 +43,24 @@ test('⌘, y el engranaje abren la pestaña Configuración, y una segunda vez ac
   }
 })
 
-test('con Configuración activa, Limpiar no toca la consola', async () => {
-  const { app, win } = await launchApp()
+test('con Configuración activa, Limpiar, Explicar y Guardar no tocan la consola', async () => {
+  // Con el claude falso: si Explicar se disparara por error, nunca llama al real.
+  const { app, win } = await launchApp({ env: { TERMIA_CLAUDE_BIN: resolve(__dirname, 'fixtures/fake-claude.sh') } })
   try {
     await typeInConsole(win, 'echo hola-$((1+1))\n')
     await expect(win.locator(ACTIVE_ROWS)).toContainText('hola-2')
+    await typeInConsole(win, 'false\n')
     await clickMenu(app, 'settings')
     await clickMenu(app, 'clear')
+    // Explicar (⇧⌘E) y Guardar (⌘S) tampoco: no hay consola ni editor a la vista.
+    await clickMenu(app, 'explain-error')
+    await clickMenu(app, 'save')
+    await expect(win.getByTestId('settings')).toBeVisible()
     await win.locator(CONSOLE_TABS).first().locator('.tab__label').click()
     await expect(win.locator(ACTIVE_ROWS)).toContainText('hola-2')
+    // Si Explicar se hubiera pedido para la consola, su panel aparecería al volver a ella.
+    await win.waitForTimeout(500)
+    await expect(win.getByTestId('explain-panel')).toHaveCount(0)
   } finally {
     await closeApp(app)
   }
