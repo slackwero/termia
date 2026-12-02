@@ -19,6 +19,8 @@ export interface Settings {
   dockBadge: boolean
   editorShortcuts: boolean
   trayIcon: boolean
+  reopenConsoles: boolean
+  resumeClaude: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,7 +37,9 @@ export const DEFAULT_SETTINGS: Settings = {
   notificationSound: true,
   dockBadge: true,
   editorShortcuts: true,
-  trayIcon: true
+  trayIcon: true,
+  reopenConsoles: true,
+  resumeClaude: true
 }
 
 // Lo que ve la interfaz: los ajustes y el inicio de sesión, que no se guarda

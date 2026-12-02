@@ -8,6 +8,17 @@ import type { ServiceAction } from '../shared/system'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 import type { MusicApp, MusicCommand, MusicCommandRequest, MusicSeekRequest } from '../shared/music'
 import { SETTING_KEYS, isValidSetting, type Settings, type SettingsPatch } from '../shared/settings'
+import {
+  MAX_REPORTED_TABS,
+  MAX_TAB_NAME,
+  isAbsolutePathText,
+  isClaudeResume,
+  isColorMap,
+  isRelPathText,
+  validColors,
+  type LayoutReport,
+  type ReportedTab
+} from '../shared/layout'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
 // Cada validador devuelve el valor ya con su tipo, o lanza.
@@ -61,9 +72,7 @@ export function asDimension(x: unknown): number {
 }
 
 export function asAbsolutePath(x: unknown): string {
-  if (typeof x !== 'string' || !x.startsWith('/') || x.length > MAX_PATH || CONTROL_CHARS.test(x)) {
-    throw new InvalidInputError('ruta inválida')
-  }
+  if (!isAbsolutePathText(x)) throw new InvalidInputError('ruta inválida')
   return x
 }
 
@@ -310,4 +319,46 @@ export function asSettingsPatch(x: unknown): SettingsPatch {
     ;(out as Record<string, unknown>)[key] = r[key]
   }
   return out
+}
+
+function reportedTab(x: unknown): ReportedTab {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('pestaña inválida')
+  const o = x as Record<string, unknown>
+  if (typeof o.active !== 'boolean') throw new InvalidInputError('pestaña inválida')
+  if (o.kind === 'console') {
+    if (o.cwd !== null && !isAbsolutePathText(o.cwd)) throw new InvalidInputError('carpeta inválida')
+    if (o.name !== null && (typeof o.name !== 'string' || Array.from(o.name).length > MAX_TAB_NAME)) {
+      throw new InvalidInputError('nombre inválido')
+    }
+    if (typeof o.pinned !== 'boolean' || typeof o.running !== 'boolean') throw new InvalidInputError('pestaña inválida')
+    if (o.resumeHint !== null && !isClaudeResume(o.resumeHint)) throw new InvalidInputError('sesión inválida')
+    return {
+      kind: 'console',
+      id: asConsoleId(o.id),
+      cwd: o.cwd,
+      name: o.name,
+      pinned: o.pinned,
+      running: o.running,
+      resumeHint: o.resumeHint === null ? null : { sessionId: o.resumeHint.sessionId, cwd: o.resumeHint.cwd },
+      active: o.active
+    }
+  }
+  if (o.kind === 'editor') {
+    if (!isAbsolutePathText(o.root) || !isRelPathText(o.rel)) throw new InvalidInputError('archivo inválido')
+    return { kind: 'editor', root: o.root, rel: o.rel, active: o.active }
+  }
+  if (o.kind === 'settings') return { kind: 'settings', active: o.active }
+  throw new InvalidInputError('pestaña inválida')
+}
+
+// La disposición de las pestañas que informa la interfaz (ver shared/layout.ts).
+// Viene de la interfaz, no de un archivo: ante cualquier cosa inválida se rechaza entera.
+export function asLayoutReport(x: unknown): LayoutReport {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('disposición inválida')
+  const o = x as Record<string, unknown>
+  if (!Array.isArray(o.tabs) || o.tabs.length > MAX_REPORTED_TABS) throw new InvalidInputError('disposición inválida')
+  if (!isColorMap(o.colors)) throw new InvalidInputError('colores inválidos')
+  const colors = validColors(o.colors)
+  if (Object.keys(colors).length !== Object.keys(o.colors).length) throw new InvalidInputError('colores inválidos')
+  return { tabs: o.tabs.map(reportedTab), colors }
 }

@@ -42,3 +42,12 @@ describe('isValidSetting', () => {
     expect(isValidSetting('music', 'sí')).toBe(false)
   })
 })
+
+describe('reabrir las consolas y retomar Claude', () => {
+  it('vienen encendidos y solo aceptan sí o no', () => {
+    expect(DEFAULT_SETTINGS.reopenConsoles).toBe(true)
+    expect(DEFAULT_SETTINGS.resumeClaude).toBe(true)
+    expect(isValidSetting('reopenConsoles', 'sí')).toBe(false)
+    expect(isValidSetting('resumeClaude', false)).toBe(true)
+  })
+})

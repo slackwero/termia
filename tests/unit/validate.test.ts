@@ -23,6 +23,7 @@ import {
   asPtyBytes,
   asPtyInput,
   asSpawnRequest,
+  asLayoutReport,
   InvalidInputError,
   isConsoleId
 } from '../../src/main/validate'
@@ -253,5 +254,45 @@ describe('asSettingsPatch', () => {
     for (const x of [{}, { fontSize: 9 }, { ruta: '/x' }, { openAtLogin: 'si' }, null, [], 'fontSize']) {
       expect(() => asSettingsPatch(x)).toThrow(InvalidInputError)
     }
+  })
+})
+
+describe('asLayoutReport', () => {
+  const CID = '0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+  const SID = '1b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+  const consoleTab = (extra: Record<string, unknown> = {}) => ({
+    kind: 'console',
+    id: CID,
+    cwd: '/p',
+    name: 'api',
+    pinned: false,
+    running: true,
+    resumeHint: { sessionId: SID, cwd: '/p' },
+    active: true,
+    ...extra
+  })
+  const valid = () => ({
+    tabs: [consoleTab(), { kind: 'editor', root: '/p', rel: 'a.ts', active: false }, { kind: 'settings', active: false }],
+    colors: { '/p': '#F78FB3' }
+  })
+
+  it('un informe válido vuelve igual', () => {
+    expect(asLayoutReport(valid())).toEqual(valid())
+    expect(asLayoutReport({ tabs: [consoleTab({ cwd: null, name: null, resumeHint: null })], colors: {} }).tabs[0]).toMatchObject({ cwd: null })
+  })
+
+  it('rechaza lo que no corresponde', () => {
+    const bad = [
+      null,
+      { tabs: Array.from({ length: 201 }, () => ({ kind: 'settings', active: false })), colors: {} },
+      { tabs: [consoleTab({ id: 'id-1' })], colors: {} },
+      { tabs: [consoleTab({ running: 'sí' })], colors: {} },
+      { tabs: [consoleTab({ cwd: 'relativa' })], colors: {} },
+      { tabs: [consoleTab({ resumeHint: { sessionId: 'no-es-uuid', cwd: '/p' } })], colors: {} },
+      { tabs: [{ kind: 'editor', root: 'r', rel: 'a.ts', active: false }], colors: {} },
+      { tabs: [{ kind: 'otra', active: false }], colors: {} },
+      { tabs: [], colors: { '/p': '#000000' } }
+    ]
+    for (const x of bad) expect(() => asLayoutReport(x)).toThrow(InvalidInputError)
   })
 })
