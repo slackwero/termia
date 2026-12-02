@@ -224,6 +224,20 @@ export function SettingsView(): React.JSX.Element {
           >
             <Switch checked={snapshot.openAtLogin} label="Abrir TermIA al iniciar sesión en la Mac" onChange={(on) => set({ openAtLogin: on })} />
           </Row>
+          <SwitchRow
+            s={s}
+            k="reopenConsoles"
+            label="Reabrir las consolas al volver a abrir TermIA"
+            hint="Vuelven las mismas pestañas, en sus carpetas. Apagado, TermIA no guarda nada y borra lo guardado."
+          />
+          <SwitchRow
+            s={s}
+            k="resumeClaude"
+            label="Retomar las sesiones de Claude"
+            hint="Donde corría Claude al cerrar, la consola escribe sola claude --resume."
+            disabled={!s.reopenConsoles}
+            indent
+          />
         </Section>
         <Section title="Terminal">
           <NumberRow s={s} k="fontSize" label="Tamaño de letra" hint="En todas las consolas, también las abiertas." />

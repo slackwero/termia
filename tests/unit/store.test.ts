@@ -34,7 +34,9 @@ function fakeTermia() {
     },
     projects: { resolve: vi.fn(async (cwd: string) => ({ root: cwd, name: 'x', inRepo: false })) },
     git: { status: vi.fn(async (_cwd: string): Promise<GitInfo | null> => null) },
-    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [], colors: {} })) }
+    routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [], colors: {} })) },
+    layout: { get: vi.fn(async () => null), report: vi.fn() },
+    config: { renderer: 'dom', home: '/home/u' }
   }
 }
 
@@ -1036,5 +1038,151 @@ describe('sin pestañas y con «Cerrar la última consola» apagado', () => {
     }
     expect(termia.app.closeWindow).toHaveBeenCalled()
     expect(termia.pty.spawn.mock.calls.length).toBeLessThanOrEqual(4)
+  })
+})
+
+describe('reabrir las consolas', () => {
+  const SID = '0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+  type Plan = import('../../src/shared/layout').RestorePlan
+  type Planned = import('../../src/shared/layout').PlannedTab
+  const con = (cwd: string, extra: Partial<Extract<Planned, { kind: 'console' }>> = {}): Planned => ({
+    kind: 'console',
+    cwd,
+    name: null,
+    pinned: false,
+    resume: null,
+    missing: null,
+    active: false,
+    ...extra
+  })
+  const plan = (...tabs: Planned[]): Plan => ({ tabs, colors: {} })
+  const lastReport = () => termia.layout.report.mock.calls.at(-1)?.[0] as import('../../src/shared/layout').LayoutReport
+
+  it('abre las consolas en su carpeta, con nombre, fijada, el editor, Configuración y la activa', async () => {
+    const store = await loadStore()
+    await store.restoreLayout(
+      plan(
+        con('/a'),
+        { kind: 'editor', root: '/r', rel: 'x.ts', active: false },
+        { kind: 'settings', active: false },
+        con('/b', { pinned: true, name: 'api', active: true })
+      )
+    )
+    expect(termia.pty.spawn).toHaveBeenCalledWith({ cols: 80, rows: 24, cwd: '/a' })
+    expect(termia.pty.spawn).toHaveBeenCalledWith({ cols: 80, rows: 24, cwd: '/b' })
+    const s = store.getState()
+    const b = s.consoles.find((c) => c.manualName === 'api')
+    const a = s.consoles.find((c) => c.manualName === null)
+    expect(b?.pinned).toBe(true)
+    expect(s.tabOrder).toEqual([
+      { kind: 'console', id: b?.id },
+      { kind: 'console', id: a?.id },
+      { kind: 'editor', id: s.editors[0]?.id },
+      { kind: 'settings' }
+    ])
+    expect(s.editors[0]).toMatchObject({ root: '/r', rel: 'x.ts', dirty: false })
+    expect(s.activeId).toBe(b?.id)
+    expect(s.activeEditorId).toBeNull()
+    expect(s.settingsActive).toBe(false)
+  })
+
+  it('el orden de la tira es el del plan aunque una consola tarde más en abrir', async () => {
+    const store = await loadStore()
+    termia.pty.spawn.mockImplementationOnce(
+      () => new Promise((r) => setTimeout(() => r({ id: 'lenta', shellName: 'zsh' }), 20))
+    )
+    await store.restoreLayout(plan(con('/a'), con('/b')))
+    expect(store.getState().tabOrder.map((t) => (t.kind === 'console' ? t.id : t.kind))).toEqual(['lenta', 'id-1'])
+  })
+
+  it('una consola con sesión escribe claude --resume en su primer prompt; un id inválido no escribe nada', async () => {
+    const store = await loadStore()
+    await store.restoreLayout(plan(con('/a', { resume: SID }), con('/b', { resume: 'no-es-uuid' })))
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-2', { type: 'promptStart' })
+    expect(termia.pty.write).toHaveBeenCalledTimes(1)
+    expect(termia.pty.write).toHaveBeenCalledWith('id-1', `claude --resume ${SID}\r`)
+  })
+
+  it('si no abre la consola activa, queda activa la que ocupa su lugar', async () => {
+    const store = await loadStore()
+    termia.pty.spawn
+      .mockResolvedValueOnce({ id: 'id-a', shellName: 'zsh' })
+      .mockRejectedValueOnce(new Error('falla'))
+      .mockResolvedValueOnce({ id: 'id-c', shellName: 'zsh' })
+    await store.restoreLayout(plan(con('/a'), con('/b', { active: true }), con('/c')))
+    expect(store.getState().tabOrder).toHaveLength(2)
+    expect(store.getState().activeId).toBe('id-c')
+  })
+
+  it('si no abre ninguna y no hay otras pestañas, abre una consola en la carpeta personal', async () => {
+    const store = await loadStore()
+    termia.pty.spawn.mockRejectedValueOnce(new Error('falla')).mockRejectedValueOnce(new Error('falla'))
+    await store.restoreLayout(plan(con('/a'), con('/b')))
+    expect(termia.pty.spawn).toHaveBeenLastCalledWith({ cols: 80, rows: 24 })
+    expect(store.getState().consoles).toHaveLength(1)
+  })
+
+  it('una carpeta que ya no existe deja un aviso que la terminal escribe antes que la salida de la shell', async () => {
+    const store = await loadStore()
+    await store.restoreLayout(plan(con('/home/u', { missing: '/home/u/viejo' }), con('/home/u', { missing: '/otra/vieja' })))
+    const registry = await import('../../src/renderer/src/terminal/registry')
+    const written: string[] = []
+    const term = { write: (t: string) => written.push(`term:${t}`) } as unknown as import('@xterm/xterm').Terminal
+    registry.attachTerminal('id-1', term, (d) => written.push(`pty:${d}`))
+    expect(written[0]).toContain('La carpeta ~/viejo ya no existe')
+    const other: string[] = []
+    registry.attachTerminal('id-2', { write: (t: string) => other.push(t) } as unknown as import('@xterm/xterm').Terminal, () => {})
+    expect(other[0]).toContain('/otra/vieja')
+  })
+
+  it('la pista de Claude retomado va en el informe hasta que ese comando termina', async () => {
+    const store = await loadStore()
+    await store.restoreLayout(plan(con('/a', { resume: SID })))
+    store.startLayoutReporting()
+    const hintOf = () => (lastReport().tabs[0] as { resumeHint: unknown }).resumeHint
+    expect(hintOf()).toEqual({ sessionId: SID, cwd: '/a' })
+    store.dispatch('id-1', { type: 'promptStart' })
+    store.dispatch('id-1', { type: 'commandStart', at: 1 })
+    expect(hintOf()).toEqual({ sessionId: SID, cwd: '/a' })
+    store.dispatch('id-1', { type: 'commandEnd', exitCode: 0, at: 2 })
+    store.dispatch('id-1', { type: 'promptStart' })
+    expect(hintOf()).toBeNull()
+  })
+
+  it('los colores automáticos de la foto vuelven iguales', async () => {
+    const { colorForProject, PALETTE } = await import('../../src/shared/palette')
+    const store = await loadStore()
+    const other = PALETTE.find((c) => c !== colorForProject('/a', {}))!
+    await store.restoreLayout({ tabs: [con('/a')], colors: { '/a': other } })
+    store.dispatch('id-1', { type: 'cwd', cwd: '/a' })
+    await vi.waitFor(() => expect(store.getState().projectColors['/a']).toBe(other))
+  })
+
+  it('informa al empezar y en cada cambio, sin repetir el mismo informe', async () => {
+    const store = await loadStore()
+    await store.addConsole('/a')
+    store.startLayoutReporting()
+    expect(termia.layout.report).toHaveBeenCalledTimes(1)
+    store.setWindowFocused(!store.getState().windowFocused)
+    expect(termia.layout.report).toHaveBeenCalledTimes(1)
+    store.dispatch('id-1', { type: 'cwd', cwd: '/b' })
+    expect(termia.layout.report).toHaveBeenCalledTimes(2)
+    expect(lastReport().tabs[0]).toMatchObject({ cwd: '/b' })
+  })
+
+  it('mientras restaura no informa nada a medias', async () => {
+    const store = await loadStore()
+    let release: () => void = () => {}
+    termia.pty.spawn.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ id: 'id-x', shellName: 'zsh' })))
+    )
+    const restoring = store.restoreLayout(plan(con('/a')))
+    store.startLayoutReporting()
+    expect(termia.layout.report).not.toHaveBeenCalled()
+    release()
+    await restoring
+    expect(termia.layout.report).toHaveBeenCalledTimes(1)
+    expect(lastReport().tabs).toHaveLength(1)
   })
 })

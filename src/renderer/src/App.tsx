@@ -224,14 +224,21 @@ export function App(): React.JSX.Element {
     document.addEventListener('visibilitychange', onVisibility)
     appStore.syncWindowFocus()
     // Los ajustes llegan antes de la primera consola: así nace con su tamaño de letra.
+    // Después, con «Reabrir las consolas» encendido, vuelven las pestañas de la
+    // última vez; si no hay nada que reabrir (o algo falla), una consola nueva.
     const offSettings = window.termia.settings.onChange((s) => appStore.setSettings(s))
     if (!bootstrapped) {
       bootstrapped = true
       void window.termia.settings
         .get()
-        .then((s) => appStore.setSettings(s))
-        .catch(() => undefined)
-        .finally(() => void appStore.addConsole())
+        .then((s) => {
+          appStore.setSettings(s)
+          return s.settings.reopenConsoles ? window.termia.layout.get() : null
+        })
+        .catch(() => null)
+        .then((plan) => (plan ? appStore.restoreLayout(plan) : appStore.addConsole()))
+        .catch(() => appStore.addConsole())
+        .finally(() => appStore.startLayoutReporting())
       void appStore.loadRoutes()
     }
     return () => {

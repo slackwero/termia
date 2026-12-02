@@ -5,8 +5,10 @@ import { isSessionId, type ClaudeSession } from '../../../shared/sessions'
 import { quoteForCd, quotePath } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
 import { DEFAULT_SETTINGS, type SettingsPatch, type SettingsSnapshot } from '../../../shared/settings'
+import type { ClaudeResume, RestorePlan } from '../../../shared/layout'
 import { dropLastOutput, getLastOutput } from '../terminal/commandOutput'
-import { getTerminal } from '../terminal/registry'
+import { getTerminal, setIntro } from '../terminal/registry'
+import { layoutReportOf } from './layoutReport'
 import { claudeAlert, claudeNotice, needsAttention } from './claude'
 import {
   canExplain,
@@ -181,6 +183,14 @@ const earlyExplainEvents = new Map<string, ExplainEvent>()
 const gitInFlight = new Map<ConsoleId, { rerun: boolean; fresh: boolean }>()
 // Comando que una consola recién abierta escribe en su primer prompt, una sola vez.
 const pendingCommands = new Map<ConsoleId, string>()
+// Reabrir las consolas: la sesión de Claude que se retomó en una consola, hasta
+// que ese comando termina. Va en el informe por si TermIA se cierra antes de que
+// Claude escriba su archivo de sesión.
+const resumeHints = new Map<ConsoleId, { hint: ClaudeResume; started: boolean }>()
+// Mientras se restaura no se informa la disposición: sería una a medio armar.
+let restoring = false
+let reporting = false
+let lastLayoutJson: string | null = null
 const listeners = new Set<() => void>()
 let lastBusyCount = 0
 let lastAttentionCount = 0
@@ -322,6 +332,25 @@ function applyExplainEvent(e: ExplainEvent): void {
   })
 }
 
+// Le informa al proceso principal la disposición de las pestañas, si cambió.
+function sendLayout(): void {
+  if (!reporting || restoring) return
+  const hints = new Map<ConsoleId, ClaudeResume>()
+  for (const [id, h] of resumeHints) hints.set(id, h.hint)
+  const report = layoutReportOf(state, hints)
+  const json = JSON.stringify(report)
+  if (json === lastLayoutJson) return
+  lastLayoutJson = json
+  window.termia.layout.report(report)
+}
+
+// La línea tenue que dice que la carpeta de una consola reabierta ya no existe.
+function missingNotice(missing: string, opened: string): string {
+  const home = window.termia.config.home
+  const tilde = (p: string): string => (p === home ? '~' : home && p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p)
+  return `\x1b[2m[La carpeta ${tilde(missing)} ya no existe: la consola abrió en ${tilde(opened)}.]\x1b[0m\r\n`
+}
+
 async function lookupProcess(id: ConsoleId): Promise<void> {
   const name = await window.termia.pty.foregroundProcess(id).catch(() => null)
   appStore.dispatch(id, { type: 'process', name })
@@ -368,6 +397,86 @@ export const appStore = {
     await appStore.addConsole(cwd, { initialCommand: `claude --resume ${s.id}` })
   },
 
+  // Reabre las pestañas de la última vez: todas las consolas a la vez, y la tira
+  // en el orden del plan (las fijadas primero), sin importar cuál abre antes. Si
+  // no abre ninguna y no queda otra pestaña, una consola en la carpeta personal.
+  async restoreLayout(plan: RestorePlan): Promise<void> {
+    restoring = true
+    try {
+      // Los colores de la última vez, para que withProjectColors los repita.
+      for (const [root, color] of Object.entries(plan.colors)) colorMemory[root] = color
+      const spawned = await Promise.allSettled(
+        plan.tabs.map((t) => (t.kind === 'console' ? window.termia.pty.spawn({ cols: 80, rows: 24, cwd: t.cwd }) : Promise.resolve(null)))
+      )
+      const consoles: ConsoleState[] = []
+      const editors: EditorTab[] = []
+      const pinned: TabRef[] = []
+      const rest: TabRef[] = []
+      let active: TabRef | null = null
+      let activeLost = false
+      let failure: string | null = null
+      plan.tabs.forEach((t, i) => {
+        let ref: TabRef | null = null
+        if (t.kind === 'console') {
+          const r = spawned[i]
+          if (r?.status === 'fulfilled' && r.value) {
+            const { id, shellName, nonce } = r.value
+            consoles.push({ ...initialConsoleState(id, shellName, nonce), manualName: t.name, pinned: t.pinned })
+            if (t.resume !== null && isSessionId(t.resume)) {
+              pendingCommands.set(id, `claude --resume ${t.resume}`)
+              resumeHints.set(id, { hint: { sessionId: t.resume, cwd: t.cwd }, started: false })
+            }
+            if (t.missing !== null) setIntro(id, missingNotice(t.missing, t.cwd))
+            ref = { kind: 'console', id }
+          } else if (r?.status === 'rejected') {
+            failure ??= r.reason instanceof Error ? r.reason.message : String(r.reason)
+          }
+        } else if (t.kind === 'editor') {
+          const id = `editor-${++editorSeq}`
+          editors.push({ id, root: t.root, rel: t.rel, dirty: false })
+          ref = { kind: 'editor', id }
+        } else {
+          ref = { kind: 'settings' }
+        }
+        if (!ref) {
+          if (t.active) activeLost = true
+          return
+        }
+        // La activa, o la que ocupa el lugar de una activa que no abrió.
+        if (t.active || (activeLost && active === null)) active = ref
+        ;(t.kind === 'console' && t.pinned ? pinned : rest).push(ref)
+      })
+      const added = [...pinned, ...rest]
+      if (added.length === 0 && state.tabOrder.length === 0) {
+        restoring = false
+        await appStore.addConsole()
+        return
+      }
+      const shown: TabRef | null = active ?? added[added.length - 1] ?? null
+      const firstConsole = consoles[0]?.id ?? state.activeId
+      setState({
+        consoles: [...state.consoles, ...consoles],
+        editors: [...state.editors, ...editors],
+        tabOrder: [...state.tabOrder, ...added],
+        activeId: shown?.kind === 'console' ? shown.id : firstConsole,
+        activeEditorId: shown?.kind === 'editor' ? shown.id : null,
+        settingsActive: shown?.kind === 'settings',
+        spawnError: failure === null ? null : String(failure).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      })
+    } finally {
+      restoring = false
+      sendLayout()
+    }
+  },
+
+  // Desde ahora, cada cambio de la disposición se le informa al proceso principal.
+  startLayoutReporting(): void {
+    if (reporting) return
+    reporting = true
+    listeners.add(sendLayout)
+    sendLayout()
+  },
+
   dismissSpawnError(): void {
     setState({ spawnError: null })
   },
@@ -391,6 +500,10 @@ export const appStore = {
   dispatch(id: ConsoleId, e: ConsoleEvent): void {
     const current = findConsole(id)
     if (!current) return
+    // La pista de Claude retomado dura hasta que termina el comando que lo retomó.
+    const hint = resumeHints.get(id)
+    if (hint && e.type === 'commandStart') hint.started = true
+    if (hint?.started && e.type === 'commandEnd') resumeHints.delete(id)
     const next = consoleReducer(current, e)
     if (next === current) return
     setState({ consoles: state.consoles.map((c) => (c.id === id ? next : c)) })
@@ -651,6 +764,7 @@ export const appStore = {
     const confirmCloseId = state.confirmCloseId === id ? null : state.confirmCloseId
     dropLastOutput(id)
     pendingCommands.delete(id)
+    resumeHints.delete(id)
     if (state.explain?.consoleId === id) appStore.closeExplain()
     setState({ consoles, tabOrder, activeId, activeEditorId, settingsActive, confirmCloseId })
     if (tabOrder.length === 0) appStore.whenNoTabs()
