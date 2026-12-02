@@ -4,7 +4,7 @@ import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join, sep } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { handleChannel, onChannel, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { handleChannel, onChannel, registerMusicIpc, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { killAllRunning, runCommand } from './exec/run'
 import { FileService, gitIgnoredNames, watchedFileHash } from './files/FileService'
@@ -24,6 +24,10 @@ import { ClaudeSessions } from './claude/sessions'
 import { GitlabService } from './gitlab/GitlabService'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
+import { mediaRemotePaths } from './music/adapterPaths'
+import { MusicService } from './music/MusicService'
+import { SpotifySource } from './music/SpotifySource'
+import { YoutubeMusicSource, spawnLineStream } from './music/YoutubeMusicSource'
 import { buildAppMenu } from './menu'
 import { MenuQueue } from './menuQueue'
 import { quitMessage } from './quitDialog'
@@ -331,6 +335,52 @@ void app.whenReady().then(() => {
   )
   limits.start()
   app.on('will-quit', () => limits.stop())
+  // La música de la barra superior: Spotify por AppleScript y YouTube Music por
+  // el "Ahora suena" de macOS. En pruebas y en desarrollo, cada fuente corre solo
+  // con su programa falso (o con TERMIA_MUSIC_REAL=1): así una prueba nunca toca
+  // el Spotify real ni le hace a macOS pedir permiso.
+  const musicOverrides = testOverrides(process.env, testHooks)
+  const realMusic = !testHooks || musicOverrides.musicReal === true
+  const musicEnv = (): Record<string, string> => childBaseEnv(process.env) as Record<string, string>
+  const setTimer = (fn: () => void, ms: number): (() => void) => {
+    const t = setTimeout(fn, ms)
+    return () => clearTimeout(t)
+  }
+  const adapter = mediaRemotePaths({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath })
+  const spotifyBin = musicOverrides.osascriptBin ?? (realMusic ? '/usr/bin/osascript' : null)
+  const spotifySource = spotifyBin
+    ? new SpotifySource({ run: runCommand, osascript: spotifyBin, env: musicEnv, now: Date.now, setTimer, onChange: () => music.refresh() })
+    : null
+  const youtubeAdapter = musicOverrides.mediaRemoteBin
+    ? { file: musicOverrides.mediaRemoteBin, prefix: [] }
+    : realMusic
+      ? { file: '/usr/bin/perl', prefix: [adapter.script, adapter.framework] }
+      : null
+  const youtubeSource = youtubeAdapter
+    ? new YoutubeMusicSource({
+        adapter: youtubeAdapter,
+        testClient: musicOverrides.mediaRemoteBin ? null : adapter.testClient,
+        run: runCommand,
+        spawnStream: (file, args) => spawnLineStream(file, args, musicEnv()),
+        env: musicEnv,
+        now: Date.now,
+        setTimer,
+        onChange: () => music.refresh()
+      })
+    : null
+  const music: MusicService = new MusicService({
+    spotify: spotifySource,
+    youtube: youtubeSource,
+    emit: (s) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('music:changed', s)
+    },
+    openAutomationSettings: () => {
+      void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation')
+    }
+  })
+  music.start()
+  app.on('will-quit', () => music.stop())
+  registerMusicIpc(music, isTrusted)
   // Ícono de la barra de menú: vive mientras vive la app.
   tray = new AppTray({
     iconPath: trayIconPath({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
@@ -377,6 +427,8 @@ void app.whenReady().then(() => {
   )
   mainWindow = createMainWindow({ renderer: testHooks && process.env.TERMIA_RENDERER === 'dom' ? 'dom' : 'webgl' })
   watchRendererCrash(mainWindow)
+  // Al volver de Ajustes por el permiso de Spotify, se intenta leerlo otra vez.
+  mainWindow.on('focus', () => music.windowFocused())
   mainWindow.webContents.on('did-start-loading', () => {
     menuQueue.reset()
     // También al recargar sin caída: si no, salir seguiría preguntando por

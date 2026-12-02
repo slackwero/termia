@@ -18,4 +18,13 @@ describe('testOverrides', () => {
       localAddresses: ['192.0.2.5', '192.0.2.6']
     })
   })
+  it('lee los programas falsos de la música y el pedido de usar las fuentes reales', () => {
+    expect(testOverrides({ TERMIA_OSASCRIPT_BIN: '/o', TERMIA_MEDIAREMOTE_BIN: '/m', TERMIA_MUSIC_REAL: '1' }, true)).toEqual({
+      osascriptBin: '/o',
+      mediaRemoteBin: '/m',
+      musicReal: true
+    })
+    expect(testOverrides({ TERMIA_MUSIC_REAL: 'si' }, true)).toEqual({})
+    expect(testOverrides({ TERMIA_OSASCRIPT_BIN: '/o', TERMIA_MUSIC_REAL: '1' }, false)).toEqual({})
+  })
 })

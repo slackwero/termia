@@ -88,6 +88,13 @@ const api: TermiaApi = {
     exists: (paths) => ipcRenderer.invoke('routes:exists', paths),
     onChange: (cb) => subscribe('routes:changed', cb)
   },
+  music: {
+    get: () => ipcRenderer.invoke('music:get'),
+    command: (r) => ipcRenderer.invoke('music:command', r),
+    seek: (r) => ipcRenderer.invoke('music:seek', r),
+    openPermissions: () => ipcRenderer.send('music:openPermissions'),
+    onChange: (cb) => subscribe('music:changed', cb)
+  },
   limits: {
     get: () => ipcRenderer.invoke('limits:get'),
     onChange: (cb) => subscribe('limits:changed', cb)

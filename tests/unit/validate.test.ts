@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  asMusicCommandRequest,
+  asMusicSeekRequest,
   asAbsolutePath,
   asEditorText,
   asOptionalHash,
@@ -221,5 +223,22 @@ describe('asSearchRequest', () => {
     expect(() => asSearchRequest({ ...ok, query: 'a\0b' })).toThrow(InvalidInputError)
     expect(() => asSearchRequest({ ...ok, regex: 'si' })).toThrow(InvalidInputError)
     expect(() => asSearchRequest({ ...ok, caseSensitive: undefined })).toThrow(InvalidInputError)
+  })
+})
+
+describe('pedidos de la música', () => {
+  it('asMusicCommandRequest acepta solo las apps y los comandos conocidos', () => {
+    expect(asMusicCommandRequest({ app: 'spotify', command: 'toggle' })).toEqual({ app: 'spotify', command: 'toggle' })
+    expect(() => asMusicCommandRequest({ app: 'safari', command: 'toggle' })).toThrow(InvalidInputError)
+    expect(() => asMusicCommandRequest({ app: 'spotify', command: 'volumen' })).toThrow(InvalidInputError)
+    expect(() => asMusicCommandRequest(null)).toThrow(InvalidInputError)
+  })
+  it('asMusicSeekRequest exige una posición entera entre 0 y 24 h y una clave razonable', () => {
+    expect(asMusicSeekRequest({ app: 'youtube-music', trackKey: 'k', positionMs: 61400 })).toEqual({ app: 'youtube-music', trackKey: 'k', positionMs: 61400 })
+    for (const positionMs of [-1, 1.5, Number.NaN, 86_400_001, '10']) {
+      expect(() => asMusicSeekRequest({ app: 'spotify', trackKey: 'k', positionMs })).toThrow(InvalidInputError)
+    }
+    expect(() => asMusicSeekRequest({ app: 'spotify', trackKey: 'x'.repeat(2001), positionMs: 1 })).toThrow(InvalidInputError)
+    expect(() => asMusicSeekRequest({ app: 'spotify', trackKey: 3, positionMs: 1 })).toThrow(InvalidInputError)
   })
 })

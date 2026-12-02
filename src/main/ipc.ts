@@ -2,6 +2,8 @@ import { clipboard, ipcMain, shell, type WebContents } from 'electron'
 import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
+import type { MusicService } from './music/MusicService'
+import { asMusicCommandRequest, asMusicSeekRequest } from './validate'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
@@ -103,6 +105,15 @@ export function registerRoutesIpc(
 
 export function registerLimitsIpc(watcher: ClaudeLimitsWatcher, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'limits:get', () => watcher.current())
+}
+
+// La música de la barra superior: cada pedido se valida y el servicio descarta
+// los que ya no corresponden a lo que se muestra.
+export function registerMusicIpc(music: MusicService, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'music:get', () => music.snapshot())
+  handleChannel(isTrusted, 'music:command', (r) => music.command(asMusicCommandRequest(r)))
+  handleChannel(isTrusted, 'music:seek', (r) => music.seek(asMusicSeekRequest(r)))
+  onChannel(isTrusted, 'music:openPermissions', () => music.openPermissions())
 }
 
 export function registerProjectsIpc(resolver: ProjectResolver, isTrusted: SenderCheck): void {

@@ -8,6 +8,11 @@ export interface TestOverrides {
   // Retrasa la respuesta de las búsquedas de menos de 3 letras, para probar que
   // la interfaz descarta las respuestas viejas.
   searchSlowMs?: number
+  // La música: programas falsos de osascript y del adaptador del Ahora suena, o
+  // el pedido explícito de usar los reales (en desarrollo).
+  osascriptBin?: string
+  mediaRemoteBin?: string
+  musicReal?: boolean
 }
 
 // Los programas falsos de las pruebas se indican con variables TERMIA_*. Solo
@@ -29,5 +34,8 @@ export function testOverrides(env: NodeJS.ProcessEnv, allowed: boolean): TestOve
   if (env.TERMIA_SEARCH_SLOW_MS && /^\d{1,5}$/.test(env.TERMIA_SEARCH_SLOW_MS)) {
     out.searchSlowMs = Number(env.TERMIA_SEARCH_SLOW_MS)
   }
+  if (env.TERMIA_OSASCRIPT_BIN) out.osascriptBin = env.TERMIA_OSASCRIPT_BIN
+  if (env.TERMIA_MEDIAREMOTE_BIN) out.mediaRemoteBin = env.TERMIA_MEDIAREMOTE_BIN
+  if (env.TERMIA_MUSIC_REAL === '1') out.musicReal = true
   return out
 }

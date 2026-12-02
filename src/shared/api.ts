@@ -4,6 +4,7 @@ import type { DirListing, FileRead, FileWrite, FilesChange, WatchSet } from './f
 import type { GitlabConnectResult, GitlabOverview } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
+import type { MusicCommandRequest, MusicSeekRequest, MusicSnapshot } from './music'
 import type { ListeningPort, RouterResult } from './ports'
 import type { ClaudeSession } from './sessions'
 import type { PaletteColor } from './palette'
@@ -55,6 +56,15 @@ export interface TermiaRoutesApi {
 export interface TermiaLimitsApi {
   get(): Promise<LimitsSnapshot>
   onChange(cb: (s: LimitsSnapshot) => void): Unsubscribe
+}
+
+export interface TermiaMusicApi {
+  get(): Promise<MusicSnapshot>
+  command(r: MusicCommandRequest): Promise<void>
+  seek(r: MusicSeekRequest): Promise<void>
+  // Abre Ajustes del Sistema en Automatización (el permiso de Spotify).
+  openPermissions(): void
+  onChange(cb: (s: MusicSnapshot) => void): Unsubscribe
 }
 
 export interface TermiaProjectsApi {
@@ -133,6 +143,7 @@ export interface TermiaApi {
   projects: TermiaProjectsApi
   routes: TermiaRoutesApi
   limits: TermiaLimitsApi
+  music: TermiaMusicApi
   app: TermiaAppApi
   config: { renderer: RendererKind; home: string }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe

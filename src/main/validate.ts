@@ -6,6 +6,7 @@ import { MAX_EDIT_BYTES, MAX_WATCH_DIRS, MAX_WATCH_FILES, type WatchSet } from '
 import type { SearchRequest } from '../shared/search'
 import type { ServiceAction } from '../shared/system'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
+import type { MusicApp, MusicCommand, MusicCommandRequest, MusicSeekRequest } from '../shared/music'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
 // Cada validador devuelve el valor ya con su tipo, o lanza.
@@ -258,4 +259,32 @@ export function asSearchRequest(x: unknown): SearchRequest {
   }
   if (typeof r.caseSensitive !== 'boolean' || typeof r.regex !== 'boolean') throw new InvalidInputError('opciones de búsqueda inválidas')
   return { root: asRootPath(r.root), query, caseSensitive: r.caseSensitive, regex: r.regex }
+}
+
+const MUSIC_APPS: readonly MusicApp[] = ['spotify', 'youtube-music']
+const MUSIC_COMMANDS: readonly MusicCommand[] = ['toggle', 'next', 'previous']
+const MAX_TRACK_KEY = 2000
+const MAX_SEEK_MS = 24 * 60 * 60 * 1000
+
+function asMusicApp(x: unknown): MusicApp {
+  if (typeof x !== 'string' || !(MUSIC_APPS as readonly string[]).includes(x)) throw new InvalidInputError('app inválida')
+  return x as MusicApp
+}
+
+export function asMusicCommandRequest(x: unknown): MusicCommandRequest {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('pedido inválido')
+  const r = x as Record<string, unknown>
+  if (typeof r.command !== 'string' || !(MUSIC_COMMANDS as readonly string[]).includes(r.command)) {
+    throw new InvalidInputError('comando inválido')
+  }
+  return { app: asMusicApp(r.app), command: r.command as MusicCommand }
+}
+
+export function asMusicSeekRequest(x: unknown): MusicSeekRequest {
+  if (typeof x !== 'object' || x === null) throw new InvalidInputError('pedido inválido')
+  const r = x as Record<string, unknown>
+  if (typeof r.trackKey !== 'string' || r.trackKey.length > MAX_TRACK_KEY) throw new InvalidInputError('canción inválida')
+  const ms = r.positionMs
+  if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 0 || ms > MAX_SEEK_MS) throw new InvalidInputError('posición inválida')
+  return { app: asMusicApp(r.app), trackKey: r.trackKey, positionMs: ms }
 }
