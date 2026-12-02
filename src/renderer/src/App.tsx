@@ -16,7 +16,8 @@ import { startExplorerSync } from './state/explorerSync'
 import { SIDEBAR_DEFAULT, SIDEBAR_MIN, TOOLS_DEFAULT, TOOLS_MIN } from './state/sidebarWidth'
 import { startGitPolling } from './state/gitPolling'
 import { requestSearchFocus } from './state/searchState'
-import { appStore, startProcessPolling, useAppState, type EditorTab } from './state/store'
+import { activeConsoleId, appStore, startProcessPolling, useAppState, type EditorTab } from './state/store'
+import { SettingsView } from './components/settings/SettingsView'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
 
@@ -37,16 +38,18 @@ function focusActiveEditor(): void {
 // Las acciones propias de TermIA se deciden por la pestaña activa. Las nativas
 // del menú Editar (copiar, pegar, deshacer…) son roles del sistema y no pasan por aquí.
 function handleMenu(action: MenuAction): void {
-  const { activeId, activeEditorId } = appStore.getState()
-  // La consola activa, solo si es la pestaña activa: con un editor activo, las
-  // acciones de la consola no hacen nada.
-  const consoleId = activeEditorId === null ? activeId : null
+  const s = appStore.getState()
+  const { activeId, activeEditorId } = s
+  // La consola activa, solo si es la pestaña activa: con un editor o Configuración
+  // activos, las acciones de la consola no hacen nada.
+  const consoleId = activeConsoleId(s)
   switch (action.type) {
     case 'newConsole':
       void appStore.addConsoleNextToActive()
       break
     case 'closeConsole':
-      if (activeEditorId !== null) appStore.requestCloseEditor(activeEditorId)
+      if (s.settingsActive) appStore.closeSettings()
+      else if (activeEditorId !== null) appStore.requestCloseEditor(activeEditorId)
       else if (activeId) void appStore.requestClose(activeId)
       break
     case 'goToTab':
@@ -82,6 +85,9 @@ function handleMenu(action: MenuAction): void {
       requestSearchFocus(picked !== '' && !/[\r\n]/.test(picked) ? picked : undefined)
       break
     }
+    case 'openSettings':
+      appStore.openSettings()
+      break
     case 'save':
       // Solo un editor guarda: con una consola activa, ⌘S no hace nada.
       if (activeEditorId !== null) void appStore.saveEditor(activeEditorId)
@@ -188,8 +194,9 @@ function SpawnError(): React.JSX.Element | null {
 
 export function App(): React.JSX.Element {
   const consoles = useAppState((s) => s.consoles)
-  const activeId = useAppState((s) => s.activeId)
   const activeEditorId = useAppState((s) => s.activeEditorId)
+  const activeConsole = useAppState(activeConsoleId)
+  const settingsActive = useAppState((s) => s.settingsActive)
   const editors = useAppState((s) => s.editors)
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
   const toolsVisible = useAppState((s) => s.toolsPanel.visible)
@@ -216,12 +223,19 @@ export function App(): React.JSX.Element {
     window.addEventListener('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
     appStore.syncWindowFocus()
+    // Los ajustes llegan antes de la primera consola: así nace con su tamaño de letra.
+    const offSettings = window.termia.settings.onChange((s) => appStore.setSettings(s))
     if (!bootstrapped) {
       bootstrapped = true
-      void appStore.addConsole()
+      void window.termia.settings
+        .get()
+        .then((s) => appStore.setSettings(s))
+        .catch(() => undefined)
+        .finally(() => void appStore.addConsole())
       void appStore.loadRoutes()
     }
     return () => {
+      offSettings()
       offMenu()
       offActivate()
       window.removeEventListener('focus', onFocus)
@@ -264,8 +278,9 @@ export function App(): React.JSX.Element {
           <SpawnError />
           <div className="terminals">
             {consoles.map((c) => (
-              <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={activeEditorId === null && c.id === activeId} />
+              <TerminalView key={c.id} id={c.id} nonce={c.nonce} active={c.id === activeConsole} />
             ))}
+            {settingsActive && <SettingsView />}
             {editors.length > 0 && (
               <Suspense fallback={null}>
                 {/* Uno por pestaña: si el editor no carga, cada una lo dice y las consolas siguen. */}

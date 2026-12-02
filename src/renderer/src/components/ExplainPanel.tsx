@@ -1,16 +1,15 @@
 import { useEffect } from 'react'
 import { dialogOpen } from '../state/dialogs'
-import { appStore, useAppState } from '../state/store'
+import { activeConsoleId, appStore, useAppState } from '../state/store'
 import { getTerminal } from '../terminal/registry'
 
 // El panel con la explicación de Claude, sobre la barra de estado de la consola
 // activa. Todo el texto entra como hijo de texto de React: nunca como HTML.
 export function ExplainPanel(): React.JSX.Element | null {
   const explain = useAppState((s) => s.explain)
-  const activeId = useAppState((s) => s.activeId)
-  const activeEditorId = useAppState((s) => s.activeEditorId)
-  // Solo sobre su consola, y solo si es la pestaña activa (no con un editor delante).
-  const visible = explain !== null && explain.consoleId === activeId && activeEditorId === null
+  const activeId = useAppState(activeConsoleId)
+  // Solo sobre su consola, y solo si es la pestaña activa (no con un editor ni Configuración delante).
+  const visible = explain !== null && explain.consoleId === activeId
 
   // Escape cierra el panel aunque el foco esté en la terminal: se atiende en la
   // fase de captura para que la terminal no reciba esa tecla.

@@ -1,4 +1,5 @@
 import { appStore, useAppState, type SidebarView } from '../state/store'
+import { GearIcon } from './settings/GearIcon'
 import { ClawdIcon } from './ClawdIcon'
 
 interface Activity {
@@ -50,6 +51,7 @@ const ACTIVITIES: Activity[] = [
 export function ActivityBar(): React.JSX.Element {
   const sidebarVisible = useAppState((s) => s.sidebarVisible)
   const view = useAppState((s) => s.sidebarView)
+  const settingsActive = useAppState((s) => s.settingsActive)
   return (
     <nav className="activity-bar" data-testid="activity-bar" aria-label="Barra de actividad">
       {ACTIVITIES.map((a) => {
@@ -67,6 +69,17 @@ export function ActivityBar(): React.JSX.Element {
           </button>
         )
       })}
+      {/* Configuración: al pie, separada de las vistas de la barra lateral. */}
+      <button
+        className={settingsActive ? 'activity activity--settings activity--active' : 'activity activity--settings'}
+        data-testid="open-settings"
+        aria-label="Configuración"
+        aria-pressed={settingsActive}
+        title="Configuración (⌘,)"
+        onClick={() => appStore.openSettings()}
+      >
+        <GearIcon size={20} />
+      </button>
     </nav>
   )
 }

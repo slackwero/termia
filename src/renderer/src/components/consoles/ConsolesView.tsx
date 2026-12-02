@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../../shared/naming'
 import { claudeIndicator } from '../../state/claude'
 import type { ConsoleState } from '../../state/consoleState'
-import { appStore, projectColorOf, useAppState } from '../../state/store'
+import { activeConsoleId, appStore, projectColorOf, useAppState } from '../../state/store'
 import { getTerminal } from '../../terminal/registry'
 import { PinIcon } from '../PinIcon'
 import { ConsoleMenu } from './ConsoleMenu'
@@ -224,9 +224,8 @@ function ConsoleRow({ c, active }: { c: ConsoleState; active: boolean }): React.
 export function ConsolesView(): React.JSX.Element {
   const all = useAppState((s) => s.consoles)
   const tabOrder = useAppState((s) => s.tabOrder)
-  const activeId = useAppState((s) => s.activeId)
-  // Con un editor activo no se ve ninguna consola: ninguna se resalta.
-  const activeEditorId = useAppState((s) => s.activeEditorId)
+  // Con un editor o Configuración activos no se ve ninguna consola: ninguna se resalta.
+  const activeId = useAppState(activeConsoleId)
   // En el orden de la tira: así las fijadas salen como en las pestañas.
   const consoles = tabOrder.flatMap((t) => (t.kind === 'console' ? all.filter((c) => c.id === t.id) : []))
   const groups = groupConsolesByProject(consoles)
@@ -253,7 +252,7 @@ export function ConsolesView(): React.JSX.Element {
           <h3 className="routes__subtitle">{g.name}</h3>
           <ul className="consoles__list">
             {g.consoles.map((c) => (
-              <ConsoleRow key={c.id} c={c} active={activeEditorId === null && c.id === activeId} />
+              <ConsoleRow key={c.id} c={c} active={c.id === activeId} />
             ))}
           </ul>
         </div>

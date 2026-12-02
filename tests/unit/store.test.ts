@@ -553,7 +553,7 @@ describe('Explicar el último error', () => {
 describe('pestañas de consola y de editor', () => {
   const done = { type: 'claudeStatus' as const, status: { state: 'done' as const, msg: 'Listo' } }
   type Store = Awaited<ReturnType<typeof loadStore>>
-  const order = (store: Store) => store.getState().tabOrder.map((t) => `${t.kind}:${t.id}`)
+  const order = (store: Store) => store.getState().tabOrder.map((t) => (t.kind === 'settings' ? t.kind : `${t.kind}:${t.id}`))
   // La pestaña activa: el editor, si hay uno activo; si no, la consola.
   const active = (store: Store) => {
     const s = store.getState()
@@ -936,7 +936,8 @@ describe('colores elegidos', () => {
 })
 
 describe('fijar consolas', () => {
-  const order = (store: Awaited<ReturnType<typeof loadStore>>) => store.getState().tabOrder.map((t) => `${t.kind}:${t.id}`)
+  const order = (store: Awaited<ReturnType<typeof loadStore>>) =>
+    store.getState().tabOrder.map((t) => (t.kind === 'settings' ? t.kind : `${t.kind}:${t.id}`))
   const pinned = (store: Awaited<ReturnType<typeof loadStore>>) => store.getState().consoles.filter((c) => c.pinned).map((c) => c.id)
 
   async function threeConsoles() {

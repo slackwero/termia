@@ -4,6 +4,7 @@ import { assignProjectColors, colorForProject, type PaletteColor } from '../../.
 import { isSessionId, type ClaudeSession } from '../../../shared/sessions'
 import { quoteForCd, quotePath } from '../../../shared/shellQuote'
 import type { ConsoleId, RoutesSnapshot } from '../../../shared/types'
+import { DEFAULT_SETTINGS, type SettingsPatch, type SettingsSnapshot } from '../../../shared/settings'
 import { dropLastOutput, getLastOutput } from '../terminal/commandOutput'
 import { getTerminal } from '../terminal/registry'
 import { claudeAlert, claudeNotice, needsAttention } from './claude'
@@ -43,7 +44,7 @@ export interface EditorTab {
 }
 
 // Una pestaña de la tira: consola o editor.
-export type TabRef = { kind: 'console'; id: ConsoleId } | { kind: 'editor'; id: EditorId }
+export type TabRef = { kind: 'console'; id: ConsoleId } | { kind: 'editor'; id: EditorId } | { kind: 'settings' }
 
 export type ToolsView = 'explorer' | 'search'
 
@@ -97,6 +98,11 @@ export interface AppState {
   // qué consola está "a la vista" para los avisos de Claude Code.
   windowFocused: boolean
   explain: ExplainState | null
+  // La pestaña Configuración es la activa. Mientras lo es, activeEditorId es null y
+  // activeId recuerda la última consola.
+  settingsActive: boolean
+  // Los ajustes de la pestaña Configuración (los manda el proceso principal).
+  settings: SettingsSnapshot
 }
 
 // Los colores elegidos: los de proyectos guardados aparte y los de las
@@ -155,7 +161,9 @@ let state: AppState = {
   projectColors: {},
   spawnError: null,
   windowFocused: typeof document !== 'undefined' && document.hasFocus(),
-  explain: null
+  explain: null,
+  settingsActive: false,
+  settings: { settings: DEFAULT_SETTINGS, openAtLogin: false }
 }
 // Cada petición de explicación tiene un número: si el panel se cierra o se pide
 // otra mientras start no responde, la respuesta tardía se descarta y se cancela.
@@ -196,6 +204,7 @@ function sameColors(a: Readonly<Record<string, PaletteColor>>, b: Readonly<Recor
 function withProjectColors(s: AppState): AppState {
   const open = new Set<string>()
   for (const t of s.tabOrder) {
+    if (t.kind === 'settings') continue
     const root = t.kind === 'console' ? s.consoles.find((c) => c.id === t.id)?.project?.root : s.editors.find((e) => e.id === t.id)?.root
     if (root) open.add(root)
   }
@@ -215,7 +224,13 @@ export function projectColorOf(s: Pick<AppState, 'projectColors' | 'colorOverrid
 // La consola que el usuario tiene a la vista: la activa, si la pestaña activa
 // no es un editor y la ventana tiene el foco.
 function consoleInView(s: AppState): ConsoleId | null {
-  return s.windowFocused && s.activeEditorId === null ? s.activeId : null
+  return s.windowFocused ? activeConsoleId(s) : null
+}
+
+// La consola que es la pestaña activa, o null si lo es un editor o Configuración.
+// Todo lo que actúa sobre "la consola activa" (⌘K, Explicar, el foco) usa esto.
+export function activeConsoleId(s: Pick<AppState, 'settingsActive' | 'activeEditorId' | 'activeId'>): ConsoleId | null {
+  return s.settingsActive || s.activeEditorId !== null ? null : s.activeId
 }
 
 // Lo que Claude terminó en la consola que el usuario tiene a la vista ya está
@@ -241,6 +256,7 @@ function pinnedCount(s: Pick<AppState, 'tabOrder' | 'consoles'>): number {
 
 // La posición de la pestaña activa en la tira, o -1.
 function activeTabIndex(s: AppState): number {
+  if (s.settingsActive) return s.tabOrder.findIndex((t) => t.kind === 'settings')
   return s.activeEditorId !== null
     ? s.tabOrder.findIndex((t) => t.kind === 'editor' && t.id === s.activeEditorId)
     : s.tabOrder.findIndex((t) => t.kind === 'console' && t.id === s.activeId)
@@ -329,6 +345,7 @@ export const appStore = {
         tabOrder: [...state.tabOrder, { kind: 'console', id }],
         activeId: id,
         activeEditorId: null,
+        settingsActive: false,
         spawnError: null
       })
     } catch (err) {
@@ -613,13 +630,15 @@ export const appStore = {
     const tabOrder = state.tabOrder.filter((t) => !(t.kind === 'console' && t.id === id))
     let activeId = state.activeId
     let activeEditorId = state.activeEditorId
+    let settingsActive = state.settingsActive
     if (activeId === id) {
       // La última consola activa pasa a ser una vecina entre las consolas.
       activeId = consoles[Math.min(index, consoles.length - 1)]?.id ?? null
       // Si era la pestaña activa, se activa la que queda en su lugar en la tira.
-      if (activeEditorId === null) {
+      if (activeEditorId === null && !settingsActive) {
         const next = tabOrder[Math.min(tabIndex, tabOrder.length - 1)]
         if (next?.kind === 'editor') activeEditorId = next.id
+        else if (next?.kind === 'settings') settingsActive = true
         else if (next) activeId = next.id
       }
     }
@@ -627,8 +646,8 @@ export const appStore = {
     dropLastOutput(id)
     pendingCommands.delete(id)
     if (state.explain?.consoleId === id) appStore.closeExplain()
-    setState({ consoles, tabOrder, activeId, activeEditorId, confirmCloseId })
-    if (tabOrder.length === 0) window.termia.app.closeWindow()
+    setState({ consoles, tabOrder, activeId, activeEditorId, settingsActive, confirmCloseId })
+    if (tabOrder.length === 0) appStore.whenNoTabs()
   },
 
   // Abre un archivo en una pestaña de editor, a la derecha de la activa, y la
@@ -639,14 +658,14 @@ export const appStore = {
     const id = existing?.id ?? `editor-${++editorSeq}`
     const reveal = at ? { editorReveal: { id, at: { ...at }, seq: ++revealSeq } } : {}
     if (existing) {
-      setState({ activeEditorId: id, ...reveal })
+      setState({ activeEditorId: id, settingsActive: false, ...reveal })
       return id
     }
     const tabOrder = [...state.tabOrder]
     const index = activeTabIndex(state)
     // Nunca entre las fijadas: a la derecha de la activa, o después de ellas.
     tabOrder.splice(index === -1 ? tabOrder.length : Math.max(index + 1, pinnedCount(state)), 0, { kind: 'editor', id })
-    setState({ editors: [...state.editors, { id, root, rel, dirty: false }], tabOrder, activeEditorId: id, ...reveal })
+    setState({ editors: [...state.editors, { id, root, rel, dirty: false }], tabOrder, activeEditorId: id, settingsActive: false, ...reveal })
     return id
   },
 
@@ -663,7 +682,7 @@ export const appStore = {
 
   activateEditor(id: EditorId): void {
     if (!state.editors.some((e) => e.id === id)) return
-    setState({ activeEditorId: id })
+    setState({ activeEditorId: id, settingsActive: false })
   },
 
   // Pide cerrar un editor. Con cambios sin guardar, primero pide confirmación.
@@ -686,24 +705,27 @@ export const appStore = {
     const tabOrder = state.tabOrder.filter((t) => !(t.kind === 'editor' && t.id === id))
     let activeId = state.activeId
     let activeEditorId = state.activeEditorId
+    let settingsActive = state.settingsActive
     // La consola que pasa a verse, si el editor cerrado era el activo y le sigue una consola.
     let shown: ConsoleId | null = null
     if (activeEditorId === id) {
       const next = tabOrder[Math.min(tabIndex, tabOrder.length - 1)]
       activeEditorId = next?.kind === 'editor' ? next.id : null
       if (next?.kind === 'console') shown = activeId = next.id
+      if (next?.kind === 'settings') settingsActive = true
     }
     setState({
       editors: state.editors.filter((e) => e.id !== id),
       tabOrder,
       activeId,
       activeEditorId,
+      settingsActive,
       confirmCloseEditorId: state.confirmCloseEditorId === id ? null : state.confirmCloseEditorId,
       editorReveal: state.editorReveal?.id === id ? null : state.editorReveal
     })
     // Como al activarla con un clic: su estado de git se pide fresco.
     if (shown) void appStore.refreshGit(shown, { fresh: true })
-    if (tabOrder.length === 0) window.termia.app.closeWindow()
+    if (tabOrder.length === 0) appStore.whenNoTabs()
   },
 
   setEditorDirty(id: EditorId, dirty: boolean): void {
@@ -748,13 +770,64 @@ export const appStore = {
   // Activa una consola: deja de haber un editor activo.
   activate(id: ConsoleId): void {
     if (!state.consoles.some((c) => c.id === id)) return
-    setState({ activeId: id, activeEditorId: null })
+    setState({ activeId: id, activeEditorId: null, settingsActive: false })
     void appStore.refreshGit(id, { fresh: true })
   },
 
   activateTab(tab: TabRef): void {
     if (tab.kind === 'console') appStore.activate(tab.id)
-    else appStore.activateEditor(tab.id)
+    else if (tab.kind === 'editor') appStore.activateEditor(tab.id)
+    else appStore.openSettings()
+  },
+
+  // ⌘, y el engranaje: abre la pestaña Configuración a la derecha de la activa
+  // (nunca entre las fijadas), o activa la que ya está.
+  openSettings(): void {
+    if (state.tabOrder.some((t) => t.kind === 'settings')) {
+      setState({ settingsActive: true, activeEditorId: null })
+      return
+    }
+    const tabOrder = [...state.tabOrder]
+    const index = activeTabIndex(state)
+    tabOrder.splice(index === -1 ? tabOrder.length : Math.max(index + 1, pinnedCount(state)), 0, { kind: 'settings' })
+    setState({ tabOrder, settingsActive: true, activeEditorId: null })
+  },
+
+  // Cierra la pestaña Configuración. Si era la activa, se activa la que queda en
+  // su lugar en la tira.
+  closeSettings(): void {
+    const tabIndex = state.tabOrder.findIndex((t) => t.kind === 'settings')
+    if (tabIndex === -1) return
+    const tabOrder = state.tabOrder.filter((t) => t.kind !== 'settings')
+    let activeId = state.activeId
+    let activeEditorId = state.activeEditorId
+    let shown: ConsoleId | null = null
+    if (state.settingsActive) {
+      const next = tabOrder[Math.min(tabIndex, tabOrder.length - 1)]
+      if (next?.kind === 'editor') activeEditorId = next.id
+      if (next?.kind === 'console') shown = activeId = next.id
+    }
+    setState({ tabOrder, settingsActive: false, activeId, activeEditorId })
+    if (shown) void appStore.refreshGit(shown, { fresh: true })
+    if (tabOrder.length === 0) appStore.whenNoTabs()
+  },
+
+  // Sin pestañas (ni consolas, ni editores, ni Configuración): se cierra TermIA.
+  whenNoTabs(): void {
+    window.termia.app.closeWindow()
+  },
+
+  // Los ajustes que manda el proceso principal (al arrancar y en cada cambio).
+  setSettings(s: SettingsSnapshot): void {
+    setState({ settings: s })
+  },
+
+  async updateSettings(p: SettingsPatch): Promise<void> {
+    try {
+      appStore.setSettings(await window.termia.settings.update(p))
+    } catch {
+      // Un valor que el proceso principal rechaza no cambia nada: la pantalla sigue mostrando el anterior.
+    }
   },
 
   // ⌘1…⌘9: la pestaña en esa posición de la tira, sea consola o editor.

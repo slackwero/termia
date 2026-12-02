@@ -1,4 +1,4 @@
-import { appStore } from './store'
+import { activeConsoleId, appStore } from './store'
 
 const GIT_POLL_MS = 5000
 
@@ -10,8 +10,10 @@ let timer: ReturnType<typeof setInterval> | null = null
 export function startGitPolling(): void {
   if (timer) return
   timer = setInterval(() => {
-    const { windowFocused, activeId, activeEditorId, consoles } = appStore.getState()
-    if (!windowFocused || !activeId || activeEditorId !== null) return
+    const s = appStore.getState()
+    const { windowFocused, consoles } = s
+    const activeId = activeConsoleId(s)
+    if (!windowFocused || !activeId) return
     if (consoles.find((c) => c.id === activeId)?.project?.inRepo) void appStore.refreshGit(activeId)
   }, GIT_POLL_MS)
 }

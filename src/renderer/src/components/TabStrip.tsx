@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SettingsTabLabel } from './settings/SettingsTabLabel'
 import { createPortal } from 'react-dom'
 import { composeTabName } from '../../../shared/naming'
 import { claudeIndicator } from '../state/claude'
 import { secretsLabel, type ConsoleState } from '../state/consoleState'
-import { appStore, projectColorOf, useAppState } from '../state/store'
+import { appStore, projectColorOf, useAppState, activeConsoleId } from '../state/store'
 import { getTerminal } from '../terminal/registry'
 import { ConsoleMenu } from './consoles/ConsoleMenu'
 import { EditorTabLabel } from './EditorTabLabel'
@@ -147,8 +148,9 @@ export function TabStrip(): React.JSX.Element {
   const tabOrder = useAppState((s) => s.tabOrder)
   const consoles = useAppState((s) => s.consoles)
   const editors = useAppState((s) => s.editors)
-  const activeId = useAppState((s) => s.activeId)
   const activeEditorId = useAppState((s) => s.activeEditorId)
+  const settingsActive = useAppState((s) => s.settingsActive)
+  const activeConsole = useAppState(activeConsoleId)
   const colorOverrides = useAppState((s) => s.colorOverrides)
   const projectColors = useAppState((s) => s.projectColors)
   const colorOf = (root: string): string => projectColorOf({ projectColors, colorOverrides }, root)
@@ -162,11 +164,12 @@ export function TabStrip(): React.JSX.Element {
             <Tab
               key={`console:${c.id}`}
               c={c}
-              active={activeEditorId === null && c.id === activeId}
+              active={c.id === activeConsole}
               color={c.project ? colorOf(c.project.root) : NO_PROJECT_COLOR}
             />
           ) : null
         }
+        if (t.kind === 'settings') return <SettingsTabLabel key="settings" active={settingsActive} />
         const e = editors.find((x) => x.id === t.id)
         return e ? (
           <EditorTabLabel key={`editor:${e.id}`} editor={e} active={e.id === activeEditorId} color={colorOf(e.root)} />
