@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { readJson, writeJsonAtomic } from '../../src/main/store/jsonFile'
+import { readJson, writeJsonAtomic, writeJsonAtomicSync } from '../../src/main/store/jsonFile'
 
 const isNumbers = (x: unknown): x is number[] => Array.isArray(x) && x.every((n) => typeof n === 'number')
 
@@ -49,5 +49,20 @@ describe('writeJsonAtomic', () => {
     await writeJsonAtomic(f, [3])
     expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual([3])
     expect(readdirSync(join(d, 'sub'))).toEqual(['x.json'])
+  })
+})
+
+describe('writeJsonAtomicSync', () => {
+  it('escribe lo mismo que writeJsonAtomic y no deja temporales', async () => {
+    const d = dir()
+    await writeJsonAtomic(join(d, 'a.json'), { x: [1, 'ñ'] })
+    writeJsonAtomicSync(join(d, 'b.json'), { x: [1, 'ñ'] })
+    expect(readFileSync(join(d, 'b.json'), 'utf8')).toBe(readFileSync(join(d, 'a.json'), 'utf8'))
+    expect(readdirSync(d).sort()).toEqual(['a.json', 'b.json'])
+  })
+  it('crea la carpeta si no existe', () => {
+    const f = join(dir(), 'sub', 'c.json')
+    writeJsonAtomicSync(f, [1])
+    expect(existsSync(f)).toBe(true)
   })
 })

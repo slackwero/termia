@@ -1,3 +1,4 @@
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
@@ -42,4 +43,12 @@ export async function writeJsonAtomic(file: string, data: unknown): Promise<void
   const tmp = `${file}.tmp`
   await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
   await rename(tmp, file)
+}
+
+// Lo mismo, síncrono: para guardar algo justo antes de que la app salga.
+export function writeJsonAtomicSync(file: string, data: unknown): void {
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.tmp`
+  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+  renameSync(tmp, file)
 }
