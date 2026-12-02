@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  asSettingsPatch,
   asMusicCommandRequest,
   asMusicSeekRequest,
   asAbsolutePath,
@@ -240,5 +241,17 @@ describe('pedidos de la música', () => {
     }
     expect(() => asMusicSeekRequest({ app: 'spotify', trackKey: 'x'.repeat(2001), positionMs: 1 })).toThrow(InvalidInputError)
     expect(() => asMusicSeekRequest({ app: 'spotify', trackKey: 3, positionMs: 1 })).toThrow(InvalidInputError)
+  })
+})
+
+describe('asSettingsPatch', () => {
+  it('acepta claves conocidas con valores válidos, y el inicio de sesión', () => {
+    expect(asSettingsPatch({ fontSize: 14 })).toEqual({ fontSize: 14 })
+    expect(asSettingsPatch({ openAtLogin: true, trayIcon: false })).toEqual({ openAtLogin: true, trayIcon: false })
+  })
+  it('rechaza un pedido vacío, valores inválidos y claves desconocidas', () => {
+    for (const x of [{}, { fontSize: 9 }, { ruta: '/x' }, { openAtLogin: 'si' }, null, [], 'fontSize']) {
+      expect(() => asSettingsPatch(x)).toThrow(InvalidInputError)
+    }
   })
 })

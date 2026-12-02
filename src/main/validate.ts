@@ -7,6 +7,7 @@ import type { SearchRequest } from '../shared/search'
 import type { ServiceAction } from '../shared/system'
 import type { FavoritePatch, SpawnRequest } from '../shared/types'
 import type { MusicApp, MusicCommand, MusicCommandRequest, MusicSeekRequest } from '../shared/music'
+import { SETTING_KEYS, isValidSetting, type Settings, type SettingsPatch } from '../shared/settings'
 
 // Todo lo que llega por IPC se valida aquí antes de tocar un PTY o el disco.
 // Cada validador devuelve el valor ya con su tipo, o lanza.
@@ -287,4 +288,26 @@ export function asMusicSeekRequest(x: unknown): MusicSeekRequest {
   const ms = r.positionMs
   if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 0 || ms > MAX_SEEK_MS) throw new InvalidInputError('posición inválida')
   return { app: asMusicApp(r.app), trackKey: r.trackKey, positionMs: ms }
+}
+
+// Un cambio de ajustes: solo claves conocidas, cada una con un valor válido, y
+// al menos una. Nunca llega una ruta, un comando ni un texto libre.
+export function asSettingsPatch(x: unknown): SettingsPatch {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('ajustes inválidos')
+  const r = x as Record<string, unknown>
+  const keys = Object.keys(r)
+  if (keys.length === 0) throw new InvalidInputError('ajustes vacíos')
+  const out: SettingsPatch = {}
+  for (const key of keys) {
+    if (key === 'openAtLogin') {
+      if (typeof r.openAtLogin !== 'boolean') throw new InvalidInputError('valor inválido')
+      out.openAtLogin = r.openAtLogin
+      continue
+    }
+    if (!(SETTING_KEYS as string[]).includes(key)) throw new InvalidInputError('ajuste desconocido')
+    const k = key as keyof Settings
+    if (!isValidSetting(k, r[key])) throw new InvalidInputError('valor inválido')
+    ;(out as Record<string, unknown>)[key] = r[key]
+  }
+  return out
 }
