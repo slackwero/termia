@@ -1008,3 +1008,40 @@ test('en una ventana angosta, los atajos se esconden enteros, de derecha a izqui
     await closeApp(app)
   }
 })
+
+test('al achicar la ventana de a poco, ningún atajo queda cortado a la mitad, ni siquiera cuando al contenedor le queda menos que el primero', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    // Con un nombre así de largo, entre 820 y 720 px de ventana (su mínimo) al
+    // contenedor de los atajos le queda menos de lo que mide «⌘S Guardar».
+    writeFileSync(join(dir, 'src', 'archivo-con-nombre-largo.ts'), A_TS)
+    await openExplorer(win)
+    await openFile(win, 'src/archivo-con-nombre-largo.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await win.getByTestId('toggle-sidebar').click()
+
+    let crossedBand = false
+    for (let width = 820; width >= 720; width -= 5) {
+      await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]?.setSize(w, 600), width)
+      await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(width)
+      await nextFrames(win)
+      const step = await win.evaluate(() => {
+        const box = document.querySelector('[data-testid="statusbar-shortcuts"]')!.getBoundingClientRect()
+        const first = document.querySelector('[data-testid="statusbar-shortcut"]')!.getBoundingClientRect()
+        const states = [...document.querySelectorAll('[data-testid="statusbar-shortcut"]')].map((el) => {
+          const r = el.getBoundingClientRect()
+          if (r.top >= box.bottom - 0.5) return 'oculto'
+          const whole = r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5
+          return whole ? 'visible' : 'cortado'
+        })
+        return { states, inBand: box.width > 0.5 && box.width < first.width - 0.5 }
+      })
+      if (step.inBand) crossedBand = true
+      expect(step.states, `con ${width} px de ventana`).not.toContain('cortado')
+    }
+    expect(crossedBand).toBe(true)
+  } finally {
+    await closeApp(app)
+  }
+})

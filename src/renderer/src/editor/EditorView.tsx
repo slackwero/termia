@@ -20,14 +20,14 @@ import { forgetEditor, provideEditorCommands, registerEditor, setCursor, setDisk
 import { createEditorSession, type EditorSession, type SessionUi } from './session'
 import { termiaTheme } from './theme'
 
-type LoadState = 'loading' | 'ok' | 'too-big' | 'binary' | 'missing' | 'unreadable' | 'not-allowed' | 'error'
-
-// Por qué un archivo no se abre para editar. Los que existen en el disco
-// ofrecen mostrarlos en el Finder.
 // La barra de estado ofrece Deshacer y Buscar con un clic; se los entrega el
 // editor al cargarse, para que la interfaz no cargue CodeMirror antes de tiempo.
 provideEditorCommands({ undo, openSearch: openSearchPanel })
 
+type LoadState = 'loading' | 'ok' | 'too-big' | 'binary' | 'missing' | 'unreadable' | 'not-allowed' | 'error'
+
+// Por qué un archivo no se abre para editar. Los que existen en el disco
+// ofrecen mostrarlos en el Finder.
 const BLOCKED: Record<Exclude<LoadState, 'loading' | 'ok'>, { text: string; reveal: boolean }> = {
   'too-big': { text: 'Este archivo pesa más de 2 MB y no se edita en TermIA.', reveal: true },
   binary: { text: 'Este archivo es binario o no es texto UTF-8, y no se edita en TermIA.', reveal: true },
