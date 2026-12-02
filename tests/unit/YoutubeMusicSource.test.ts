@@ -23,6 +23,7 @@ function setup(o: { test?: RunResult; nowPlaying?: object; byBundle?: object[] }
   const streams: { args: string[]; lines: (l: string) => void; exit: (c: number | null) => void; killed: boolean }[] = []
   const timers: { ms: number; fn: () => void; canceled: boolean }[] = []
   let changes = 0
+  let now = 0
   const state = { nowPlaying: o.nowPlaying ?? YT, byBundle: o.byBundle ?? [] }
   const source = new YoutubeMusicSource({
     adapter: { file: '/usr/bin/perl', prefix: ['adapter.pl', 'Adapter.framework'] },
@@ -45,7 +46,7 @@ function setup(o: { test?: RunResult; nowPlaying?: object; byBundle?: object[] }
       }
     },
     env: () => ({}),
-    now: () => 0,
+    now: () => now,
     setTimer: (fn, ms) => {
       const t = { ms, fn, canceled: false }
       timers.push(t)
@@ -55,7 +56,12 @@ function setup(o: { test?: RunResult; nowPlaying?: object; byBundle?: object[] }
   })
   const flush = () => new Promise((r) => setTimeout(r, 0))
   const live = () => timers.filter((t) => !t.canceled)
-  return { source, calls, streams, timers, live, state, flush, changes: () => changes }
+  const fireLast = () => {
+    const t = live().at(-1)!
+    t.canceled = true
+    t.fn()
+  }
+  return { source, calls, streams, timers, live, state, flush, fireLast, setNow: (n: number) => (now = n), changes: () => changes }
 }
 
 describe('YoutubeMusicSource', () => {
@@ -160,6 +166,54 @@ describe('YoutubeMusicSource', () => {
     expect(s.source.state()).toBeNull()
   })
 
+  it('un stream que imprime su primera línea y se cae enseguida también cuenta para el tope de 5', async () => {
+    // El adaptador real imprime una línea apenas arranca, aunque nada suene.
+    const s = setup()
+    await s.source.start()
+    const delays: number[] = []
+    for (let i = 0; i < 4; i++) {
+      s.streams.at(-1)!.lines(line(YT))
+      s.streams.at(-1)!.exit(1)
+      delays.push(s.live().at(-1)!.ms)
+      s.fireLast()
+    }
+    expect(delays).toEqual([1000, 2000, 4000, 8000])
+    s.streams.at(-1)!.lines(line(YT))
+    s.streams.at(-1)!.exit(1)
+    expect(s.live()).toHaveLength(0)
+    expect(s.streams).toHaveLength(5)
+  })
+
+  it('un stream que vivió al menos un minuto vuelve a empezar la cuenta de caídas', async () => {
+    const s = setup()
+    await s.source.start()
+    s.streams.at(-1)!.exit(1)
+    s.fireLast()
+    s.streams.at(-1)!.exit(1)
+    expect(s.live().at(-1)?.ms).toBe(2000)
+    s.fireLast()
+    s.setNow(60_000)
+    s.streams.at(-1)!.exit(1)
+    expect(s.live().at(-1)?.ms).toBe(1000)
+  })
+
+  it('una carrera entre consultas por identificador no deja dos cadenas ni la consulta trabada', async () => {
+    const s = setup({ byBundle: [YT] })
+    await s.source.start()
+    s.streams[0]!.lines(line(CHROME))
+    s.streams[0]!.lines(line(YT))
+    s.streams[0]!.lines(line(CHROME))
+    await s.flush()
+    expect(s.live()).toHaveLength(1)
+    s.streams[0]!.lines(line(YT))
+    for (const t of [...s.timers]) if (!t.canceled) t.fn()
+    await s.flush()
+    const before = s.calls.filter((c) => c.some((a) => a.startsWith('--bundle-id='))).length
+    s.streams[0]!.lines(line(CHROME))
+    await s.flush()
+    expect(s.calls.filter((c) => c.some((a) => a.startsWith('--bundle-id=')))).toHaveLength(before + 1)
+  })
+
   it('stop mata el stream y cancela lo pendiente', async () => {
     const s = setup({ byBundle: [YT] })
     await s.source.start()
@@ -182,6 +236,16 @@ describe('spawnLineStream', () => {
     expect(lines).toEqual(['uno', 'dos', 'tres'])
     expect(code).toBe(0)
   })
+  it('kill termina aunque el proceso ignore SIGTERM (el adaptador lo ignora mientras arranca)', async () => {
+    const h = spawnLineStream('/usr/bin/perl', ['-e', '$SIG{TERM} = "IGNORE"; $| = 1; print "listo\\n"; sleep 30'], {})
+    const ready = new Promise<void>((resolve) => h.onLine(() => resolve()))
+    const done = new Promise<number | null>((resolve) => h.onExit(resolve))
+    await ready
+    h.kill()
+    const winner = await Promise.race([done.then(() => 'terminó'), new Promise((r) => setTimeout(() => r('sigue vivo'), 2000))])
+    expect(winner).toBe('terminó')
+  })
+
   it('kill termina el proceso', async () => {
     const h = spawnLineStream('/bin/sleep', ['30'], {})
     const done = new Promise<number | null>((resolve) => h.onExit(resolve))

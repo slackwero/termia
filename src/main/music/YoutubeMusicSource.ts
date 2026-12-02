@@ -11,6 +11,8 @@ const RESTART_BASE_MS = 1000
 const RESTART_MAX_MS = 60_000
 const MAX_FAILURES = 5
 const JUMP_MS = 1500
+// Un stream que vivió al menos esto ya no cuenta como caída seguida.
+const STABLE_MS = 60_000
 
 // Cómo se llama al adaptador: ['/usr/bin/perl', script, framework] en la app, o
 // un programa falso en las pruebas (prefijo vacío).
@@ -73,8 +75,11 @@ export function spawnLineStream(file: string, args: string[], env: Record<string
     onExit: (cb) => {
       onExit = cb
     },
+    // SIGKILL: el adaptador instala su propio manejador de SIGTERM, que no hace
+    // nada si la señal llega antes de que termine de arrancar. El stream no
+    // guarda estado, así que no hay nada que cerrar con cuidado.
     kill: () => {
-      child.kill('SIGTERM')
+      child.kill('SIGKILL')
     }
   }
 }
@@ -105,6 +110,9 @@ export class YoutubeMusicSource {
   private cancelPoll: (() => void) | null = null
   // Hay una consulta por identificador en curso o programada.
   private polling = false
+  // Cada consulta lleva un número; parar o empezar otra deja viejas a las anteriores.
+  private pollGen = 0
+  private streamStartedAt = 0
 
   constructor(private readonly d: YoutubeMusicDeps) {}
 
@@ -179,6 +187,7 @@ export class YoutubeMusicSource {
       '--debounce=200'
     ])
     this.stream = handle
+    this.streamStartedAt = this.d.now()
     handle.onLine((line) => {
       if (this.stream === handle) this.onLine(line)
     })
@@ -190,7 +199,6 @@ export class YoutubeMusicSource {
   private onLine(line: string): void {
     const np = parseStreamLine(line, this.d.now())
     if (!np) return
-    this.failures = 0
     if (np.bundleId === YOUTUBE_MUSIC_BUNDLE_ID) {
       this.stopPolling()
       this.apply(np.track, false)
@@ -203,11 +211,16 @@ export class YoutubeMusicSource {
   }
 
   private async poll(): Promise<void> {
-    this.cancelPoll?.()
-    this.cancelPoll = null
+    this.clearPollTimer()
     this.polling = true
+    const gen = ++this.pollGen
     const r = await this.call(['get', `--bundle-id=${YOUTUBE_MUSIC_BUNDLE_ID}`, '--no-artwork', '--micros'], CALL_TIMEOUT_MS)
-    if (this.stopped || !this.other || !this.polling) return
+    // Mientras esperaba, se paró o empezó otra consulta: esta ya no manda.
+    if (gen !== this.pollGen) return
+    if (this.stopped || !this.other) {
+      this.polling = false
+      return
+    }
     let track: MusicTrack | null = null
     if (r.code === 0) {
       try {
@@ -218,21 +231,31 @@ export class YoutubeMusicSource {
       }
     }
     this.apply(track, true)
+    this.clearPollTimer()
     this.cancelPoll = this.d.setTimer(() => {
       this.cancelPoll = null
       void this.poll()
     }, POLL_EVERY_MS)
   }
 
-  private stopPolling(): void {
+  private clearPollTimer(): void {
     this.cancelPoll?.()
     this.cancelPoll = null
+  }
+
+  private stopPolling(): void {
+    this.clearPollTimer()
     this.polling = false
+    this.pollGen++
   }
 
   private onStreamExit(): void {
     this.stream = null
     this.stopPolling()
+    // Cuenta las caídas seguidas: un stream que vivió un minuto empieza de cero.
+    // No basta con haber recibido una línea, porque el adaptador imprime una
+    // apenas arranca.
+    if (this.d.now() - this.streamStartedAt >= STABLE_MS) this.failures = 0
     this.failures++
     // Sin stream, lo último que se supo ya no vale.
     this.apply(null, false)
