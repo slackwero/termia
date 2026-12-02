@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { extractFile } from '@electron/asar'
 import { FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { mediaRemotePaths } from '../../src/main/music/adapterPaths'
 
 // Por defecto, la app de npm run dist. TERMIA_RELEASE_DIR permite revisar otra salida.
 const APP = resolve(process.env.TERMIA_RELEASE_DIR ?? resolve(__dirname, '../../release'), 'mac-arm64/TermIA.app')
@@ -39,4 +41,16 @@ test('la app instalable usa el ícono de TermIA y no el de Electron', () => {
   expect(icon).not.toBe('electron.icns')
   const bundled = readFileSync(resolve(APP, 'Contents/Resources', icon!))
   expect(bundled.equals(readFileSync(resolve(__dirname, '../../build/icon.icns')))).toBe(true)
+})
+
+// YouTube Music se lee por el "Ahora suena" de macOS con un adaptador que perl
+// carga desde los recursos de la app. Su propio `test` dice si funciona.
+test('la app instalable trae el adaptador del Ahora suena, que pasa su prueba, y explica el permiso de Spotify', () => {
+  const p = mediaRemotePaths({ isPackaged: true, appPath: '', resourcesPath: resolve(APP, 'Contents/Resources') })
+  for (const file of [p.script, p.framework, p.testClient]) expect(existsSync(file), `falta ${file}`).toBe(true)
+  const r = spawnSync('/usr/bin/perl', [p.script, p.framework, p.testClient, 'test'], { timeout: 5000 })
+  expect(r.status, String(r.stderr)).toBe(0)
+  const plist = readFileSync(resolve(APP, 'Contents/Info.plist'), 'utf8')
+  expect(plist).toContain('<key>NSAppleEventsUsageDescription</key>')
+  expect(plist).toContain('TermIA muestra lo que suena en Spotify y lo controla desde la barra superior.')
 })

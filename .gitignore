@@ -14,6 +14,8 @@ node_modules/
 dist/
 out/
 release/
+# El adaptador del Ahora suena, compilado por scripts/compilar-mediaremote.sh
+resources/mediaremote/
 *.log
 
 # macOS

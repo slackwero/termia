@@ -16,6 +16,10 @@ extraResources:
   # El ícono de la barra de menú.
   - from: resources/tray
     to: tray
+  # El adaptador del "Ahora suena" de macOS (YouTube Music en la barra superior):
+  # perl lo carga como archivo normal, así que va fuera del asar.
+  - from: resources/mediaremote
+    to: mediaremote
 # node-pty es nativo y lanza spawn-helper: tiene que quedar fuera del asar.
 asarUnpack:
   - node_modules/node-pty/**
@@ -47,3 +51,6 @@ mac:
   # Firma ad-hoc: sirve para usarla en esta Mac. Repartirla exige Developer ID.
   # En electron-builder 26, la identidad va en mac.identity (mac.sign es una función propia).
   identity: '-'
+  # macOS lo muestra al pedir permiso para controlar Spotify.
+  extendInfo:
+    NSAppleEventsUsageDescription: TermIA muestra lo que suena en Spotify y lo controla desde la barra superior.
