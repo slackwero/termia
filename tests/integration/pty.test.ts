@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import * as pty from 'node-pty'
 import { describe, expect, it } from 'vitest'
 import { PtyManager } from '../../src/main/pty/PtyManager'
@@ -41,6 +42,33 @@ async function waitFor(check: () => boolean, ms: number): Promise<void> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Pseudoterminales que este proceso tiene abiertas (los dos lados de cada par).
+function openPtys(): number {
+  const out = execFileSync('/usr/sbin/lsof', ['-n', '-p', String(process.pid)]).toString()
+  return out.split('\n').filter((line) => /\/dev\/(ptmx|ttys)/.test(line)).length
+}
+
+describe('node-pty', () => {
+  // La 1.1.0 dejaba abierta, por cada consola, la pseudoterminal de relleno que
+  // abre antes de lanzar la shell. Con unas 500 se agota el cupo del sistema
+  // (kern.tty.ptmx_max = 511) y ninguna consola nueva arranca: "posix_spawnp failed."
+  it('abrir y cerrar consolas no deja pseudoterminales abiertas', async () => {
+    const before = openPtys()
+    const total = 10
+    let exited = 0
+    for (let i = 0; i < total; i++) {
+      const p = pty.spawn('/bin/sh', ['-c', 'exit 0'], { cols: 80, rows: 24, cwd: '/', env: { PATH: '/usr/bin:/bin' } })
+      p.onExit(() => {
+        exited += 1
+      })
+    }
+    await waitFor(() => exited === total, 5000)
+    // node-pty cierra su lado de cada par justo después de avisar la salida.
+    await waitFor(() => openPtys() <= before, 3000).catch(() => undefined)
+    expect(openPtys() - before).toBe(0)
+  })
+})
 
 describe('PtyManager con un PTY real', () => {
   it('una consola real ejecuta echo', async () => {
