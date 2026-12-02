@@ -861,3 +861,111 @@ test('un archivo borrado por fuera muestra el aviso y ⌘S lo vuelve a crear', a
     await closeApp(app)
   }
 })
+
+// Los atajos de la barra de estado con un editor activo.
+const SHORTCUT = '[data-testid="statusbar-shortcut"]'
+const shortcut = (win: Page, action: string) => win.locator(`${SHORTCUT}[data-action="${action}"]`)
+
+test('con un editor activo, la barra muestra los atajos; con la consola activa, no', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await expect(win.locator(SHORTCUT)).toHaveText(['⌘SGuardar', '⌘WCerrar', '⌘FBuscar', '⌘ZDeshacer'])
+    await expect(shortcut(win, 'save')).toHaveAttribute('aria-keyshortcuts', 'Meta+S')
+    await expect(shortcut(win, 'save')).toHaveAttribute('title', 'Guardar (⌘S)')
+    await expect(shortcut(win, 'close')).toHaveAttribute('aria-keyshortcuts', 'Meta+W')
+    await expect(shortcut(win, 'search')).toHaveAttribute('aria-keyshortcuts', 'Meta+F')
+    await expect(shortcut(win, 'undo')).toHaveAttribute('aria-keyshortcuts', 'Meta+Z')
+
+    await win.locator(CONSOLE_TABS).locator('.tab__label').click()
+    await expect(win.locator(SHORTCUT)).toHaveCount(0)
+    await expect(win.getByTestId('statusbar-cwd')).toBeVisible()
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('los clics hacen lo mismo que los atajos: Guardar escribe el disco, Deshacer deshace y lo escrito después sigue llegando al editor', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    const dir = makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await expect(shortcut(win, 'save')).not.toHaveAttribute('data-pending', 'true')
+    await win.keyboard.type('uno ')
+    await expect(shortcut(win, 'save')).toHaveAttribute('data-pending', 'true')
+
+    await shortcut(win, 'save').click()
+    await expect(editorTab(win)).toHaveAttribute('data-dirty', 'false')
+    await expect(shortcut(win, 'save')).not.toHaveAttribute('data-pending', 'true')
+    expect(readFileSync(join(dir, 'src', 'a.ts'), 'utf8')).toBe('uno ' + A_TS)
+
+    // Una pausa separa los dos grupos del historial: Deshacer quita solo «dos».
+    await win.waitForTimeout(600)
+    await win.keyboard.type('dos')
+    await expect(win.locator(LINES).first()).toHaveText('uno dosexport const a = 1')
+    await shortcut(win, 'undo').click()
+    await expect(win.locator(LINES).first()).toHaveText('uno export const a = 1')
+    await win.keyboard.type('tres ')
+    await expect(win.locator(LINES).first()).toHaveText('uno tres export const a = 1')
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('Buscar abre la búsqueda del editor con el foco en su campo', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await shortcut(win, 'search').click()
+    await expect(win.locator(`${EDITOR} .cm-search input[name="search"]`)).toBeFocused()
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('Cerrar con cambios sin guardar pide la misma confirmación que ⌘W; sin cambios cierra sin preguntar', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'src/a.ts')
+    await focusEditorStart(win)
+    await win.keyboard.type('x')
+
+    await shortcut(win, 'close').click()
+    const dialog = win.getByRole('dialog')
+    await expect(dialog).toContainText('a.ts')
+    await expect(dialog.getByRole('button')).toHaveText(['Cancelar', 'No guardar', 'Guardar'])
+    await dialog.getByRole('button', { name: 'No guardar', exact: true }).click()
+    await expect(editorTab(win)).toHaveCount(0)
+
+    await openFile(win, 'src/a.ts')
+    await expect(win.locator(LINES).first()).toBeVisible()
+    await shortcut(win, 'close').click()
+    await expect(editorTab(win)).toHaveCount(0)
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('un archivo que no se puede editar solo ofrece Cerrar', async () => {
+  const { app, win, home } = await launchApp()
+  try {
+    makeProject(home)
+    await openExplorer(win)
+    await openFile(win, 'grande.txt')
+    await expect(win.getByTestId('editor-blocked')).toBeVisible()
+    await expect(win.locator(SHORTCUT)).toHaveText(['⌘WCerrar'])
+  } finally {
+    await closeApp(app)
+  }
+})

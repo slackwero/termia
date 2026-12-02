@@ -908,6 +908,46 @@ button {
   background: var(--bg-hover);
 }
 
+/* Atajos del editor activo, al centro de la barra de estado. */
+.statusbar__shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.statusbar__shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.statusbar__shortcut:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.statusbar__shortcut[data-pending='true'] {
+  color: var(--claude);
+}
+
+.statusbar__key {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+
+.statusbar__shortcut[data-pending='true'] .statusbar__key {
+  color: inherit;
+}
+
 .explain {
   flex: 0 0 auto;
   display: flex;

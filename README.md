@@ -134,7 +134,7 @@ El árbol carga cada carpeta al desplegarla (`node_modules` no cuesta nada hasta
 
 ### Editor
 
-Un archivo se abre en una pestaña junto a las consolas, con números de línea, colores de sintaxis, buscar y reemplazar dentro del archivo (⌘F) e ir a una línea.
+Un archivo se abre en una pestaña junto a las consolas, con números de línea, colores de sintaxis, buscar y reemplazar dentro del archivo (⌘F) e ir a una línea. La barra de abajo muestra los atajos (⌘S Guardar, ⌘W Cerrar, ⌘F Buscar, ⌘Z Deshacer), y cada uno también funciona con un clic.
 
 - **Guardar con ⌘S.** Un punto en la pestaña marca los cambios sin guardar, y cerrar la pestaña, la ventana o salir de TermIA con cambios pendientes pregunta antes. El archivo se guarda como venía: mismos finales de línea (LF o CRLF; si venían mezclados, al editar se unifican con el de la mayoría), mismo salto de línea final y mismos permisos. Se escribe en un temporal y se renombra, así que nunca queda a medias. La excepción son los archivos con enlaces duros: un enlace duro es el mismo archivo con otro nombre, así que se escriben en su lugar, como hace vim (renombrar los separaría de sus otros nombres), y esos otros nombres ven el cambio. Si el contenido crece, primero se escribe la parte nueva, así un disco lleno falla antes de pisar lo que había. Un archivo de solo lectura se abre, pero ⌘S no lo reemplaza: el aviso «El archivo es de solo lectura.» lo dice sobre el editor.
 - **Conflictos:** si Claude, la consola u otro programa cambian el archivo, la pestaña sin cambios tuyos se recarga sola. Si tenías cambios sin guardar, un aviso sobre el editor ofrece **Recargar** (descarta lo tuyo) o **Mantener el mío**. Guardar nunca pisa en silencio un cambio de fuera, y si el archivo se borra, ⌘S lo vuelve a crear.

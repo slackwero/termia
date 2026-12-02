@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { cursorOf, subscribeCursor } from '../editor/registry'
 import { canExplain, formatDuration } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
+import { EditorShortcuts } from './EditorShortcuts'
 import { formatGitSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
@@ -20,6 +21,8 @@ export function StatusBar(): React.JSX.Element {
         <span className="statusbar__file" data-testid="statusbar-file" title={shortenHome(`${editor.root}/${editor.rel}`, home)}>
           {editor.rel}
         </span>
+        <span className="statusbar__spacer" />
+        <EditorShortcuts id={editor.id} dirty={editor.dirty} />
         <span className="statusbar__spacer" />
         {cursor && (
           <span className="statusbar__num" data-testid="statusbar-cursor">
