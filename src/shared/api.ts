@@ -5,6 +5,7 @@ import type { GitlabConnectResult, GitlabOverview } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { MusicCommandRequest, MusicSeekRequest, MusicSnapshot } from './music'
+import type { SettingsPatch, SettingsSnapshot } from './settings'
 import type { ListeningPort, RouterResult } from './ports'
 import type { ClaudeSession } from './sessions'
 import type { PaletteColor } from './palette'
@@ -56,6 +57,12 @@ export interface TermiaRoutesApi {
 export interface TermiaLimitsApi {
   get(): Promise<LimitsSnapshot>
   onChange(cb: (s: LimitsSnapshot) => void): Unsubscribe
+}
+
+export interface TermiaSettingsApi {
+  get(): Promise<SettingsSnapshot>
+  update(p: SettingsPatch): Promise<SettingsSnapshot>
+  onChange(cb: (s: SettingsSnapshot) => void): Unsubscribe
 }
 
 export interface TermiaMusicApi {
@@ -144,6 +151,7 @@ export interface TermiaApi {
   routes: TermiaRoutesApi
   limits: TermiaLimitsApi
   music: TermiaMusicApi
+  settings: TermiaSettingsApi
   app: TermiaAppApi
   config: { renderer: RendererKind; home: string }
   onMenu(cb: (a: MenuAction) => void): Unsubscribe

@@ -3,7 +3,8 @@ import type { ClaudeNoticeRequest } from '../shared/api'
 import type { RoutesSnapshot } from '../shared/types'
 import type { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import type { MusicService } from './music/MusicService'
-import { asMusicCommandRequest, asMusicSeekRequest } from './validate'
+import type { SettingsStore } from './settings/SettingsStore'
+import { asMusicCommandRequest, asMusicSeekRequest, asSettingsPatch } from './validate'
 import type { ClaudeExplainer } from './claude/ClaudeExplainer'
 import type { ClaudeSessions } from './claude/sessions'
 import type { GitStatusReader } from './git/GitStatusReader'
@@ -105,6 +106,12 @@ export function registerRoutesIpc(
 
 export function registerLimitsIpc(watcher: ClaudeLimitsWatcher, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'limits:get', () => watcher.current())
+}
+
+// Los ajustes de la pestaña Configuración: solo claves y valores de la lista fija.
+export function registerSettingsIpc(store: SettingsStore, isTrusted: SenderCheck): void {
+  handleChannel(isTrusted, 'settings:get', () => store.snapshot())
+  handleChannel(isTrusted, 'settings:update', (p) => store.update(asSettingsPatch(p)))
 }
 
 // La música de la barra superior: cada pedido se valida y el servicio descarta

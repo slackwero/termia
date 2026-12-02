@@ -28,6 +28,8 @@ export function buildAppMenu(send: (action: MenuAction) => void, opts: { isPacka
       submenu: [
         { role: 'about', label: 'Acerca de TermIA' },
         { type: 'separator' },
+        item('settings', 'Ajustes…', 'CmdOrCtrl+,', { type: 'openSettings' }),
+        { type: 'separator' },
         { role: 'hide', label: 'Ocultar TermIA' },
         { role: 'hideOthers', label: 'Ocultar otras' },
         { role: 'unhide', label: 'Mostrar todas' },

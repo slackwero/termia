@@ -4,7 +4,7 @@ import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join, sep } from 'node:path'
 import * as pty from 'node-pty'
 import { limitsFile, testHooksAllowed, userDataDir } from './paths'
-import { handleChannel, onChannel, registerMusicIpc, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
+import { handleChannel, onChannel, registerSettingsIpc, registerMusicIpc, registerAppIpc, registerExplainIpc, registerGitlabIpc, registerGitIpc, registerLimitsIpc, registerProjectsIpc, registerPtyIpc, registerRoutesIpc, registerPortsIpc, registerSessionsIpc, registerSystemIpc } from './ipc'
 import { testOverrides } from './testOverrides'
 import { killAllRunning, runCommand } from './exec/run'
 import { FileService, gitIgnoredNames, watchedFileHash } from './files/FileService'
@@ -25,6 +25,7 @@ import { GitlabService } from './gitlab/GitlabService'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { mediaRemotePaths } from './music/adapterPaths'
+import { SettingsStore, type LoginItem } from './settings/SettingsStore'
 import { MusicService } from './music/MusicService'
 import { SpotifySource } from './music/SpotifySource'
 import { YoutubeMusicSource, spawnLineStream } from './music/YoutubeMusicSource'
@@ -168,9 +169,25 @@ app.on('will-quit', () => {
   killAllRunning()
 })
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   const isTrusted = (sender: WebContents): boolean =>
     !!mainWindow && !mainWindow.isDestroyed() && sender.id === mainWindow.webContents.id
+  // Los ajustes de la pestaña Configuración, leídos antes de crear la ventana, la
+  // música, los avisos y el ícono. En pruebas y desarrollo, el inicio de sesión
+  // es uno falso en memoria: nunca se toca el de macOS.
+  let fakeLogin = false
+  const loginItem: LoginItem = testHooks
+    ? { get: () => fakeLogin, set: (on) => (fakeLogin = on) }
+    : { get: () => app.getLoginItemSettings().openAtLogin, set: (on) => app.setLoginItemSettings({ openAtLogin: on }) }
+  const settingsStore = new SettingsStore({
+    file: join(app.getPath('userData'), 'ajustes.json'),
+    loginItem,
+    onChange: (s) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings:changed', s)
+    }
+  })
+  await settingsStore.load()
+  registerSettingsIpc(settingsStore, isTrusted)
   registerPtyIpc(
     ptyManager,
     isTrusted,

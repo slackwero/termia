@@ -71,5 +71,7 @@ export type MenuAction =
   | { type: 'toggleToolsPanel' }
   | { type: 'globalSearch' }
   | { type: 'save' }
+  // Abre la pestaña Configuración, o activa la que ya está (⌘,).
+  | { type: 'openSettings' }
 
 export type RendererKind = 'webgl' | 'dom'
