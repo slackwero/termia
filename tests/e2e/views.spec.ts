@@ -7,8 +7,10 @@ const rows = '[data-testid="view-consoles"] [data-testid="console-row"]'
 test('todos los botones de la barra de actividad están habilitados', async () => {
   const { app, win } = await launchApp()
   const all = win.locator(buttons)
-  await expect(all).toHaveCount(6)
-  for (let i = 0; i < 6; i++) await expect(all.nth(i)).toBeEnabled()
+  // Las 6 vistas y, al pie, el engranaje de Configuración.
+  await expect(all).toHaveCount(7)
+  for (let i = 0; i < 7; i++) await expect(all.nth(i)).toBeEnabled()
+  await expect(all.nth(6)).toHaveAttribute('aria-label', 'Configuración')
   await closeApp(app)
 })
 
