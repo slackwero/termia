@@ -1,128 +1,137 @@
 # TermIA
 
-Una app de terminal para macOS, a medio camino entre Warp y VS Code, con integración a [Claude Code](https://claude.com/claude-code).
+Una terminal para macOS, a medio camino entre Warp y VS Code, con [Claude Code](https://claude.com/claude-code) integrado.
 
 El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y **mía**, porque está hecha a la medida de quien la usa.
 
-> **Estado: prototipo.** Funcionan las consolas en pestañas, las seis vistas de la barra de actividad, la barra de estado con git, "Explicar" con Claude Code, los avisos de Claude Code, los secretos desde el Llavero y el ícono de la barra de menú. Falta firmarla con un Developer ID para repartirla.
+![TermIA con dos consolas y la vista GitLab: los MRs y pipelines de los repos de cada consola, con un job fallido listo para «Ver log» o «Explicar»](docs/capturas/gitlab.png)
 
-## Qué incluye
+## Qué trae
 
-- **Consolas reales en pestañas**, con tu shell y tu configuración de siempre.
-- **Pestañas que se identifican solas:**
-  - Cada pestaña muestra `proyecto · lo que corre`, por ejemplo `termia · npm run dev`.
-  - Cada proyecto tiene su color, el mismo en todas sus pestañas. Dos proyectos abiertos a la vez no comparten color mientras alcancen los 8 de la paleta.
-  - Con doble clic le pones un nombre fijo.
-  - Cerrar la última pestaña (con la X, ⌘W o `exit`) cierra TermIA. Si queda un archivo abierto en el editor, TermIA sigue con él.
-- **Barra de actividad y vista Historial:**
-  - **Favoritas** (con su color) y **recientes**.
-  - Con clic derecho en una reciente, «Agregar a Favoritas» o «Abrir en esta consola».
-  - Un clic abre una consola nueva en esa carpeta.
-  - ⌘ clic hace `cd` en la consola activa, o abre una consola nueva si esa consola está ocupada. El clic derecho lo ofrece como «Abrir en esta consola».
-- **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
-- **Límites de uso de Claude** en la barra superior, junto a Clawd, la mascota de Claude Code. La antigüedad del dato aparece al pasar el mouse (ver más abajo cómo activarlos).
-- **Configuración** en una pestaña (⌘, o el engranaje al pie de la barra de actividad): límites, música, terminal, avisos y más, con efecto al instante (ver más abajo).
-- **Música** en la barra superior: lo que suena en Spotify o en YouTube Music, con ⏮ ⏯ ⏭ y la barra del tiempo para mover la canción (ver más abajo).
-- **Barra de estado** con la rama de git, "Explicar" con Claude Code, sesiones de Claude Code, `caffeinate` y servicios, puertos y GitLab (secciones siguientes).
-- **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
-- **App instalable:** un `.app` que se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.
+- **Consolas reales en pestañas** que se identifican solas (`proyecto · lo que corre`), con su color por proyecto y una marca por comando según cómo terminó. [Más](#consolas-y-pestañas)
+- **Reabrir las consolas** como estaban al cerrar TermIA, y retomar Claude Code donde corría. [Más](#reabrir-las-consolas)
+- **Sugerencias en línea** aprendidas de tu historial, en texto tenue, que Tab acepta. [Más](#sugerencias-en-línea)
+- **Barra de estado con git:** rama, cambios, adelante y atrás, operación en curso y el pipeline de la rama. [Más](#barra-de-estado-y-git)
+- **Explorador, editor y búsqueda global** con ripgrep, en un panel junto a las consolas. [Más](#panel-de-herramientas)
+- **Claude Code integrado:**
+  - **Explicar** el último error ([más](#explicar-con-claude-code));
+  - **avisos** por pestaña y en el Dock cuando Claude te necesita o termina ([más](#avisos-de-claude-code));
+  - sus **sesiones** para retomarlas ([más](#sesiones-de-claude-code));
+  - los **límites de uso** de tu plan en la barra superior ([más](#límites-de-uso-de-claude)).
+- **GitLab:** lo que se mueve en los repos de tus consolas, es decir, MRs, pipelines, jobs, logs y hallazgos de seguridad, con un aviso cuando termina un pipeline. [Más](#gitlab)
+- **Puertos:** qué escucha en tu Mac y dónde, y lo que expone tu router si lo configuras. [Más](#puertos)
+- **Sistema:** mantener la Mac despierta, quién más la mantiene despierta y tus servicios, también desde la barra de menú. [Más](#sistema-y-barra-de-menú)
+- **Música:** lo que suena en Spotify o YouTube Music, con sus controles, en la barra superior. [Más](#música)
+- **Secretos desde el Llavero de macOS,** cargados solo en la consola que los pide y fuera de tu historial. [Más](#secretos)
 
-## Construir e instalar
+## Requisitos
 
-Requisitos: una Mac con Apple Silicon, Node.js 22 o más nuevo y las Command Line Tools de Xcode (`xcode-select --install`), que hacen falta para compilar `node-pty`.
+- Una **Mac con Apple Silicon** (M1 o más nueva) y **macOS 13 (Ventura)** o más nuevo.
+- **zsh,** la shell de macOS. Con otra shell TermIA funciona, pero sin la carpeta de cada consola, sus comandos ni las sugerencias.
+- **Opcional:**
+  - [Claude Code](https://claude.com/claude-code), para Explicar, los avisos, las sesiones y los límites;
+  - una cuenta de gitlab.com, para la vista GitLab;
+  - Spotify o YouTube Music, para la música.
+
+## Instalar
+
+TermIA no está firmada con un Developer ID de Apple ni notarizada. Por eso hay tres formas de instalarla. La primera es la más simple.
+
+### Con un comando
+
+En Terminal (o en cualquier terminal que no sea TermIA):
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/slackwero/termia/main/scripts/instalar-desde-github.sh | bash
+```
+
+El script ([léelo antes, si quieres](scripts/instalar-desde-github.sh)) hace esto:
+1. comprueba que tu Mac cumple los requisitos y que TermIA no está abierta;
+2. baja el `.zip` del último release y comprueba su suma SHA-256;
+3. copia `TermIA.app` a `/Applications` y la abre.
+
+Lo que baja `curl` no queda marcado como descargado de internet, así que macOS no pregunta al abrirla. El mismo comando sirve para actualizar.
+
+### Con el .dmg
+
+1. Baja `TermIA-<versión>-arm64.dmg` del [último release](https://github.com/slackwero/termia/releases/latest).
+2. Ábrelo y arrastra TermIA a Aplicaciones.
+3. Abre TermIA. macOS dice que no puede verificar al desarrollador: cierra el aviso.
+4. Ve a **Ajustes del Sistema › Privacidad y seguridad**. Abajo aparece «Se bloqueó TermIA…»: pulsa **Abrir de todas formas** y confirma. macOS lo recuerda para las próximas veces.
+
+Desde macOS 15, el clic derecho › Abrir ya no salta este aviso. Si el botón no aparece, puedes quitar la marca de descarga a mano:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/TermIA.app
+```
+
+### Desde el código
+
+Necesitas Node.js 22 o más nuevo y las Command Line Tools de Xcode (`xcode-select --install`), que compilan `node-pty`.
+
+```sh
+git clone https://github.com/slackwero/termia.git
+cd termia
 npm install
 npm run dist
 cp -R release/mac-arm64/TermIA.app /Applications/
 ```
 
-La app lleva una firma ad-hoc: abre sin problemas en la Mac donde se compiló. Para repartirla a otras personas hace falta firmarla con un Developer ID de Apple y notarizarla.
+La app compilada en tu Mac lleva una firma ad-hoc y abre sin avisos.
 
-Como una terminal suele tener permisos de privacidad de macOS (Acceso total al disco, por ejemplo), la app instalable apaga los fuses de Electron que permitirían a otro proceso usarla para correr su propio código: `RunAsNode`, `NODE_OPTIONS` y `--inspect`.
+### Desinstalar
 
-## Límites de uso de Claude
+Borra `/Applications/TermIA.app`. Tus ajustes, consolas guardadas y favoritas están en `~/Library/Application Support/TermIA/`. Los secretos de TermIA están en el Llavero, como ítems `termia:<nombre>`, y se listan con `termia-secreto lista` antes de desinstalar.
 
-Claude Code le pasa los límites de uso de tu plan a la statusline, y solo mientras hay una sesión abierta. Para que TermIA los vea, agrega esta línea a tu script de statusline (`$input` es la variable donde tu script guarda lo que recibe por la entrada estándar; el nombre depende de tu script):
+## Consolas y pestañas
 
-```sh
-case "$input" in *'"rate_limits"'*)
-  termia_dir="$HOME/Library/Application Support/TermIA"
-  { mkdir -p "$termia_dir" \
-    && printf '%s' "$input" > "$termia_dir/claude-statusline.json.$$" \
-    && mv "$termia_dir/claude-statusline.json.$$" "$termia_dir/claude-statusline.json"; } 2>/dev/null || true
-  ;;
-esac
+![La vista Consolas, con dos consolas agrupadas por proyecto, su rama y la consola activa](docs/capturas/consolas.png)
+
+- **Pestañas que se identifican solas:**
+  - Cada pestaña muestra `proyecto · lo que corre`, por ejemplo `termia · npm run dev`.
+  - Cada proyecto tiene su color, el mismo en todas sus pestañas. Dos proyectos abiertos a la vez no comparten color mientras alcancen los 8 de la paleta.
+  - Con doble clic le pones un nombre fijo.
+  - Cerrar la última pestaña (con la X, ⌘W o `exit`) cierra TermIA, salvo que lo cambies en Configuración. Si queda un archivo abierto en el editor, TermIA sigue con él.
+- **Marcas de comando:** una marca verde o naranja junto a cada comando, según cómo terminó. Al pasar el mouse muestra el código de salida y la duración.
+- **Historial de carpetas:**
+  - **Favoritas** (con su color) y **recientes**.
+  - Un clic abre una consola nueva en esa carpeta.
+  - ⌘ clic hace `cd` en la consola activa, o abre una consola nueva si está ocupada.
+  - Con clic derecho en una reciente, «Agregar a Favoritas» o «Abrir en esta consola».
+- **Confirmación** al cerrar una pestaña o salir de la app con comandos en curso.
+- **Una app como cualquier otra:** se abre desde el Dock o Spotlight, con el mismo PATH e idioma que una terminal normal.
+
+## Reabrir las consolas
+
+Al cerrar TermIA entera y volver a abrirla, vuelven las pestañas que había, en el mismo orden:
+
+- cada consola en su carpeta, con su nombre manual y fijada si lo estaba;
+- los archivos que estaban abiertos en el editor y la pestaña Configuración;
+- la pestaña activa sigue activa, y los colores de los proyectos vuelven iguales.
+
+**Claude Code se retoma solo.** Donde corría Claude al cerrar, la consola escribe `claude --resume <sesión>` en su primer prompt. La sesión de cada consola sale de los archivos de Claude Code (`~/.claude/sessions/`).
+
+**Lo que había en pantalla no se guarda,** porque puede traer secretos. Lo guardado vive en `consolas.json`. En Configuración › Al cerrar y abrir se apaga por separado reabrir las consolas y retomar Claude.
+
+## Sugerencias en línea
+
+Mientras escribes en una consola, aparece en texto tenue el resto probable del comando. Con el prompt vacío, justo después de un comando, aparece lo que suele venir después: `mkdir carpeta1` → `cd carpeta1`.
+
+```
+~/proyectos ❯ git com█mit -m "arreglo del login"      (lo tenue, después del cursor)
 ```
 
-Solo guarda cuando Claude Code manda los límites. Una sesión recién abierta no los trae hasta su primera respuesta y, si guardara igual, TermIA perdería el último dato al reiniciarse. Cada proceso usa su propio archivo temporal, así que dos sesiones de Claude Code no se pisan, y si algo falla tu statusline sigue igual.
-
-Si llega un archivo sin alguna ventana, TermIA conserva lo último que sabía de ella. Cuando pasa la hora de reinicio de una ventana, la muestra en 0 % sin esperar un dato nuevo.
-
-TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
-
-## Configuración
-
-⌘, (menú TermIA › Ajustes…) o el engranaje al pie de la barra de actividad abren la pestaña **Configuración**, o activan la que ya está. Cada ajuste se aplica al instante, también en las consolas abiertas, y se guarda en `ajustes.json` dentro de `~/Library/Application Support/TermIA/` (solo lo que cambiaste; «Restablecer» vuelve al valor de siempre).
-
-- **Barra superior:** los límites de Claude con barra y número, solo el número u ocultos; la música, con Spotify y YouTube Music por separado. Apagadas, TermIA no consulta esas apps.
-- **Al cerrar y abrir:** si cerrar la última pestaña cierra TermIA o abre una consola nueva en `~`, y si TermIA se abre al iniciar sesión en la Mac (también se cambia en Ajustes del Sistema).
-- **Terminal:** tamaño de letra (10 a 24), interlineado (1,0 a 2,0), cursor que parpadea y líneas que se guardan hacia arriba (1.000 a 100.000).
-- **Avisos de Claude:** la notificación de macOS, su sonido y el número en el Dock, cada uno por separado. El aviso en la pestaña sigue siempre.
-- **Otros:** los atajos en la barra del editor y el ícono en la barra de menú de macOS.
-
-Un `ajustes.json` dañado no impide abrir TermIA: lo que no se entiende vuelve a su valor de siempre.
-
-## Música
-
-Si Spotify o YouTube Music (la app que se instala desde music.youtube.com con Chrome) están abiertos con una canción, la barra superior muestra ⏮ ⏯ ⏭, el nombre y la barra del tiempo. Un clic en la barra salta ahí, el círculo se arrastra (la canción salta al soltar) y, con la barra enfocada, ← y → mueven 5 s. Si el nombre no cabe, se desplaza solo, salvo con «Reducir movimiento» de macOS. En una ventana angosta se esconden primero los tiempos, después la barra y después el nombre. Si ninguna de las dos está abierta, no se muestra nada: TermIA nunca las abre.
-
-- **Spotify** se lee y se controla con AppleScript. La primera vez macOS pide permiso («TermIA quiere controlar Spotify»). Si lo niegas, la barra dice «Spotify sin permiso», y un clic abre Ajustes del Sistema › Privacidad y seguridad › Automatización.
-- **YouTube Music** se lee del "Ahora suena" de macOS con [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), que viene en `vendor/` (ver `vendor/mediaremote-adapter/ORIGEN.md`) y se compila con `npm run build`. Ese "Ahora suena" lo comparten todas las apps, así que los botones de YouTube Music solo actúan si es YouTube Music lo que macOS tiene como "Ahora suena". Si es otra app (un video, una llamada), quedan desactivados y lo explican. Con YouTube Music en pausa, la barra del tiempo no se mueve.
-- **Solo esas dos apps:** un video en una pestaña de Chrome, Safari o Apple Music no aparecen.
-
-## Integración de shell
-
-Para saber en qué carpeta está cada consola y qué comando corre, TermIA arranca zsh con su propia carpeta de configuración (`resources/shell/zsh`). Esa carpeta carga tus archivos (`.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`) sin modificarlos y agrega marcas estándar (OSC 133, OSC 7) al prompt. Tu historial sigue en `~/.zsh_history`. Las marcas llevan un código propio de cada consola (nonce) para que un programa no pueda imitarlas; ese código llega a la shell por un archivo de un solo uso que ella borra al arrancar, no por el entorno, así que `ps -E` no lo muestra.
-
-Con otra shell, TermIA funciona igual, pero las pestañas usan el nombre del proceso en vez del proyecto.
-
-## Secretos
-
-Para probar un script que necesita un token, por ejemplo `GITLAB_TOKEN`, no hace falta escribir `export GITLAB_TOKEN=…`: esa línea quedaría en tu historial con el token a la vista. TermIA guarda el token en el Llavero de macOS y lo carga solo en la consola donde lo pides.
-
-```sh
-termia-secreto guardar gitlab GITLAB_TOKEN   # security te pide el valor, sin mostrarlo
-termia-secreto cargar gitlab                 # exporta GITLAB_TOKEN en esta consola
-termia-secreto descargar                     # lo quita (o: descargar gitlab)
-termia-secreto lista                         # qué secretos de TermIA hay en el Llavero
-termia-secreto borrar gitlab                 # lo borra del Llavero, con confirmación
-```
-
-- **Una consola a la vez.** El secreto vale en la consola donde lo cargaste y en los programas que lances desde ella. Las otras consolas no lo tienen, y al cerrar la consola desaparece.
-- **Hasta 32 secretos por consola.** Con más, la llave de la pestaña dejaría de actualizarse, así que `cargar` se niega y te dice qué descargar.
-- **La llave de la pestaña.** Mientras haya secretos cargados, la pestaña muestra una llave con sus nombres (nunca el valor). Desde ella se descargan.
-- **El valor no pasa por TermIA.** Va de `/usr/bin/security` a la shell. Cada secreto es una contraseña genérica del llavero de sesión, con el servicio `termia:<nombre>` y la variable como cuenta. Si creas el ítem a mano en Acceso a Llaveros, la primera lectura puede pedirte permiso.
-- **Historial sin secretos.** En las consolas de TermIA, una línea con pinta de token (`glpat-…`, `ghp_…`, `sk-ant-…`, `sk-proj-…`, `AKIA…`/`ASIA…`, `npm_…`, `hf_…`, `AIza…`, `Bearer <token>`, `PRIVATE-TOKEN: <token>`, o una asignación como `export ALGO_TOKEN=valor` o `ALGO_TOKEN+=valor`) se ejecuta igual, pero no se guarda en `~/.zsh_history`, y a la interfaz (título de la pestaña, «Explicar») le llega como `[línea oculta]`. Nombres como `MAX_TOKENS` o `tokenizer` no cuentan: la palabra `TOKEN`, `SECRET`, `PASSWORD` o `API_KEY` debe estar completa en el nombre. **Límite:** el filtro actúa sobre el historial de zsh. Herramientas como atuin o zsh-histdb guardan el historial por su cuenta y este filtro no las cubre.
-- **Claude Code corre sin tus secretos.** Si abres `claude` en una consola con secretos, ese comando arranca sin ellos y la consola los recupera al volver al prompt. Para cambiar la lista de programas, define `termia_sin_secretos=(claude otro)` en tu `.zshrc`, o `termia_sin_secretos=()` para desactivarlo. Es una protección de buena fe: no ve un `claude` que lance un script o una función tuya. Y mientras un programa corre con el secreto en su entorno, otro proceso tuyo podría leerlo con `ps -E`, como pasa con cualquier variable de entorno. Tampoco impide que un programa lea el Llavero directo: el ítem confía en `/usr/bin/security`, así que cualquier programa tuyo, Claude Code incluido, puede pedirle a `security` un ítem `termia:<nombre>` sin que macOS pregunte.
-
-## Avisos de Claude Code
-
-Si corres Claude Code en varias consolas, la pestaña de cada una muestra en qué está:
-
-- **Punto ámbar:** te necesita. Pide permiso, te hace una pregunta o necesita que inicies sesión.
-- **Punto verde:** terminó, y todavía no miraste esa consola.
-- **Punto rojo:** terminó con un error.
-- **Punto gris tenue:** está trabajando.
-
-Si Claude te necesita, termina o falla en una consola que no tienes a la vista, porque estás en otra pestaña o en otra app, TermIA muestra una notificación de macOS con sonido. Un clic en ella te lleva a esa consola. El ícono del Dock muestra cuántas consolas te esperan. La pestaña también usa el título de la sesión de Claude como nombre.
-
-TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su estado a la terminal: no instala hooks ni toca `~/.claude`. Algunas cosas que conviene saber:
-
-- `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` lo apaga.
-- Dentro de tmux, Claude Code no informa su estado.
-- La primera notificación puede pedirte permiso a macOS. El número del Dock usa ese mismo permiso: si lo niegas, tampoco aparece.
-- Hay un máximo de una notificación cada 5 segundos por consola y 6 por minuto en total.
+- **Aceptar:**
+  - **Tab** acepta la sugerencia si hay una a la vista; si no, completa como siempre;
+  - **→ y Fin** también la aceptan, con el cursor al final de la línea;
+  - aceptar solo pone el texto: **nunca ejecuta**. Enter corre solo lo que escribiste.
+- **De dónde sale:**
+  - **del historial de zsh:** qué vino después de cada comando, también reusando su argumento (`mkdir <x>` → `cd <x>`). Un par se usa solo si apareció al menos 2 veces; gana el más frecuente;
+  - **de reglas fijas de respaldo:** `mkdir`, `git clone`, `python -m venv` y `git switch -c`;
+  - **mientras escribes,** de la línea más reciente del historial que empieza igual.
+- **Nunca un secreto:** no se aprende ni se sugiere una línea con pinta de token (ver [Secretos](#secretos)), ni líneas de varias líneas.
+- Las consolas de TermIA escriben el historial al momento (`INC_APPEND_HISTORY`), así lo de una consola sirve en las otras. La flecha ↑ no cambia.
+- Todo corre dentro de zsh, sin red ni Claude. Se apaga en Configuración › Terminal › Sugerencias en línea.
 
 ## Barra de actividad
 
@@ -138,11 +147,14 @@ Bajo la consola activa hay una barra de estado con:
 - los **cambios** (un punto con el total; al pasar el mouse se ven los preparados, los sin preparar y los sin seguimiento);
 - **adelante y atrás** contra la remota (`↑N`, `↓N`);
 - la **operación en curso** (rebase con su paso, merge, cherry-pick, revert o bisect) y los **conflictos** sin resolver;
+- el **pipeline de la rama** y su MR, si el repo está en gitlab.com y conectaste la vista GitLab;
 - la carpeta actual y el resultado del **último comando**, con su código de salida y duración.
 
 TermIA consulta `git status` fuera de la interfaz, con un tiempo límite de 3 s y sin tomar bloqueos opcionales ni ejecutar el monitor de archivos de un repo ajeno. Si en un repo enorme vence el tiempo, muestra solo la rama, con la marca «estado incompleto» (sin cambios ni remota, que en ese caso se desconocen), y no vuelve a consultarlo durante 60 s. Se actualiza en cada prompt, al activar una pestaña y al volver a la ventana, y mientras la ventana tiene el foco, cada 5 s.
 
 ## Panel de herramientas
+
+![El panel de herramientas con el explorador del proyecto y un archivo abierto en el editor](docs/capturas/editor.png)
 
 Un panel entre la barra lateral y la consola, con un **Explorador** y una **Búsqueda** del proyecto de la pestaña activa, y un editor en pestañas junto a las consolas. Se abre y se cierra con el botón de herramientas de la barra superior o con ⌥⌘B (Ver, Panel de herramientas). Su ancho se cambia arrastrando su borde (o con las flechas, con el borde enfocado), TermIA lo recuerda y un doble clic en el borde vuelve al ancho inicial.
 
@@ -179,45 +191,49 @@ Cuando un comando sale con un código distinto de 0 (salvo 130, Ctrl-C), la barr
 - Una explicación a la vez, con un tiempo límite de 120 s y un botón para cancelar. Al salir de la app se mata el proceso.
 - Si `claude` no está en el PATH de tu shell de login, el panel lo dice.
 
+## Avisos de Claude Code
+
+Si corres Claude Code en varias consolas, la pestaña de cada una muestra en qué está:
+
+- **Punto ámbar:** te necesita. Pide permiso, te hace una pregunta o necesita que inicies sesión.
+- **Punto verde:** terminó, y todavía no miraste esa consola.
+- **Punto rojo:** terminó con un error.
+- **Punto gris tenue:** está trabajando.
+
+Si Claude te necesita, termina o falla en una consola que no tienes a la vista, porque estás en otra pestaña o en otra app, TermIA muestra una notificación de macOS con sonido. Un clic en ella te lleva a esa consola. El ícono del Dock muestra cuántas consolas te esperan. La pestaña también usa el título de la sesión de Claude como nombre.
+
+TermIA usa el protocolo con el que Claude Code 2.1.295 o posterior informa su estado a la terminal: no instala hooks ni toca `~/.claude`. Algunas cosas que conviene saber:
+
+- `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` lo apaga.
+- Dentro de tmux, Claude Code no informa su estado.
+- La primera notificación puede pedirte permiso a macOS. El número del Dock usa ese mismo permiso: si lo niegas, tampoco aparece.
+- Hay un máximo de una notificación cada 5 segundos por consola y 6 por minuto en total.
+
 ## Sesiones de Claude Code
 
 La vista lista las sesiones del proyecto de la consola activa, de la más reciente a la más antigua, con su título, hace cuánto se usó, la rama y la carpeta. Un interruptor muestra las de todos los proyectos. Un clic abre una consola nueva en la carpeta de la sesión y, cuando aparece el primer prompt, escribe `claude --resume <id>`.
 
 Se leen de `~/.claude/projects/`, solo el final de cada `.jsonl` (y el principio si falta el título), así que no pesan las sesiones largas. Una línea cortada porque la sesión se está escribiendo se ignora. Se muestran hasta 50 por proyecto y 100 en total.
 
-## Sistema y barra de menú
+## Límites de uso de Claude
 
-La vista **Sistema** tiene:
+Claude Code le pasa los límites de uso de tu plan a la statusline, y solo mientras hay una sesión abierta. Para que TermIA los vea, agrega esta línea a tu script de statusline (`$input` es la variable donde tu script guarda lo que recibe por la entrada estándar; el nombre depende de tu script):
 
-- **Mantener la Mac despierta:** un interruptor que lanza su propio `caffeinate -dims -w <pid de TermIA>`. Si TermIA termina o se cae, el `caffeinate` se apaga solo.
-- **Quién más la mantiene despierta:** lee `pmset -g assertions` y muestra cada proceso, qué impide y desde cuándo. Para los `caffeinate` dice quién los lanzó. Solo los huérfanos (su padre es launchd) tienen el botón **Terminar**, con confirmación: así no se toca el de Claude Code ni el de otros programas.
-- **Servicios propios**, definidos en `config.json`: estado (se consulta cada 30 s mientras la ventana tiene el foco, y se vuelve a leer `config.json` al abrir la vista), encender, apagar y un botón Detalle que muestra lo que imprime el comando. Cada acción tiene un tiempo límite y, si vence, se mata el grupo de procesos completo.
+```sh
+case "$input" in *'"rate_limits"'*)
+  termia_dir="$HOME/Library/Application Support/TermIA"
+  { mkdir -p "$termia_dir" \
+    && printf '%s' "$input" > "$termia_dir/claude-statusline.json.$$" \
+    && mv "$termia_dir/claude-statusline.json.$$" "$termia_dir/claude-statusline.json"; } 2>/dev/null || true
+  ;;
+esac
+```
 
-El **ícono de la barra de menú** de macOS muestra el porcentaje de la ventana de 5 h de Claude. Su menú tiene los límites de Claude, el interruptor de la Mac despierta, cuántos otros programas la mantienen despierta, los servicios con su estado y las opciones Abrir TermIA y Salir. El ícono vive mientras vive la app: cerrar la ventana no la deja en segundo plano.
+Solo guarda cuando Claude Code manda los límites. Una sesión recién abierta no los trae hasta su primera respuesta y, si guardara igual, TermIA perdería el último dato al reiniciarse. Cada proceso usa su propio archivo temporal, así que dos sesiones de Claude Code no se pisan, y si algo falla tu statusline sigue igual.
 
-## Puertos
+Si llega un archivo sin alguna ventana, TermIA conserva lo último que sabía de ella. Cuando pasa la hora de reinicio de una ventana, la muestra en 0 % sin esperar un dato nuevo.
 
-La vista tiene tres secciones, de lo que más importa a lo que menos:
-
-- **Router** (si configuras `puertos.reenvio` en `config.json`): lo que está expuesto a internet. Las reglas se leen una sola vez, al abrir la vista por primera vez, porque el comando tarda varios segundos y entra al router; después se muestra esa lectura con su hora y **Volver a leer** la repite. Cada regla dice si apunta a **esta Mac** o a **otro equipo** y, si apunta aquí, si algo escucha en su puerto interno. Las protegidas llevan un candado y TermIA nunca les ofrece cerrar; las demás tienen **Cerrar**, con confirmación.
-- **Tuyos:** lo que lanzaste. Lo que corre en una consola de TermIA (un clic lleva a la consola), lo que lanzaste desde cualquier terminal y tus contenedores de Docker, con su nombre y su imagen.
-- **Apps** y **macOS**, plegadas, con un resumen de nombres: programas instalados (Claude Code, tu editor, el cliente de Google Drive…) y servicios de macOS como el Receptor AirPlay.
-
-Cada puerto dice dónde escucha: **visible en tu red** (todas las interfaces), **solo esta Mac** o una dirección concreta. Los puertos se leen con `lsof` cada 5 s mientras la vista está abierta y la ventana tiene el foco; en cada lectura, si algún puerto lo escucha el backend de Docker, también corre `docker ps` (así que `docker ps` corre cada 5 s mientras la vista está abierta y haya puertos de Docker).
-
-Cada fila tiene a lo más una acción, siempre con confirmación:
-
-| Sección | Acción |
-|---|---|
-| Tuyos (consola o terminal) y Apps | **Terminar** el proceso |
-| Tuyos (Docker) | **Detener** el contenedor (`docker stop`) |
-| macOS | ninguna |
-
-TermIA nunca ofrece terminar el backend de Docker: escucha por todos los contenedores, y terminarlo los apagaría a todos. Si `docker` no está o no responde, esos puertos quedan en Apps como «Docker», sin acción. Un contenedor creado con `--link` se muestra y se detiene por su nombre propio, no por sus alias. **Terminar** vuelve a leer los puertos antes de mandar la señal y se niega si ese PID ya no es el proceso del puerto que viste (el sistema reutiliza los PID).
-
-**Abrir un puerto en el router.** Escribes el número en **Abrir un puerto**. La confirmación ("Esto expone el puerto N de esta Mac a internet") dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac y el router no le va a llegar sin un relé. Si una regla protegida cubre el puerto, TermIA lo dice y no lo abre. Al terminar se muestra la salida del comando y, si trae una URL, un botón para copiarla; esa salida se conserva al salir de la vista y volver, hasta la siguiente lectura. Si la lectura previa de las reglas falla, el error dice que el puerto no se abrió.
-
-El comando `listar` debe imprimir una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual. A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
+TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline.
 
 ## GitLab
 
@@ -260,6 +276,86 @@ Si te cambias de vista mientras esperas la autorización en el navegador, al vol
 
 **Respaldo con un token personal.** Sin conexión OAuth, si guardaste un token con `termia-secreto guardar gitlab GITLAB_TOKEN` (basta `read_api`), la vista lo usa y ofrece **Conectar con OAuth**.
 
+## Puertos
+
+La vista tiene tres secciones, de lo que más importa a lo que menos:
+
+- **Router** (si configuras `puertos.reenvio` en `config.json`): lo que está expuesto a internet. Las reglas se leen una sola vez, al abrir la vista por primera vez, porque el comando tarda varios segundos y entra al router; después se muestra esa lectura con su hora y **Volver a leer** la repite. Cada regla dice si apunta a **esta Mac** o a **otro equipo** y, si apunta aquí, si algo escucha en su puerto interno. Las protegidas llevan un candado y TermIA nunca les ofrece cerrar; las demás tienen **Cerrar**, con confirmación.
+- **Tuyos:** lo que lanzaste. Lo que corre en una consola de TermIA (un clic lleva a la consola), lo que lanzaste desde cualquier terminal y tus contenedores de Docker, con su nombre y su imagen.
+- **Apps** y **macOS**, plegadas, con un resumen de nombres: programas instalados (Claude Code, tu editor, el cliente de Google Drive…) y servicios de macOS como el Receptor AirPlay.
+
+Cada puerto dice dónde escucha: **visible en tu red** (todas las interfaces), **solo esta Mac** o una dirección concreta. Los puertos se leen con `lsof` cada 5 s mientras la vista está abierta y la ventana tiene el foco; en cada lectura, si algún puerto lo escucha el backend de Docker, también corre `docker ps` (así que `docker ps` corre cada 5 s mientras la vista está abierta y haya puertos de Docker).
+
+Cada fila tiene a lo más una acción, siempre con confirmación:
+
+| Sección | Acción |
+|---|---|
+| Tuyos (consola o terminal) y Apps | **Terminar** el proceso |
+| Tuyos (Docker) | **Detener** el contenedor (`docker stop`) |
+| macOS | ninguna |
+
+TermIA nunca ofrece terminar el backend de Docker: escucha por todos los contenedores, y terminarlo los apagaría a todos. Si `docker` no está o no responde, esos puertos quedan en Apps como «Docker», sin acción. Un contenedor creado con `--link` se muestra y se detiene por su nombre propio, no por sus alias. **Terminar** vuelve a leer los puertos antes de mandar la señal y se niega si ese PID ya no es el proceso del puerto que viste (el sistema reutiliza los PID).
+
+**Abrir un puerto en el router.** Escribes el número en **Abrir un puerto**. La confirmación ("Esto expone el puerto N de esta Mac a internet") dice qué escucha hoy en ese puerto, o que nada escucha, o que escucha solo en esta Mac y el router no le va a llegar sin un relé. Si una regla protegida cubre el puerto, TermIA lo dice y no lo abre. Al terminar se muestra la salida del comando y, si trae una URL, un botón para copiarla; esa salida se conserva al salir de la vista y volver, hasta la siguiente lectura. Si la lectura previa de las reglas falla, el error dice que el puerto no se abrió.
+
+El comando `listar` debe imprimir una regla por línea, con el formato `ON|OFF <protocolo> <externo> -> <ip>:<interno> <nombre>` y `[protegida]` al final si corresponde. Las líneas que no siguen ese formato se muestran tal cual. A `abrir` y `cerrar` solo se les pasa un número de puerto ya validado, nunca texto libre. Si `puertos.reenvio` de `config.json` tiene un error, la vista lo muestra en lugar de parecer que simplemente no está configurado.
+
+## Sistema y barra de menú
+
+La vista **Sistema** tiene:
+
+- **Mantener la Mac despierta:** un interruptor que lanza su propio `caffeinate -dims -w <pid de TermIA>`. Si TermIA termina o se cae, el `caffeinate` se apaga solo.
+- **Quién más la mantiene despierta:** lee `pmset -g assertions` y muestra cada proceso, qué impide y desde cuándo. Para los `caffeinate` dice quién los lanzó. Solo los huérfanos (su padre es launchd) tienen el botón **Terminar**, con confirmación: así no se toca el de Claude Code ni el de otros programas.
+- **Servicios propios**, definidos en `config.json`: estado (se consulta cada 30 s mientras la ventana tiene el foco, y se vuelve a leer `config.json` al abrir la vista), encender, apagar y un botón Detalle que muestra lo que imprime el comando. Cada acción tiene un tiempo límite y, si vence, se mata el grupo de procesos completo.
+
+El **ícono de la barra de menú** de macOS muestra el porcentaje de la ventana de 5 h de Claude. Su menú tiene los límites de Claude, el interruptor de la Mac despierta, cuántos otros programas la mantienen despierta, los servicios con su estado y las opciones Abrir TermIA y Salir. El ícono vive mientras vive la app: cerrar la ventana no la deja en segundo plano.
+
+## Música
+
+Si Spotify o YouTube Music (la app que se instala desde music.youtube.com con Chrome) están abiertos con una canción, la barra superior muestra ⏮ ⏯ ⏭, el nombre y la barra del tiempo. Un clic en la barra salta ahí, el círculo se arrastra (la canción salta al soltar) y, con la barra enfocada, ← y → mueven 5 s. Si el nombre no cabe, se desplaza solo, salvo con «Reducir movimiento» de macOS. En una ventana angosta se esconden primero los tiempos, después la barra y después el nombre. Si ninguna de las dos está abierta, no se muestra nada: TermIA nunca las abre.
+
+- **Spotify** se lee y se controla con AppleScript. La primera vez macOS pide permiso («TermIA quiere controlar Spotify»). Si lo niegas, la barra dice «Spotify sin permiso», y un clic abre Ajustes del Sistema › Privacidad y seguridad › Automatización.
+- **YouTube Music** se lee del "Ahora suena" de macOS con [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), que viene en `vendor/` (ver `vendor/mediaremote-adapter/ORIGEN.md`) y se compila con `npm run build`. Ese "Ahora suena" lo comparten todas las apps, así que los botones de YouTube Music solo actúan si es YouTube Music lo que macOS tiene como "Ahora suena". Si es otra app (un video, una llamada), quedan desactivados y lo explican. Con YouTube Music en pausa, la barra del tiempo no se mueve.
+- **Solo esas dos apps:** un video en una pestaña de Chrome, Safari o Apple Music no aparecen.
+
+## Secretos
+
+Para probar un script que necesita un token, por ejemplo `GITLAB_TOKEN`, no hace falta escribir `export GITLAB_TOKEN=…`: esa línea quedaría en tu historial con el token a la vista. TermIA guarda el token en el Llavero de macOS y lo carga solo en la consola donde lo pides.
+
+```sh
+termia-secreto guardar gitlab GITLAB_TOKEN   # security te pide el valor, sin mostrarlo
+termia-secreto cargar gitlab                 # exporta GITLAB_TOKEN en esta consola
+termia-secreto descargar                     # lo quita (o: descargar gitlab)
+termia-secreto lista                         # qué secretos de TermIA hay en el Llavero
+termia-secreto borrar gitlab                 # lo borra del Llavero, con confirmación
+```
+
+- **Una consola a la vez.** El secreto vale en la consola donde lo cargaste y en los programas que lances desde ella. Las otras consolas no lo tienen, y al cerrar la consola desaparece.
+- **Hasta 32 secretos por consola.** Con más, la llave de la pestaña dejaría de actualizarse, así que `cargar` se niega y te dice qué descargar.
+- **La llave de la pestaña.** Mientras haya secretos cargados, la pestaña muestra una llave con sus nombres (nunca el valor). Desde ella se descargan.
+- **El valor no pasa por TermIA.** Va de `/usr/bin/security` a la shell. Cada secreto es una contraseña genérica del llavero de sesión, con el servicio `termia:<nombre>` y la variable como cuenta. Si creas el ítem a mano en Acceso a Llaveros, la primera lectura puede pedirte permiso.
+- **Historial sin secretos.** En las consolas de TermIA, una línea con pinta de token (`glpat-…`, `ghp_…`, `sk-ant-…`, `sk-proj-…`, `AKIA…`/`ASIA…`, `npm_…`, `hf_…`, `AIza…`, `Bearer <token>`, `PRIVATE-TOKEN: <token>`, o una asignación como `export ALGO_TOKEN=valor` o `ALGO_TOKEN+=valor`) se ejecuta igual, pero no se guarda en `~/.zsh_history`, y a la interfaz (título de la pestaña, «Explicar») le llega como `[línea oculta]`. Nombres como `MAX_TOKENS` o `tokenizer` no cuentan: la palabra `TOKEN`, `SECRET`, `PASSWORD` o `API_KEY` debe estar completa en el nombre. **Límite:** el filtro actúa sobre el historial de zsh. Herramientas como atuin o zsh-histdb guardan el historial por su cuenta y este filtro no las cubre.
+- **Claude Code corre sin tus secretos.** Si abres `claude` en una consola con secretos, ese comando arranca sin ellos y la consola los recupera al volver al prompt. Para cambiar la lista de programas, define `termia_sin_secretos=(claude otro)` en tu `.zshrc`, o `termia_sin_secretos=()` para desactivarlo. Es una protección de buena fe: no ve un `claude` que lance un script o una función tuya. Y mientras un programa corre con el secreto en su entorno, otro proceso tuyo podría leerlo con `ps -E`, como pasa con cualquier variable de entorno. Tampoco impide que un programa lea el Llavero directo: el ítem confía en `/usr/bin/security`, así que cualquier programa tuyo, Claude Code incluido, puede pedirle a `security` un ítem `termia:<nombre>` sin que macOS pregunte.
+
+## Integración de shell
+
+Para saber en qué carpeta está cada consola y qué comando corre, TermIA arranca zsh con su propia carpeta de configuración (`resources/shell/zsh`). Esa carpeta carga tus archivos (`.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`) sin modificarlos y agrega marcas estándar (OSC 133, OSC 7) al prompt. Tu historial sigue en `~/.zsh_history`. Las marcas llevan un código propio de cada consola (nonce) para que un programa no pueda imitarlas; ese código llega a la shell por un archivo de un solo uso que ella borra al arrancar, no por el entorno, así que `ps -E` no lo muestra.
+
+Con otra shell, TermIA funciona igual, pero las pestañas usan el nombre del proceso en vez del proyecto.
+
+## Configuración
+
+⌘, (menú TermIA › Ajustes…) o el engranaje al pie de la barra de actividad abren la pestaña **Configuración**, o activan la que ya está. Cada ajuste se aplica al instante, también en las consolas abiertas, y se guarda en `ajustes.json` dentro de `~/Library/Application Support/TermIA/` (solo lo que cambiaste; «Restablecer» vuelve al valor de siempre).
+
+- **Barra superior:** los límites de Claude con barra y número, solo el número u ocultos; la música, con Spotify y YouTube Music por separado. Apagadas, TermIA no consulta esas apps.
+- **Al cerrar y abrir:** si cerrar la última pestaña cierra TermIA o abre una consola nueva en `~`, si TermIA se abre al iniciar sesión en la Mac (también se cambia en Ajustes del Sistema), y si se reabren las consolas y se retoma Claude.
+- **Terminal:** tamaño de letra (10 a 24), interlineado (1,0 a 2,0), cursor que parpadea, sugerencias en línea y líneas que se guardan hacia arriba (1.000 a 100.000).
+- **Avisos de Claude:** la notificación de macOS, su sonido y el número en el Dock, cada uno por separado. El aviso en la pestaña sigue siempre.
+- **GitLab:** el aviso cuando termina un pipeline.
+- **Otros:** los atajos en la barra del editor y el ícono en la barra de menú de macOS.
+
+Un `ajustes.json` dañado no impide abrir TermIA: lo que no se entiende vuelve a su valor de siempre.
+
 ## config.json
 
 Lo que depende de tus herramientas personales (servicios propios, reenvío de puertos, la aplicación OAuth de GitLab) se configura en `config.json`, dentro de `~/Library/Application Support/TermIA/`. Está fuera del repo. Si no existe o tiene errores, las vistas que lo usan explican cómo configurarlas y el resto de la app sigue igual. Se vuelve a leer cada vez que abres una vista que lo usa, así que no hace falta reiniciar.
@@ -293,6 +389,17 @@ Lo que depende de tus herramientas personales (servicios propios, reenvío de pu
 - `gitlab.aplicacion` es el Application ID de tu aplicación OAuth de gitlab.com y `gitlab.secreto`, el nombre del ítem del Llavero del token personal de respaldo (por omisión, `gitlab`).
 - Las pruebas nunca llaman a `claude`, GitLab, Docker ni al router reales: usan falsos.
 
+## Privacidad y seguridad
+
+- **Nada sale de tu Mac sin que lo pidas:**
+  - **Explicar** manda la salida a Claude Code, con los secretos ocultos;
+  - **GitLab** solo habla con gitlab.com;
+  - la **música** consulta apps locales.
+- **Tus tokens viven en el Llavero de macOS,** nunca en archivos. El de GitLab solo va a gitlab.com y nunca llega a la interfaz.
+- **Las conversaciones de Claude Code** se leen solo en local, para los avisos, las sesiones y los repos de la vista GitLab. Nunca se guarda ni se manda su contenido.
+- **La app instalable apaga los fuses de Electron** que permitirían a otro proceso usarla para correr su propio código (`RunAsNode`, `NODE_OPTIONS` y `--inspect`). Una terminal suele tener permisos de privacidad de macOS (Acceso total al disco, por ejemplo).
+- **Lo que TermIA guarda** está en `~/Library/Application Support/TermIA/`: ajustes, consolas, favoritas, colores y seguimiento de GitLab.
+
 ## Desarrollo
 
 ```sh
@@ -302,7 +409,16 @@ npm test                  # pruebas unitarias
 npm run test:integration  # zsh y node-pty reales, dentro de Electron
 npm run test:e2e          # la app compilada, con Playwright
 npm run test:packaged     # la app empaquetada (después de npm run dist)
+npm run instalar          # compila, corre las pruebas empaquetadas e instala en /Applications
 ```
+
+Para publicar una versión, sube la versión en `package.json`, escribe `docs/releases/<versión>.md`, haz push de `main` y corre `npm run publicar`. Ese comando:
+- compila y empaqueta el `.dmg` y el `.zip`;
+- corre las pruebas empaquetadas;
+- calcula las sumas SHA-256;
+- y crea el release con `gh`.
+
+Las capturas de este README se rehacen, con datos inventados, con `npm run build && npx playwright test -c playwright.capturas.config.ts`.
 
 ## Stack
 
@@ -310,4 +426,4 @@ Electron + TypeScript + React + [xterm.js](https://xtermjs.org/) + [node-pty](ht
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). El software de terceros que va dentro de la app, con sus licencias, está en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

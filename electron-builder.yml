@@ -42,13 +42,20 @@ electronFuses:
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
 mac:
+  # dir para las pruebas empaquetadas; dmg para instalar a mano; zip para el
+  # instalador de un comando (scripts/instalar-desde-github.sh).
   target:
     - target: dir
       arch: arm64
     - target: dmg
       arch: arm64
+    - target: zip
+      arch: arm64
+  artifactName: ${productName}-${version}-${arch}.${ext}
   category: public.app-category.developer-tools
-  # Firma ad-hoc: sirve para usarla en esta Mac. Repartirla exige Developer ID.
+  # Firma ad-hoc: TermIA no se firma con un Developer ID de Apple ni se notariza.
+  # Por eso el README explica «Abrir de todas formas» para el .dmg, y el
+  # instalador de un comando baja con curl, que no marca la descarga.
   # En electron-builder 26, la identidad va en mac.identity (mac.sign es una función propia).
   identity: '-'
   # macOS lo muestra al pedir permiso para controlar Spotify.
