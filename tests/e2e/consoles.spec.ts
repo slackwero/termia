@@ -150,6 +150,10 @@ test('un enlace OSC 8 se abre en el navegador', async () => {
       opened.push(url)
     }
   })
+  // El primer prompt, antes de escribir: si las letras llegan antes, zsh las
+  // muestra delante del prompt, esa fila queda partida en dos y xterm.js no
+  // reconoce el enlace de más abajo al pasar el mouse.
+  await expect(win.locator(ACTIVE_ROWS)).toContainText(/%\s*$/)
   await typeInConsole(win, "printf '\\e]8;;https://example.com/termia\\e\\\\enlace-termia\\e]8;;\\e\\\\\\n'\n")
   // La fila de salida es la que dice solo "enlace-termia" (la del comando también lo nombra).
   const row = win.locator(`${ACTIVE_ROWS} > div`).filter({ hasText: /^\s*enlace-termia\s*$/ })
