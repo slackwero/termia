@@ -60,7 +60,22 @@ function world(w: Partial<World> = {}) {
       const nodes = state.findings[Number(vars.iid)]
       return json({ data: { project: { pipeline: nodes === null || nodes === undefined ? null : { securityReportFindings: { nodes } } } } })
     }
-    if (p === '/projects/7/merge_requests') return json(u.searchParams.get('state') === 'merged' ? state.merged : state.open)
+    if (p === '/projects/7/merge_requests') {
+      if (u.searchParams.get('state') === 'merged') return json(state.merged)
+      // Como GitLab: aplica los filtros y corta en per_page.
+      const q = u.searchParams
+      const users = (m: unknown, k: 'author' | 'assignees'): string[] => {
+        const v = (m as Record<string, unknown>)[k]
+        return (Array.isArray(v) ? v : [v]).map((x) => (x as { username?: string } | undefined)?.username ?? '')
+      }
+      const list = (state.open as Array<Record<string, unknown>>).filter(
+        (m) =>
+          (!q.get('author_username') || users(m, 'author').includes(q.get('author_username')!)) &&
+          (!q.get('assignee_username') || users(m, 'assignees').includes(q.get('assignee_username')!)) &&
+          (!q.get('source_branch') || m.source_branch === q.get('source_branch'))
+      )
+      return json(list.slice(0, Number(q.get('per_page') ?? 20)))
+    }
     let m = /^\/projects\/7\/merge_requests\/(\d+)\/pipelines$/.exec(p)
     if (m) return json(state.mrPipes[Number(m[1])] ?? [])
     if (p === '/projects/7/pipelines') {
@@ -93,6 +108,14 @@ describe('RepoActivity', () => {
     expect(block.mrs.map((m) => m.iid)).toEqual([1, 2, 4])
     expect(block.branchMr).toBe(4)
     expect(block).toMatchObject({ projectPath: 'grupo/api-pagos', projectId: 7, name: 'api-pagos', origin: 'folder', clone: '/u/api-pagos', branch: 'dev', error: null, deferred: false, missing: false })
+  })
+
+  it('un MR propio aparece aunque el proyecto tenga muchos MRs abiertos de otros', async () => {
+    const others = Array.from({ length: 60 }, (_, i) => mr(100 + i, { author: { username: 'otra' } }))
+    const { api } = world({ open: [...others, mr(1), mr(2, { author: { username: 'otra' }, assignees: [{ username: 'yo' }] }), mr(3, { author: { username: 'otra' }, source_branch: 'dev' })] })
+    const block = await new RepoActivity({ now: () => T0 }).load(api, 'yo', REPO, PROJECT)
+    expect(block.mrs.map((m) => m.iid).sort()).toEqual([1, 2, 3])
+    expect(block.branchMr).toBe(3)
   })
 
   it('cada MR lleva su pipeline y su estado', async () => {
@@ -193,7 +216,7 @@ describe('RepoActivity', () => {
     const { api, calls, state } = world({ mine: [pipe(1, 'running', 'a')], pipes: { 1: pipe(1, 'success', 'a') }, jobs: { 1: [] } })
     const activity = new RepoActivity({ now: () => now })
     await activity.load(api, 'yo', REPO, PROJECT)
-    const lists = (): number => calls.filter((c) => c.startsWith('/api/v4/projects/7/merge_requests?state=opened')).length
+    const lists = (): number => calls.filter((c) => c.startsWith('/api/v4/projects/7/merge_requests?state=opened&author_username=')).length
     expect(lists()).toBe(1)
     now += 5_000
     let block = await activity.load(api, 'yo', REPO, PROJECT)
@@ -216,7 +239,7 @@ describe('RepoActivity', () => {
     const activity = new RepoActivity({ now: () => now })
     await activity.load(api, 'yo', REPO, PROJECT)
     const block = await activity.load(api, 'yo', REPO, PROJECT, { fresh: true })
-    expect(calls.filter((c) => c.startsWith('/api/v4/projects/7/merge_requests?state=opened'))).toHaveLength(2)
+    expect(calls.filter((c) => c.startsWith('/api/v4/projects/7/merge_requests?state=opened&author_username='))).toHaveLength(2)
     expect(block.pipelines[0]!.status).toBe('running')
     // La lista fresca todavía dice «running»: el pipeline se vuelve a pedir igual.
     expect(calls.filter((c) => c === '/api/v4/projects/7/pipelines/1')).toHaveLength(0)

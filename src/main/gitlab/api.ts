@@ -182,8 +182,17 @@ function toMr(m: Record<string, unknown>): RawMr | null {
 
 const mrList = (x: unknown): RawMr[] => asList(x).map(toMr).filter((m): m is RawMr => m !== null)
 
-export async function fetchOpenMrs(d: ApiDeps, projectId: number): Promise<RawMr[]> {
-  return mrList(await get(d, `/projects/${projectId}/merge_requests?state=opened&order_by=updated_at&per_page=50`))
+// Los MRs abiertos de un proyecto con un solo filtro: del autor, del asignado o
+// de una rama de origen. Sin filtro, en un repo con muchos MRs abiertos los
+// propios podían quedar fuera de la primera página.
+export async function fetchOpenMrs(d: ApiDeps, projectId: number, filter: { author: string } | { assignee: string } | { sourceBranch: string }): Promise<RawMr[]> {
+  const q = new URLSearchParams({ state: 'opened' })
+  if ('author' in filter) q.set('author_username', filter.author)
+  else if ('assignee' in filter) q.set('assignee_username', filter.assignee)
+  else q.set('source_branch', filter.sourceBranch)
+  q.set('order_by', 'updated_at')
+  q.set('per_page', '50')
+  return mrList(await get(d, `/projects/${projectId}/merge_requests?${q}`))
 }
 
 export async function fetchMergedMrs(d: ApiDeps, projectId: number, user: string, since: string): Promise<RawMr[]> {

@@ -46,9 +46,9 @@ const RAW_MRS = [
 describe('fetchOpenMrs', () => {
   it('pide los MRs abiertos del proyecto con el token, sin redirecciones y con tiempo límite', async () => {
     const { d, fetchFn } = make(() => json(RAW_MRS))
-    const mrs = await fetchOpenMrs(d, 7)
+    const mrs = await fetchOpenMrs(d, 7, { author: 'prueba' })
     const [url, init] = fetchFn.mock.calls[0]!
-    expect(url).toBe('https://gitlab.com/api/v4/projects/7/merge_requests?state=opened&order_by=updated_at&per_page=50')
+    expect(url).toBe('https://gitlab.com/api/v4/projects/7/merge_requests?state=opened&author_username=prueba&order_by=updated_at&per_page=50')
     expect((init?.headers as Record<string, string>)['PRIVATE-TOKEN']).toBe(TOKEN)
     expect(init?.redirect).toBe('error')
     expect(init?.signal).toBeInstanceOf(AbortSignal)
@@ -69,12 +69,22 @@ describe('fetchOpenMrs', () => {
     ])
   })
 
+  it('filtra por asignado o por rama de origen, sin mezclar filtros', async () => {
+    const { d, fetchFn } = make(() => json([]))
+    await fetchOpenMrs(d, 7, { assignee: 'prueba' })
+    await fetchOpenMrs(d, 7, { sourceBranch: 'feature/pago #2' })
+    expect(fetchFn.mock.calls[0]![0]).toBe('https://gitlab.com/api/v4/projects/7/merge_requests?state=opened&assignee_username=prueba&order_by=updated_at&per_page=50')
+    expect(fetchFn.mock.calls[1]![0]).toBe(
+      'https://gitlab.com/api/v4/projects/7/merge_requests?state=opened&source_branch=feature%2Fpago+%232&order_by=updated_at&per_page=50'
+    )
+  })
+
   it('401 es un error de autenticación y los demás tienen mensajes fijos', async () => {
-    await expect(fetchOpenMrs(make(() => json({ message: 'token glpat-x' }, 401)).d, 1)).rejects.toBeInstanceOf(GitlabAuthError)
-    const e500 = await fetchOpenMrs(make(() => json({ message: 'glpat-filtrado' }, 500)).d, 1).catch((e: unknown) => e)
+    await expect(fetchOpenMrs(make(() => json({ message: 'token glpat-x' }, 401)).d, 1, { author: 'x' })).rejects.toBeInstanceOf(GitlabAuthError)
+    const e500 = await fetchOpenMrs(make(() => json({ message: 'glpat-filtrado' }, 500)).d, 1, { author: 'x' }).catch((e: unknown) => e)
     expect(e500).toBeInstanceOf(GitlabApiError)
     expect((e500 as Error).message).toBe('GitLab respondió con el código 500')
-    const net = await fetchOpenMrs(make(() => Promise.reject(new TypeError('fetch failed'))).d, 1).catch((e: unknown) => e)
+    const net = await fetchOpenMrs(make(() => Promise.reject(new TypeError('fetch failed'))).d, 1, { author: 'x' }).catch((e: unknown) => e)
     expect((net as Error).message).toBe('No se pudo conectar con GitLab')
   })
 })

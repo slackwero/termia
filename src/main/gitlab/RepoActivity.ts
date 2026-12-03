@@ -123,12 +123,18 @@ export class RepoActivity {
     const cached = this.slow.get(k)
     if (cached && now < cached.until && !fresh) return cached
     const since = new Date(now - RECENT_MS).toISOString()
-    const [open, merged, mine, branchPipes] = await Promise.all([
-      fetchOpenMrs(api, projectId),
+    const [byAuthor, byAssignee, byBranch, merged, mine, branchPipes] = await Promise.all([
+      fetchOpenMrs(api, projectId, { author: user }),
+      fetchOpenMrs(api, projectId, { assignee: user }),
+      repo.branch ? fetchOpenMrs(api, projectId, { sourceBranch: repo.branch }) : Promise.resolve([]),
       fetchMergedMrs(api, projectId, user, since),
       fetchPipelines(api, projectId, { username: user, updatedAfter: since, perPage: 20 }),
       repo.branch ? fetchPipelines(api, projectId, { ref: repo.branch, perPage: 1 }) : Promise.resolve([])
     ])
+    // Sin repetir los que salen en más de una consulta, el más reciente primero.
+    const byIid = new Map<number, RawMr>()
+    for (const m of [...byAuthor, ...byAssignee, ...byBranch]) if (!byIid.has(m.iid)) byIid.set(m.iid, m)
+    const open = [...byIid.values()].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
     const relevant = open.filter((m) => m.author === user || m.assignees.includes(user) || (repo.branch !== null && m.source === repo.branch))
     const mrPipes = new Map<number, RawPipeline | null>()
     for (const m of relevant) mrPipes.set(m.iid, await fetchMrPipeline(api, projectId, m.iid))
