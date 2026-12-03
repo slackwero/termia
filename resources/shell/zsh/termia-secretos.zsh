@@ -471,12 +471,21 @@ termia-secreto() {
 # escribe igual cuando guarda el historial completo (fc -W, o al salir sin
 # inc_append_history ni share_history). La línea se ejecuta igual.
 
+# Un filtro rápido, sin distinguir mayúsculas: una línea sin ninguna de estas
+# palabras no puede coincidir con las reglas de __termia_parece_secreto, que
+# cuestan mucho más. Importa al aprender el historial, que pasa miles de líneas
+# por el detector. Una regla nueva abajo necesita su palabra aquí. Va sin
+# exportar aunque el usuario tenga setopt allexport (ver __termia_llavero).
+typeset -g __termia_secreto_prefiltro='(#i)*(gl(pat|dt|rt|ptt|ft|cbt|oas|soat)-|gh?_|github_pat_|sk-ant-|sk-proj-|xox?-|akia|asia|npm_|hf_|aiza|bearer|token|secret|passw|apikey|api[_-]key|termia-secreto)*'
+typeset +x __termia_secreto_prefiltro
+
 # ¿La línea parece tener un secreto? Un prefijo de token conocido, o una
 # asignación a una variable con nombre de secreto y un valor literal (no vacío
 # y sin empezar con $, ni siquiera tras una comilla).
 __termia_parece_secreto() {
   emulate -L zsh
-  setopt no_xtrace no_case_match
+  setopt no_xtrace no_case_match extended_glob
+  [[ $1 == ${~__termia_secreto_prefiltro} ]] || return 1
   # =~ deja MATCH, match, mbegin… en la shell del usuario si no son locales.
   local MATCH MBEGIN MEND
   local -a match mbegin mend

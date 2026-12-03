@@ -76,60 +76,144 @@ __termia_sug_arg_vale() {
   [[ -n $1 && $1 != ('.'|'..'|'-'|'~'|-*) ]]
 }
 
-# Aprende una entrada del historial, en orden cronológico.
+# Aprende entradas del historial, en orden cronológico: una o muchas. Con
+# muchas, todo pasa en este bucle, sin una llamada por línea (es lo que más
+# cuesta en zsh), y el detector de secretos corre solo si el prefiltro lo pide.
 __termia_sug_aprender() {
   emulate -L zsh
-  setopt no_xtrace
-  local a=$__termia_sug_anterior b arg k w
+  setopt no_xtrace extended_glob
+  local linea a=$__termia_sug_anterior b arg clave tpl k w
   local -a pa pb t
   local -i n mejor
   pa=("${__termia_sug_anterior_p[@]}")
-  if ! __termia_sug_valida "$1"; then
-    # Corta la cadena: no hay par a través de esta línea.
-    __termia_sug_anterior=
-    __termia_sug_anterior_p=()
-    return 0
-  fi
-  __termia_sug_lineas+=("$1")
-  pb=(${(z)1})
-  b=${(j: :)pb}
-  __termia_sug_anterior=$b
-  __termia_sug_anterior_p=("${pb[@]}")
-  [[ -n $a ]] || return 0
-
-  # El par literal.
-  k=$a$'\0'$b
-  n=$(( ${__termia_sug_par_n[$k]-0} + 1 ))
-  mejor=${__termia_sug_par_mejor_n[$a]-0}
-  __termia_sug_par_n[$k]=$n
-  if (( n >= mejor )); then
-    __termia_sug_par_mejor[$a]=$b
-    __termia_sug_par_mejor_n[$a]=$n
-  fi
-
-  # La plantilla: A simple, con un último argumento que dice algo y que B usa
-  # como palabra.
-  (( ${#pa} >= 2 )) || return 0
-  __termia_sug_simple "${pa[@]}" || return 0
-  arg=${pa[-1]}
-  __termia_sug_arg_vale "$arg" || return 0
-  [[ ${pb[(Ie)$arg]} != 0 ]] || return 0
-  for w in "${pb[@]}"; do
-    if [[ $w == "$arg" ]]; then
-      t+=($'\1')
-    else
-      t+=("$w")
+  for linea; do
+    # Vacía, de varias líneas o con pinta de secreto: no se aprende y corta la
+    # cadena, así no hay par a través de ella.
+    if [[ $linea != *[^[:space:]]* || $linea == *[$'\n\r']* ]] ||
+       { [[ $linea == ${~__termia_secreto_prefiltro} ]] && __termia_parece_secreto "$linea" }; then
+      a=
+      pa=()
+      continue
     fi
+    __termia_sug_lineas+=("$linea")
+    pb=(${(z)linea})
+    b=${(j: :)pb}
+    if [[ -n $a ]]; then
+      # El par literal.
+      k=$a$'\0'$b
+      n=$(( ${__termia_sug_par_n[$k]-0} + 1 ))
+      mejor=${__termia_sug_par_mejor_n[$a]-0}
+      __termia_sug_par_n[$k]=$n
+      if (( n >= mejor )); then
+        __termia_sug_par_mejor[$a]=$b
+        __termia_sug_par_mejor_n[$a]=$n
+      fi
+      # La plantilla: A simple, con un último argumento que dice algo y que B
+      # usa como palabra. Lo barato primero: casi nunca B usa ese argumento.
+      arg=${pa[-1]}
+      if (( ${#pa} >= 2 )) && [[ ${pb[(Ie)$arg]} != 0 ]] &&
+         __termia_sug_arg_vale "$arg" && __termia_sug_simple "${pa[@]}"; then
+        t=()
+        for w in "${pb[@]}"; do
+          if [[ $w == "$arg" ]]; then
+            t+=($'\1')
+          else
+            t+=("$w")
+          fi
+        done
+        clave=${(j: :)pa[1,-2]}
+        tpl=${(j: :)t}
+        k=$clave$'\0'$tpl
+        n=$(( ${__termia_sug_tpl_n[$k]-0} + 1 ))
+        mejor=${__termia_sug_tpl_mejor_n[$clave]-0}
+        __termia_sug_tpl_n[$k]=$n
+        if (( n >= mejor )); then
+          __termia_sug_tpl_mejor[$clave]=$tpl
+          __termia_sug_tpl_mejor_n[$clave]=$n
+        fi
+      fi
+    fi
+    a=$b
+    pa=("${pb[@]}")
   done
-  a=${(j: :)pa[1,-2]}
-  k=$a$'\0'${(j: :)t}
-  n=$(( ${__termia_sug_tpl_n[$k]-0} + 1 ))
-  mejor=${__termia_sug_tpl_mejor_n[$a]-0}
-  __termia_sug_tpl_n[$k]=$n
-  if (( n >= mejor )); then
-    __termia_sug_tpl_mejor[$a]=${(j: :)t}
-    __termia_sug_tpl_mejor_n[$a]=$n
+  __termia_sug_anterior=$a
+  __termia_sug_anterior_p=("${pa[@]}")
+}
+
+# ── El archivo de historial ─────────────────────────────────────────────────
+#
+# Cada comando se escribe en el historial apenas se ejecuta, así las demás
+# consolas lo aprenden desde su siguiente prompt. Con share_history o
+# inc_append_history_time del usuario ya se escribe al momento, y zsh pide no
+# juntarlas con esta.
+[[ -o share_history || -o inc_append_history_time ]] || setopt inc_append_history
+
+# Lo leído del archivo: su ruta, una firma (inodo, tamaño y fecha), cuántas
+# entradas tenía y el texto de la última, para notar si lo recortaron.
+typeset -g __termia_sug_hist_archivo=${__termia_sug_hist_archivo-}
+typeset -g __termia_sug_hist_firma=${__termia_sug_hist_firma-}
+typeset -g __termia_sug_hist_n=${__termia_sug_hist_n-0}
+typeset -g __termia_sug_hist_ultima=${__termia_sug_hist_ultima-}
+typeset +x __termia_sug_hist_archivo __termia_sug_hist_firma __termia_sug_hist_n __termia_sug_hist_ultima
+
+# Aprende lo nuevo de $HISTFILE. Si el archivo no cambió desde la última vez,
+# no lo lee. Si lo recortaron o lo reescribieron, aprende desde cero. Se
+# aprenden como máximo sus últimas 5000 entradas.
+#
+# El archivo se lee con fc -p, que entiende el formato de zsh (las eñes y
+# tildes van «metafied»). fc -p -a deja el historial de la consola como estaba
+# al salir de la función, y el 0 final impide que se reescriba el archivo.
+__termia_sug_leer_historial() {
+  emulate -L zsh
+  setopt no_xtrace
+  local archivo=${HISTFILE-} firma centinela=$'\x1f__termia_sug_centinela__'
+  local -i tope=5000 total desde
+  local -A st
+  local -a claves valores
+  [[ -n $archivo && -f $archivo && -r $archivo ]] || return 0
+  zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
+  zstat -H st -- "$archivo" 2>/dev/null || return 0
+  firma="${st[inode]}:${st[size]}:${st[mtime]}"
+  [[ $archivo == "$__termia_sug_hist_archivo" && $firma == "$__termia_sug_hist_firma" ]] && return 0
+
+  # Cada entrada queda con su número de orden en el archivo, aunque se lean
+  # solo las últimas. La centinela es necesaria: sin ella, la entrada más nueva
+  # queda como «evento actual» y no aparece en $history.
+  fc -p -a "$archivo" $(( tope + 2 )) 0
+  print -s -- "$centinela"
+  # Todas de una vez (de una en una cuesta 10 µs cada una), de la más nueva a
+  # la más vieja: zsh garantiza ese orden para $history.
+  claves=(${(k)history})
+  valores=("${(@v)history}")
+  if [[ ${valores[1]-} == "$centinela" ]]; then
+    claves[1]=()
+    valores[1]=()
   fi
+  total=${claves[1]-0}
+
+  if [[ $archivo == "$__termia_sug_hist_archivo" ]] && (( __termia_sug_hist_n > 0 )) &&
+     [[ -n ${history[$__termia_sug_hist_n]+x} && ${history[$__termia_sug_hist_n]} == "$__termia_sug_hist_ultima" ]]; then
+    # Siguen las mismas entradas: solo las nuevas.
+    desde=$(( __termia_sug_hist_n + 1 ))
+  else
+    # La primera vez, otro archivo, uno recortado o reescrito, o más de 5000
+    # entradas nuevas: desde cero, con las últimas.
+    __termia_sug_reiniciar
+    desde=$(( total - tope + 1 ))
+    (( desde < 1 )) && desde=1
+  fi
+  # Las entradas desde la número «desde» son las primeras del arreglo; se
+  # aprenden de la más vieja a la más nueva.
+  (( total >= desde )) && __termia_sug_aprender "${(@Oa)valores[1,total-desde+1]}"
+
+  __termia_sug_hist_archivo=$archivo
+  __termia_sug_hist_firma=$firma
+  __termia_sug_hist_n=$total
+  __termia_sug_hist_ultima=${valores[1]-}
+  # Una consola abierta por días sigue aprendiendo: las líneas para completar
+  # mientras se escribe se quedan en las 5000 más nuevas.
+  (( ${#__termia_sug_lineas} > tope )) && __termia_sug_lineas=("${(@)__termia_sug_lineas[-tope,-1]}")
+  return 0
 }
 
 # La regla fija para lo que sigue a un comando, en REPLY (vacío si no hay).
