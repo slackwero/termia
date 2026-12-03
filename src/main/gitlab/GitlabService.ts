@@ -42,6 +42,8 @@ import { authorizeUrl, exchangeCode, pkce, refreshTokens, revokeToken, waitForCa
 // su propio caché (ver RepoActivity). Esto solo junta pedidos casi simultáneos.
 const CACHE_MS = 5_000
 export const REPOS_PER_GROUP = 8
+// Los repos que se cargan en una vuelta, entre todas las carpetas (sin contar las desplegadas).
+export const REPOS_PER_ROUND = 24
 export const LOG_TAIL_BYTES = 262_144
 const WATCH_MS = 15_000
 const WATCH_MAX = 20
@@ -75,7 +77,7 @@ interface Deps {
   now?: () => number
   links: Pick<ConsoleLinks, 'groups' | 'folderOf'>
   activity: Pick<RepoActivity, 'load'>
-  watch: Pick<PipelineWatch, 'observe' | 'watching' | 'forget'>
+  watch: Pick<PipelineWatch, 'observe' | 'watching' | 'forget' | 'forgetProject'>
   follows: Pick<FollowStore, 'follow' | 'hide' | 'hidden'>
   repos: Pick<LocalRepos, 'resolve'>
   explain: (r: JobExplainRequest) => Promise<string>
@@ -210,8 +212,9 @@ export class GitlabService {
       this.expanded.add(f)
       grew = true
     }
-    const fresh = opts.fresh === true || grew
-    const bypass = fresh || opts.regroup === true
+    // Desplegar «y N repos más» no pide datos frescos: los repos nuevos no tienen caché.
+    const fresh = opts.fresh === true
+    const bypass = fresh || grew || opts.regroup === true
     if (!bypass && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
     if (this.inflight) {
       if (!bypass) return this.inflight
@@ -275,13 +278,13 @@ export class GitlabService {
     const linked = await this.d.links.groups()
     const groups: GitlabConsoleGroup[] = []
     const allowed = new Map<number, string | null>()
-    const entries: WatchEntry[] = []
+    // Los repos que se pueden cargar, con su turno entre los de su carpeta.
+    const candidates: Array<{ group: number; turn: number; slot: number; repo: LinkedRepo; project: Project }> = []
     for (const g of linked) {
       const hidden = this.d.follows.hidden(g.folder)
       const seen = new Set<string>()
       const repos: GitlabRepoBlock[] = []
-      const jobs: Array<() => Promise<void>> = []
-      let loaded = 0
+      let turn = 0
       for (const r of g.repos) {
         if (r.missing) {
           if (seen.has(r.ref)) continue
@@ -299,28 +302,38 @@ export class GitlabService {
         if (seen.has(project.path) || (r.origin === 'claude' && hidden.has(project.path))) continue
         seen.add(project.path)
         allowed.set(project.id, project.path)
-        if (loaded >= REPOS_PER_GROUP && !this.expanded.has(g.folder)) {
-          repos.push(placeholder(r, project.path, project, { deferred: true }))
-          continue
-        }
-        loaded++
-        const slot = repos.length
-        repos.push(placeholder(r, project.path, project, {}))
-        jobs.push(async () => {
-          repos[slot] = await this.d.activity.load(api, user, r, project, { fresh })
-        })
-      }
-      // Los repos se cargan de a cuatro a la vez, sin cambiar su orden.
-      await runLimited(jobs, LOAD_PARALLEL)
-      for (const block of repos) {
-        if (block.deferred || block.missing || block.error) continue
-        const failed = (p: GitlabPipeline): string | null => p.failedJobs[0]?.name ?? null
-        for (const m of block.mrs) if (m.pipeline) entries.push({ pipeline: m.pipeline, repo: block.name, label: `!${m.iid}`, failedJob: failed(m.pipeline) })
-        for (const p of block.pipelines) entries.push({ pipeline: p, repo: block.name, label: p.ref, failedJob: failed(p) })
-        const bp = block.branchPipeline
-        if (bp) entries.push({ pipeline: bp, repo: block.name, label: block.branchMr ? `!${block.branchMr}` : bp.ref, failedJob: failed(bp) })
+        candidates.push({ group: groups.length, turn: turn++, slot: repos.length, repo: r, project })
+        repos.push(placeholder(r, project.path, project, { deferred: true }))
       }
       groups.push({ folder: g.folder, consoleIds: g.consoleIds, repos })
+    }
+    // Una carpeta desplegada carga todos los suyos. En las demás, hasta 8 por
+    // carpeta y 24 en total, por turnos: primero el primero de cada carpeta (el
+    // de la carpeta de la consola), después el segundo, y así.
+    const expanded = (c: (typeof candidates)[number]): boolean => this.expanded.has(groups[c.group]!.folder)
+    const chosen = [
+      ...candidates.filter(expanded),
+      ...candidates
+        .filter((c) => !expanded(c) && c.turn < REPOS_PER_GROUP)
+        .sort((a, b) => a.turn - b.turn || a.group - b.group)
+        .slice(0, REPOS_PER_ROUND)
+    ]
+    for (const c of chosen) groups[c.group]!.repos[c.slot] = placeholder(c.repo, c.project.path, c.project, {})
+    // Se cargan de a cuatro a la vez; cada uno queda en su lugar.
+    await runLimited(
+      chosen.map((c) => async () => {
+        groups[c.group]!.repos[c.slot] = await this.d.activity.load(api, user, c.repo, c.project, { fresh })
+      }),
+      LOAD_PARALLEL
+    )
+    const entries: WatchEntry[] = []
+    for (const block of groups.flatMap((g) => g.repos)) {
+      if (block.deferred || block.missing || block.error) continue
+      const failed = (p: GitlabPipeline): string | null => p.failedJobs[0]?.name ?? null
+      for (const m of block.mrs) if (m.pipeline) entries.push({ pipeline: m.pipeline, repo: block.name, label: `!${m.iid}`, failedJob: failed(m.pipeline) })
+      for (const p of block.pipelines) entries.push({ pipeline: p, repo: block.name, label: p.ref, failedJob: failed(p) })
+      const bp = block.branchPipeline
+      if (bp) entries.push({ pipeline: bp, repo: block.name, label: block.branchMr ? `!${block.branchMr}` : bp.ref, failedJob: failed(bp) })
     }
     this.allowed = allowed
     this.folders = new Set(groups.map((g) => g.folder))
@@ -427,6 +440,10 @@ export class GitlabService {
   async hide(folder: string, projectPath: string): Promise<void> {
     if (!this.folders.has(folder)) throw new GitlabApiError('Esa carpeta no está en tus consolas')
     await this.d.follows.hide(folder, projectPath)
+    // Ni un aviso más por lo que ya se vigilaba de ese repo. Si otra carpeta lo
+    // sigue mostrando, la vuelta siguiente lo vuelve a vigilar.
+    const project = this.projects.get(projectPath)
+    if (project) this.d.watch.forgetProject(project.id)
     this.cache = null
   }
 

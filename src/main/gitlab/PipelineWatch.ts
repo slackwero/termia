@@ -101,6 +101,11 @@ export class PipelineWatch {
     this.watched.delete(key(projectId, pipelineId))
   }
 
+  // Deja de vigilar los pipelines de un proyecto (se dejó de seguir).
+  forgetProject(projectId: number): void {
+    for (const [k, w] of this.watched) if (w.projectId === projectId) this.watched.delete(k)
+  }
+
   private expire(now: number): void {
     for (const [k, w] of this.watched) if (now - w.firstSeen > WATCH_TTL_MS) this.watched.delete(k)
   }

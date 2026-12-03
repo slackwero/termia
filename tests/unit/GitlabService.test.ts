@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ConfigResult } from '../../src/main/config/localConfig'
 import type { RunResult } from '../../src/main/exec/run'
 import type { LinkedGroup, LinkedRepo } from '../../src/main/gitlab/ConsoleLinks'
-import { GitlabService } from '../../src/main/gitlab/GitlabService'
+import { GitlabService, REPOS_PER_ROUND } from '../../src/main/gitlab/GitlabService'
 import { PipelineWatch, type PipelineNotice } from '../../src/main/gitlab/PipelineWatch'
 import type { JobExplainRequest } from '../../src/shared/explain'
 import type { GitlabRepoBlock } from '../../src/shared/gitlab'
@@ -129,6 +129,7 @@ async function make(o: MakeOpts = {}) {
   const hid: Array<{ folder: string; project: string }> = []
   const explained: JobExplainRequest[] = []
   const notices: PipelineNotice[] = []
+  const loads: Array<{ project: string; fresh: boolean }> = []
   const watch = new PipelineWatch({ notify: (n) => notices.push(n) })
   let now = 1_000_000
   const config: ConfigResult = {
@@ -146,7 +147,10 @@ async function make(o: MakeOpts = {}) {
     now: () => now,
     links: { groups: async () => (o.groups ? o.groups() : []), folderOf: async (id: string) => o.folders?.[id] ?? null },
     activity: {
-      load: vi.fn(async (_api, _user, repo: LinkedRepo, project: { id: number; path: string; name: string }) => (o.load ? o.load(repo, project) : blockFor(repo, project)))
+      load: vi.fn(async (_api, _user, repo: LinkedRepo, project: { id: number; path: string; name: string }, opts?: { fresh?: boolean }) => {
+        loads.push({ project: project.path, fresh: opts?.fresh === true })
+        return o.load ? o.load(repo, project) : blockFor(repo, project)
+      })
     },
     watch,
     follows: {
@@ -171,7 +175,7 @@ async function make(o: MakeOpts = {}) {
     const q = new URLSearchParams({ ...params, state })
     return fetch(`http://127.0.0.1:${port}/callback?${q.toString()}`)
   }
-  return { service, gitlab, security, opened, port, browserReturns, advance: (ms: number) => (now += ms), followed, hid, explained, notices, watch }
+  return { service, gitlab, security, opened, port, browserReturns, advance: (ms: number) => (now += ms), followed, hid, explained, notices, watch, loads }
 }
 
 const REFRESH_KEY = 'termia:gitlab-oauth|GITLAB_REFRESH'
@@ -391,11 +395,11 @@ const repo = (ref: string, origin: LinkedRepo['origin'] = 'claude', extra: Parti
   missing: false,
   ...extra
 })
-const group = (repos: LinkedRepo[]): LinkedGroup => ({ folder: FOLDER, consoleIds: ['c1'], own: null, repos })
+const group = (repos: LinkedRepo[], folder = FOLDER): LinkedGroup => ({ folder, consoleIds: [folder === FOLDER ? 'c1' : `c-${folder}`], own: null, repos })
 
 // Proyectos del GitLab falso: por número o por ruta.
 const PROJECTS: Record<string, { id: number; path_with_namespace: string; name: string }> = {}
-for (let i = 1; i <= 12; i++) PROJECTS[String(100 + i)] = { id: 100 + i, path_with_namespace: `grupo/repo-${i}`, name: `repo-${i}` }
+for (let i = 1; i <= 40; i++) PROJECTS[String(100 + i)] = { id: 100 + i, path_with_namespace: `grupo/repo-${i}`, name: `repo-${i}` }
 PROJECTS['85'] = { id: 85, path_with_namespace: 'grupo/oculto', name: 'oculto' }
 function projectRoutes(extra: (u: URL) => Response | null = () => null) {
   return (u: URL): Response | null => {
@@ -465,6 +469,53 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     expect(o.status === 'ok' && o.groups[0]!.repos.map((r) => r.deferred)).toEqual([...Array(8).fill(false), true, true])
     o = await service.overview({ expand: [FOLDER] })
     expect(o.status === 'ok' && o.groups[0]!.repos.every((r) => !r.deferred)).toBe(true)
+  })
+
+  it('«y N repos más» carga los de esa carpeta sin pedirle datos frescos a los demás', async () => {
+    const { service, loads, advance } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: projectRoutes() },
+      groups: () => [group(Array.from({ length: 10 }, (_, i) => repo(String(101 + i)))), group([repo('121', 'folder')], '/u/otra')]
+    })
+    await service.overview()
+    loads.length = 0
+    advance(1_000)
+    const o = await service.overview({ expand: [FOLDER] })
+    expect(o.status === 'ok' && o.groups[0]!.repos.every((r) => !r.deferred)).toBe(true)
+    expect(loads.filter((l) => l.fresh)).toEqual([])
+    expect(loads.map((l) => l.project)).toContain('grupo/repo-10')
+  })
+
+  it('el tope de repos es por vuelta: se reparte entre las carpetas y el resto queda deferred', async () => {
+    const folders = ['/u/a', '/u/b', '/u/c', '/u/d']
+    const groups = folders.map((f, g) => group(Array.from({ length: 8 }, (_, i) => repo(String(101 + g * 8 + i), i === 0 ? 'folder' : 'claude')), f))
+    const { service, loads } = await make({ items: { [PAT_KEY]: PAT }, gitlab: { routes: projectRoutes() }, groups: () => groups })
+    let o = await service.overview()
+    expect(loads).toHaveLength(REPOS_PER_ROUND)
+    // Cada carpeta carga primero su propio repo, y después se reparte por igual.
+    expect(o.status === 'ok' && o.groups.map((g) => g.repos.filter((r) => !r.deferred).length)).toEqual([6, 6, 6, 6])
+    expect(o.status === 'ok' && o.groups.every((g) => !g.repos[0]!.deferred)).toBe(true)
+    // Desplegar una carpeta carga todos los suyos, sin quitarle a las demás.
+    o = await service.overview({ expand: ['/u/d'] })
+    expect(o.status === 'ok' && o.groups.map((g) => g.repos.filter((r) => !r.deferred).length)).toEqual([8, 8, 8, 8])
+  })
+
+  it('ocultar un repo deja de vigilar sus pipelines, y vuelve a vigilarlos si otra carpeta lo muestra', async () => {
+    const running = { id: 5, projectId: 101, ref: 'master', status: 'running' as const, url: null, updatedAt: null, finishedAt: null, progress: null, failedJobs: [], security: null }
+    let groups = [group([repo('101')])]
+    const { service, watch } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: projectRoutes() },
+      groups: () => groups,
+      load: async (r, p) => ({ ...blockFor(r, p), pipelines: [running] })
+    })
+    await service.overview()
+    expect(watch.watching().map((w) => w.pipelineId)).toEqual([5])
+    await service.hide(FOLDER, 'grupo/repo-1')
+    expect(watch.watching()).toEqual([])
+    groups = [group([repo('101')], '/u/otra')]
+    await service.overview({ regroup: true })
+    expect(watch.watching().map((w) => w.pipelineId)).toEqual([5])
   })
 
   it('jobLog rechaza un proyecto que no está en las consolas', async () => {
