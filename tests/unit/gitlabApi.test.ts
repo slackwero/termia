@@ -156,18 +156,69 @@ describe('jobs, bridges y log', () => {
     expect(b[1]!.downstream).toBeNull()
   })
 
-  it('getText pide el final con Range y recorta si llega entero', async () => {
-    const body = 'a'.repeat(200) + 'b'.repeat(100)
+  it('getText pide el final con Range y, si llega entero, se queda con el final sin la primera línea cortada', async () => {
+    const body = 'primera\n' + 'a'.repeat(200) + '\nTOKEN=glpat-abcdefghij1234567890\n' + 'b'.repeat(40) + '\nfinal\n'
     const { d, fetchFn } = make(() => new Response(body, { status: 200 }))
-    const tail = await fetchJobLogTail(d, 7, 5, 100)
-    expect(tail).toBe('b'.repeat(100))
-    expect((fetchFn.mock.calls[0]![1]?.headers as Record<string, string>).Range).toBe('bytes=-100')
+    const tail = await fetchJobLogTail(d, 7, 5, 70)
+    // Los últimos 70 bytes empiezan a mitad de la línea del token: esa línea se descarta.
+    expect(tail).toBe('b'.repeat(40) + '\nfinal\n')
+    expect((fetchFn.mock.calls[0]![1]?.headers as Record<string, string>).Range).toBe('bytes=-70')
     expect(fetchFn.mock.calls[0]![0]).toBe('https://gitlab.com/api/v4/projects/7/jobs/5/trace')
   })
 
-  it('getText acepta 206 con el pedazo pedido', async () => {
+  it('getText lee de a pedazos un log que llega entero, sin juntarlo todo en memoria', async () => {
+    const chunk = new TextEncoder().encode('x'.repeat(1023) + '\n')
+    let sent = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent++ < 2000) c.enqueue(chunk)
+        else {
+          c.enqueue(new TextEncoder().encode('última línea\n'))
+          c.close()
+        }
+      }
+    })
+    class Streaming extends Response {
+      override text(): Promise<string> {
+        throw new Error('no se debe leer entero')
+      }
+      override arrayBuffer(): Promise<ArrayBuffer> {
+        throw new Error('no se debe leer entero')
+      }
+    }
+    const { d } = make(() => new Streaming(stream, { status: 200 }))
+    const tail = await getText(d, '/x', 3000)
+    expect(tail.endsWith('x\núltima línea\n')).toBe(true)
+    expect(Buffer.byteLength(tail)).toBeLessThanOrEqual(3000)
+    // Empieza en una línea entera.
+    expect(tail.startsWith('x'.repeat(1023) + '\n')).toBe(true)
+  })
+
+  it('getText acepta 206 con el pedazo pedido; si empieza a mitad del log, descarta la primera línea', async () => {
     const { d } = make(() => new Response('final', { status: 206 }))
     expect(await getText(d, '/x', 100)).toBe('final')
+    const cut = make(() => new Response('ken=glpat-abc\nlínea 2\nfinal\n', { status: 206, headers: { 'Content-Range': 'bytes 900-927/928' } }))
+    expect(await getText(cut.d, '/x', 100)).toBe('línea 2\nfinal\n')
+    const whole = make(() => new Response('uno\ndos\n', { status: 206, headers: { 'Content-Range': 'bytes 0-7/8' } }))
+    expect(await getText(whole.d, '/x', 100)).toBe('uno\ndos\n')
+  })
+
+  it('getText da un mensaje de tiempo agotado si el log tarda demasiado en llegar', async () => {
+    const { d } = make(
+      (_url, init) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(new TextEncoder().encode('empieza\n'))
+              init?.signal?.addEventListener('abort', () => c.error(init.signal!.reason))
+            }
+          }),
+          { status: 200 }
+        )
+    )
+    const e = await getText(d, '/x', 100, 30).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(GitlabApiError)
+    expect((e as Error).message).toBe('GitLab tardó demasiado en responder')
   })
 
   it('las nuevas consultas no siguen redirecciones', async () => {

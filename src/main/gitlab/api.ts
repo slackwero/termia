@@ -10,6 +10,8 @@ import {
 import { asList, ISO_OR_NULL, isRecord, safeUrl, text } from './common'
 
 const FETCH_TIMEOUT_MS = 10_000
+// El log de un job puede llegar entero si GitLab no respeta Range: más tiempo.
+const TEXT_TIMEOUT_MS = 30_000
 const HOST = 'gitlab.com'
 
 // OAuth va con `Authorization: Bearer`; un token personal, con `PRIVATE-TOKEN`.
@@ -40,23 +42,30 @@ export class GitlabApiError extends Error {
 }
 
 const UNREADABLE = 'GitLab devolvió una respuesta que no se entiende'
+const SLOW = 'GitLab tardó demasiado en responder'
+
+const isTimeout = (e: unknown): boolean => e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
 
 // Ninguna respuesta de error de GitLab llega al mensaje: el servidor podría
 // devolver el token en el cuerpo. Los mensajes son fijos.
-async function request(d: ApiDeps, url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Response> {
+async function request(
+  d: ApiDeps,
+  url: string,
+  init: { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number } = {}
+): Promise<Response> {
   let res: Response
   try {
     res = await d.fetch(url, {
       method: init.method ?? 'GET',
       headers: { ...authHeader(d.auth), ...init.headers },
       body: init.body,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      // También corta la lectura del cuerpo.
+      signal: AbortSignal.timeout(init.timeoutMs ?? FETCH_TIMEOUT_MS),
       // Nunca se sigue una redirección: el token no debe salir del host.
       redirect: 'error'
     })
   } catch (e) {
-    const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
-    throw new GitlabApiError(timeout ? 'GitLab tardó demasiado en responder' : 'No se pudo conectar con GitLab')
+    throw new GitlabApiError(isTimeout(e) ? SLOW : 'No se pudo conectar con GitLab')
   }
   if (res.status >= 300 && res.status < 400) throw new GitlabApiError('GitLab respondió con una redirección, que no se sigue')
   if (res.status === 401) throw new GitlabAuthError()
@@ -74,17 +83,43 @@ async function get(d: ApiDeps, path: string): Promise<unknown> {
   }
 }
 
-// Texto plano (el log de un job). Pide solo el final; si GitLab manda todo, se
-// queda con los últimos `maxBytes` caracteres.
-export async function getText(d: ApiDeps, path: string, maxBytes: number): Promise<string> {
-  const res = await request(d, `${d.apiBase}${path}`, { headers: { Accept: 'text/plain', Range: `bytes=-${maxBytes}` } })
-  let body: string
+// Texto plano (el log de un job). Pide solo el final con Range. Si GitLab manda
+// todo, lo lee de a pedazos y se queda con los últimos `maxBytes`, sin juntarlo
+// entero en memoria. Si el texto empieza a mitad del log, se descarta la primera
+// línea: puede ser la mitad de un secreto que ya no se reconoce para ocultarlo.
+export async function getText(d: ApiDeps, path: string, maxBytes: number, timeoutMs = TEXT_TIMEOUT_MS): Promise<string> {
+  const res = await request(d, `${d.apiBase}${path}`, { headers: { Accept: 'text/plain', Range: `bytes=-${maxBytes}` }, timeoutMs })
+  const kept: Uint8Array[] = []
+  let keptBytes = 0
+  let cut = false
   try {
-    body = await res.text()
-  } catch {
-    throw new GitlabApiError(UNREADABLE)
+    const reader = res.body?.getReader()
+    for (;;) {
+      const chunk = reader ? await reader.read() : { done: true as const, value: undefined }
+      if (chunk.done) break
+      kept.push(chunk.value)
+      keptBytes += chunk.value.length
+      while (keptBytes - kept[0]!.length >= maxBytes) {
+        keptBytes -= kept.shift()!.length
+        cut = true
+      }
+    }
+  } catch (e) {
+    throw new GitlabApiError(isTimeout(e) ? SLOW : UNREADABLE)
   }
-  return body.length > maxBytes ? body.slice(-maxBytes) : body
+  let text = Buffer.concat(kept)
+  if (text.length > maxBytes) {
+    text = text.subarray(text.length - maxBytes)
+    cut = true
+  }
+  // Un 206 trae solo el final: está cortado si no empieza en el byte 0.
+  const range = /^bytes (\d+)-/.exec(res.headers.get('content-range') ?? '')
+  if (res.status === 206 && (range ? Number(range[1]) > 0 : text.length >= maxBytes)) cut = true
+  if (cut) {
+    const nl = text.indexOf(0x0a)
+    text = text.subarray(nl < 0 ? text.length : nl + 1)
+  }
+  return text.toString('utf8')
 }
 
 // La API GraphQL vive junto a la REST: `<base>/api/graphql`.
