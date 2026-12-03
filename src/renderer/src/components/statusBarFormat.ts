@@ -1,3 +1,5 @@
+import { isFinal, type GitlabConsoleGroup } from '../../../shared/gitlab'
+import { progressText, STATUS_NAMES, statusIcon, type Tone } from './gitlab/gitlabFormat'
 import type { GitInfo } from '../../../shared/git'
 
 export interface GitSummary {
@@ -69,4 +71,22 @@ export function shortenHome(path: string, home: string): string {
   if (!home) return path
   if (path === home) return '~'
   return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+}
+
+// El pipeline de la rama de la consola, para la barra de estado: sale del repo
+// de su carpeta en la vista GitLab. null si no hay grupo, repo o pipeline.
+export function gitlabBranchSummary(
+  groups: readonly GitlabConsoleGroup[],
+  consoleId: string | null,
+  now: number
+): { glyph: string; tone: Tone; mr: string | null; title: string; project: string } | null {
+  if (consoleId === null) return null
+  const repo = groups.find((g) => g.consoleIds.includes(consoleId))?.repos.find((r) => r.origin === 'folder')
+  const p = repo?.branchPipeline
+  if (!repo || !p) return null
+  const { glyph, tone } = statusIcon(p.status)
+  const mr = repo.branchMr === null ? null : `!${repo.branchMr}`
+  const detail = progressText(p, now)
+  const state = isFinal(p.status) ? [STATUS_NAMES[p.status], detail].filter(Boolean).join(' ') : p.progress ? `${STATUS_NAMES[p.status]}, ${detail}` : STATUS_NAMES[p.status]
+  return { glyph, tone, mr, title: `Pipeline de ${p.ref}: ${state}${mr ? ` · MR ${mr}` : ''}`, project: repo.projectPath }
 }

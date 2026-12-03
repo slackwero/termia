@@ -1092,6 +1092,54 @@ button {
   background: var(--bg-hover);
 }
 
+/* El pipeline de la rama, junto a ella. Con poco espacio se esconde entero antes
+   que la rama: el contenedor se encoge primero y el botón pasa a una segunda
+   fila fuera de la vista, como los atajos del editor. */
+.statusbar__gitlab-wrap {
+  display: flex;
+  flex: 0 100000 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  height: 22px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.statusbar__gitlab-wrap::before {
+  content: '';
+  flex: 0 0 0;
+  height: 22px;
+}
+
+.statusbar__gitlab {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.statusbar__gitlab:hover,
+.statusbar__gitlab:focus-visible {
+  background: var(--bg-hover);
+}
+
+.statusbar__gitlab--ok {
+  color: var(--ok);
+}
+
+.statusbar__gitlab--fail {
+  color: var(--fail);
+}
+
+.statusbar__gitlab--run {
+  color: var(--claude);
+}
+
 /* Atajos del editor activo, al centro de la barra de estado. Con poco espacio,
    el contenedor se encoge antes que el nombre del archivo (su flex-shrink es
    100000; el del archivo, 1), y los atajos que no caben pasan a una segunda

@@ -1,9 +1,10 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { cursorOf, subscribeCursor } from '../editor/registry'
 import { canExplain, formatDuration } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { EditorShortcuts } from './EditorShortcuts'
-import { formatGitSummary, shortenHome } from './statusBarFormat'
+import { retainGitlabPolling, useGitlabActivity } from '../state/gitlabActivity'
+import { formatGitSummary, gitlabBranchSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
   const settingsActive = useAppState((s) => s.settingsActive)
@@ -14,6 +15,11 @@ export function StatusBar(): React.JSX.Element {
   const git = c?.git ? formatGitSummary(c.git) : null
   const last = c?.lastCommand ?? null
   const home = window.termia.config.home
+  // El pipeline de la rama: solo se consulta GitLab con la consola activa en un repo.
+  const inRepo = c?.git != null
+  const gitlab = useGitlabActivity().overview
+  useEffect(() => (inRepo ? retainGitlabPolling() : undefined), [inRepo])
+  const pipeline = inRepo && gitlab?.status === 'ok' ? gitlabBranchSummary(gitlab.groups, c?.id ?? null, Date.now()) : null
 
   // Con Configuración activa, la barra va vacía.
   if (settingsActive) return <footer className="statusbar" data-testid="statusbar" />
@@ -81,6 +87,20 @@ export function StatusBar(): React.JSX.Element {
           )}
           {git.operation && <span className="statusbar__operation">{git.operation}</span>}
           {git.conflicts && <span className="statusbar__fail">{git.conflicts}</span>}
+          {pipeline && (
+            <span className="statusbar__gitlab-wrap">
+              <button
+                className={`statusbar__gitlab statusbar__gitlab--${pipeline.tone}`}
+                data-testid="statusbar-gitlab"
+                title={pipeline.title}
+                aria-label={pipeline.title}
+                onClick={() => appStore.openView('gitlab')}
+              >
+                {pipeline.glyph}
+                {pipeline.mr && <span className="statusbar__num"> {pipeline.mr}</span>}
+              </button>
+            </span>
+          )}
         </>
       )}
       {c?.cwd && (

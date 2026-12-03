@@ -20,6 +20,7 @@ import { activeConsoleId, appStore, startProcessPolling, useAppState, type Edito
 import { SettingsView } from './components/settings/SettingsView'
 import { getTerminal, startPtyRouting } from './terminal/registry'
 import { TerminalView } from './terminal/TerminalView'
+import { setGitlabReveal } from './state/gitlabActivity'
 
 let bootstrapped = false
 
@@ -214,6 +215,11 @@ export function App(): React.JSX.Element {
     const offMenu = window.termia.onMenu(handleMenu)
     // Un clic en una notificación de Claude Code activa su consola.
     const offActivate = window.termia.onActivateConsole((id) => appStore.activate(id))
+    // El clic en un aviso de pipeline: la vista GitLab con ese pipeline desplegado.
+    const offPipeline = window.termia.gitlab.onRevealPipeline((p) => {
+      appStore.openView('gitlab')
+      setGitlabReveal(p)
+    })
     // Qué consola está "a la vista": la activa, con la ventana enfocada y visible.
     const onFocus = (): void => appStore.setWindowFocused(document.visibilityState === 'visible')
     const onBlur = (): void => appStore.setWindowFocused(false)
@@ -247,6 +253,7 @@ export function App(): React.JSX.Element {
       offSettings()
       offMenu()
       offActivate()
+      offPipeline()
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibility)

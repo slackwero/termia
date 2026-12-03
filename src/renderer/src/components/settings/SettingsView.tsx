@@ -261,6 +261,15 @@ export function SettingsView(): React.JSX.Element {
           <SwitchRow s={s} k="notificationSound" label="Sonido" hint="El de esa notificación." disabled={!s.notifications} indent />
           <SwitchRow s={s} k="dockBadge" label="Número en el Dock" hint="Los avisos pendientes en el ícono del Dock." />
         </Section>
+        <Section title="GitLab">
+          <SwitchRow
+            s={s}
+            k="pipelineNotices"
+            label="Avisar cuando termina un pipeline"
+            hint="Una notificación de macOS cuando termina un pipeline que TermIA vio corriendo, con el sonido de los avisos de Claude."
+            disabled={!s.notifications}
+          />
+        </Section>
         <Section title="Otros">
           <SwitchRow s={s} k="editorShortcuts" label="Atajos en la barra del editor" hint="⌘S Guardar, ⌘W Cerrar, ⌘F Buscar y ⌘Z Deshacer, al pie del editor." />
           <SwitchRow s={s} k="trayIcon" label="Ícono en la barra de menú de macOS" hint="Con los límites de Claude, la Mac despierta y los servicios." />
