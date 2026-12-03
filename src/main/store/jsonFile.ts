@@ -1,5 +1,5 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 const MAX_BYTES = 1_000_000
@@ -38,10 +38,12 @@ async function setAside(file: string): Promise<void> {
 }
 
 // Escribe en un archivo temporal y lo renombra: quien lea nunca ve un archivo a medias.
-export async function writeJsonAtomic(file: string, data: unknown): Promise<void> {
+// `mode` fija los permisos del archivo nuevo (por ejemplo 0o600).
+export async function writeJsonAtomic(file: string, data: unknown, opts: { mode?: number } = {}): Promise<void> {
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.tmp`
-  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, { encoding: 'utf8', mode: opts.mode })
+  if (opts.mode !== undefined) await chmod(tmp, opts.mode)
   await rename(tmp, file)
 }
 
