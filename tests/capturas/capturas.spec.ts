@@ -232,7 +232,9 @@ test('capturas del README', async () => {
   // 1. La vista GitLab con lo que se mueve en los repos de las consolas.
   await win.getByRole('button', { name: 'GitLab' }).click()
   const vista = win.locator('[data-testid="view-gitlab"]')
-  await expect(vista.locator('[data-testid="gitlab-repo"]')).toHaveCount(4)
+  // El grupo de la consola activa abierto; el de la tienda web, plegado con su resumen.
+  await expect(vista.locator('[data-testid="gitlab-group"][data-open="false"]')).toHaveCount(1)
+  await expect(vista.locator('[data-testid="gitlab-repo"]')).toHaveCount(3)
   await expect(vista.locator('[data-testid="gitlab-job-failed"]')).toContainText('test-unit')
   await expect(win.getByTestId('statusbar-gitlab')).toBeVisible()
   await vista.locator('[data-testid="gitlab-security"]').first().click()

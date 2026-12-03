@@ -7,6 +7,7 @@ import { appStore, useAppState } from '../../state/store'
 import { quotePath } from '../../../../shared/shellQuote'
 import { clampMenuPosition } from '../routes/menuPosition'
 import { FileIcon } from './fileIcons'
+import { Chevron } from '../Chevron'
 
 // Las filas tienen alto fijo y solo se dibujan las que se ven, más un margen:
 // así una carpeta de miles de archivos no frena la ventana.
@@ -27,24 +28,6 @@ const isLink = (r: TreeRow): boolean => r.entry.kind === 'link-outside' || r.ent
 
 function setExpanded(root: string, rel: string, on?: boolean): void {
   updateTree(root, (s) => withExpanded(s, rel, on ?? !s.expanded.has(rel)))
-}
-
-function Chevron({ open }: { open: boolean }): React.JSX.Element {
-  return (
-    <svg
-      width="10"
-      height="10"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      style={{ transform: open ? 'rotate(90deg)' : undefined }}
-    >
-      <path d="M9 5l7 7-7 7" />
-    </svg>
-  )
 }
 
 interface MenuProps {

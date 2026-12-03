@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { GitlabMrItem, GitlabRepoBlock } from '../../../../shared/gitlab'
 import { hideRepo } from '../../state/gitlabActivity'
+import { isRepoOpen, setRepoOpen, useGitlabFolds } from '../../state/gitlabFolding'
+import { Chevron } from '../Chevron'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { mergeLabel } from './gitlabFormat'
+import { mergeLabel, repoSummary } from './gitlabFormat'
 import { PipelineRow } from './PipelineRow'
 
 const MERGE_TONE: Partial<Record<GitlabMrItem['state'], string>> = {
@@ -30,8 +32,10 @@ function MrRow({ mr, repoName }: { mr: GitlabMrItem; repoName: string }): React.
 }
 
 // Un repo seguido por una carpeta de consola: sus MRs y sus pipelines recientes.
+// Se pliega con un clic en su nombre; plegado, muestra un resumen en una línea.
 export function RepoBlock({ repo, folder }: { repo: GitlabRepoBlock; folder: string }): React.JSX.Element {
   const [asking, setAsking] = useState(false)
+  const open = isRepoOpen(useGitlabFolds(), folder, repo.projectPath)
   // Los de Claude se ocultan sin preguntar (se pueden volver a seguir); los manuales piden confirmación.
   const hide = (): void => {
     if (repo.origin === 'manual') setAsking(true)
@@ -39,12 +43,21 @@ export function RepoBlock({ repo, folder }: { repo: GitlabRepoBlock; folder: str
   }
   const empty = repo.mrs.length === 0 && repo.pipelines.length === 0
   return (
-    <div className="gitlab__repo" data-testid="gitlab-repo" data-project={repo.projectPath} data-origin={repo.origin}>
+    <div className="gitlab__repo" data-testid="gitlab-repo" data-project={repo.projectPath} data-origin={repo.origin} data-open={open ? 'true' : 'false'}>
       <div className="gitlab__repo-header">
-        <span className="gitlab__repo-name" title={repo.projectPath}>
-          {repo.name}
-        </span>
-        {repo.branch && <span className="gitlab__muted gitlab__repo-branch">{repo.branch}</span>}
+        <button
+          className="gitlab__repo-toggle"
+          data-testid="gitlab-repo-toggle"
+          aria-expanded={open}
+          title={repo.projectPath}
+          onClick={() => setRepoOpen(folder, repo.projectPath, !open)}
+        >
+          <span className="gitlab__chevron" aria-hidden="true">
+            <Chevron open={open} size={11} />
+          </span>
+          <span className="gitlab__repo-name">{repo.name}</span>
+          {repo.branch && <span className="gitlab__muted gitlab__repo-branch">{repo.branch}</span>}
+        </button>
         <span className="gitlab__spacer" />
         {repo.origin !== 'folder' && (
           <button className="gitlab__hide" data-testid="gitlab-hide" aria-label={`Dejar de seguir ${repo.name}`} title="Dejar de seguir" onClick={hide}>
@@ -52,7 +65,11 @@ export function RepoBlock({ repo, folder }: { repo: GitlabRepoBlock; folder: str
           </button>
         )}
       </div>
-      {repo.missing ? (
+      {!open ? (
+        <p className={`gitlab__nothing gitlab__summary${repo.error ? ' system__error' : ''}`} data-testid="gitlab-repo-summary">
+          {repoSummary(repo)}
+        </p>
+      ) : repo.missing ? (
         <p className="gitlab__nothing">No se encontró el clon</p>
       ) : repo.error ? (
         <p className="gitlab__nothing system__error">{repo.error}</p>

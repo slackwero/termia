@@ -4,7 +4,8 @@ import { cancelConnect, setConnectionError, setConnectionSink, startConnect, use
 import { useAppState } from '../../state/store'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ConsoleGroup } from './ConsoleGroup'
-import { findPipeline, orderGroups, pipelineShown } from './gitlabFormat'
+import { isGroupOpen, isRepoOpen, setGroupOpen, setRepoOpen, useGitlabFolds } from '../../state/gitlabFolding'
+import { findPipeline, locatePipeline, orderGroups, pipelineShown } from './gitlabFormat'
 import { PipelineRow } from './PipelineRow'
 
 // GitLab: lo que se mueve en los repos de las consolas abiertas. Conecta con
@@ -32,6 +33,21 @@ export function GitlabView(): React.JSX.Element {
   useEffect(() => {
     refreshGitlab({ regroup: true })
   }, [consoles])
+
+  // Un aviso o la barra de estado apuntan a un pipeline que es fila de un grupo o
+  // un repo plegados: se abren (solo si lo estaban, para no fijar lo que ya iba
+  // abierto). La fila, al montarse, se despliega sola.
+  const folds = useGitlabFolds()
+  useEffect(() => {
+    if (!reveal || overview?.status !== 'ok') return
+    const at = locatePipeline(overview.groups, reveal.pipeline.projectId, reveal.pipeline.id)
+    if (!at) return
+    const group = overview.groups.find((g) => g.folder === at.folder)
+    const active = activeId !== null && group !== undefined && group.consoleIds.includes(activeId)
+    if (!isGroupOpen(folds, at.folder, active)) setGroupOpen(at.folder, true)
+    if (!isRepoOpen(folds, at.folder, at.projectPath)) setRepoOpen(at.folder, at.projectPath, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal, overview])
 
   const disconnect = (): void => {
     setAsking(false)
@@ -158,7 +174,7 @@ export function GitlabView(): React.JSX.Element {
           <>
             <h3 className="ports__heading">En tus consolas</h3>
             {groups.map((g) => (
-              <ConsoleGroup key={g.folder} group={g} />
+              <ConsoleGroup key={g.folder} group={g} active={activeId !== null && g.consoleIds.includes(activeId)} />
             ))}
           </>
         )}

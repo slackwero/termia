@@ -239,7 +239,7 @@ TermIA solo lee los porcentajes de uso de ese archivo. Nunca edita tu statusline
 
 La vista GitLab muestra **lo que se mueve en los repos de tus consolas abiertas**, no una lista global: si no estás trabajando en un repo, no aparece.
 
-- **Un grupo por carpeta de consola abierta.** Si varias consolas comparten carpeta, van juntas. El grupo de la consola activa va primero.
+- **Un grupo por carpeta de consola abierta.** Si varias consolas comparten carpeta, van juntas. El grupo de la consola activa va primero y abierto; los demás van plegados, con un resumen («3 repos · ✗ 1 falló»). Cada grupo y cada repo se pliegan y despliegan con un clic en su nombre, y TermIA recuerda lo que elegiste.
 - **Qué repos van con cada consola:**
   - **el de su carpeta**, si su remote es de gitlab.com;
   - **los que tocó Claude Code en esa consola** en las últimas 12 horas, también con sus subagentes. TermIA lee en local la conversación de la sesión de Claude que corre en esa consola (`~/.claude/projects/…`) y saca solo las referencias: proyectos de las herramientas de GitLab, archivos leídos o editados, y carpetas de `cd` y `git -C`. Nada del contenido sale de tu Mac ni se guarda;

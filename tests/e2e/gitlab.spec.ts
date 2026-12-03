@@ -723,3 +723,103 @@ test('GitLab: el pipeline de la barra de estado que es una fila se despliega una
   gitlab.server.close()
   await closeApp(app)
 })
+
+// Una segunda consola en el repo grupo/web (proyecto 3), que queda activa.
+async function openWebConsole(app: ElectronApplication, win: Page, home: string): Promise<string> {
+  const web = join(home, 'repos', 'web')
+  mkdirSync(web, { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', web])
+  execFileSync('git', ['-C', web, 'remote', 'add', 'origin', 'git@gitlab.com:grupo/web.git'])
+  // Como en «una consola nueva en otro repo…»: la primera consola ya asentada.
+  await expect(win.getByTestId('statusbar-gitlab')).toBeVisible()
+  await clickMenu(app, 'new-console')
+  await expect(win.locator('[data-testid="tab"]')).toHaveCount(2)
+  await typeInConsole(win, `cd ${web}\n`)
+  await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('web')
+  return web
+}
+
+test('GitLab: con dos consolas, el grupo de la activa va abierto y el otro plegado con su resumen; lo plegado a mano se recuerda', async () => {
+  const world = repoWorld()
+  world.projects.push({ id: 3, path_with_namespace: 'grupo/web', name: 'web' })
+  const gitlab = await fakeGitlab({ world })
+  const { app, win, home, repo } = await launchInRepo(gitlab.base)
+  const webDir = await openWebConsole(app, win, home)
+  const view = await openGitlab(win)
+  const pagos = view.locator(`[data-testid="gitlab-group"][data-folder="${repo}"]`)
+  const web = view.locator(`[data-testid="gitlab-group"][data-folder="${webDir}"]`)
+  await expect(web).toHaveAttribute('data-open', 'true')
+  await expect(pagos).toHaveAttribute('data-open', 'false')
+  await expect(pagos.getByTestId('gitlab-group-summary')).toContainText('1 repo')
+  await expect(pagos.locator('[data-testid="gitlab-repo"]')).toHaveCount(0)
+
+  // Sin tocar nada, el abierto sigue a la consola activa.
+  await win.locator('[data-testid="tab"]').filter({ hasText: 'api-pagos' }).locator('.tab__label').click()
+  await expect(pagos).toHaveAttribute('data-open', 'true')
+  await expect(pagos.locator('[data-testid="gitlab-repo"]')).toHaveCount(1)
+  await expect(web).toHaveAttribute('data-open', 'false')
+
+  // Plegado a mano, ya no la sigue; y se recuerda al volver a la vista.
+  await pagos.getByTestId('gitlab-group-toggle').click()
+  await expect(pagos).toHaveAttribute('data-open', 'false')
+  await win.locator('[data-testid="tab"]').filter({ hasText: 'web' }).locator('.tab__label').click()
+  await win.locator('[data-testid="tab"]').filter({ hasText: 'api-pagos' }).locator('.tab__label').click()
+  await expect(pagos).toHaveAttribute('data-open', 'false')
+  await win.getByRole('button', { name: 'Historial' }).click()
+  await expect(view).toHaveCount(0)
+  await openGitlab(win)
+  await expect(pagos).toHaveAttribute('data-open', 'false')
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: un repo plegado muestra su resumen en una línea y se recuerda', async () => {
+  const gitlab = await fakeGitlab({ world: repoWorld() })
+  const { app, win } = await launchInRepo(gitlab.base)
+  const view = await openGitlab(win)
+  const block = view.locator('[data-testid="gitlab-repo"][data-project="grupo/api-pagos"]')
+  await expect(block).toHaveAttribute('data-open', 'true')
+  await expect(block.locator('[data-testid="gitlab-mr"]')).toHaveCount(1)
+  await block.getByTestId('gitlab-repo-toggle').click()
+  await expect(block).toHaveAttribute('data-open', 'false')
+  await expect(block.getByTestId('gitlab-repo-summary')).toContainText('!5')
+  await expect(block.locator('[data-testid="gitlab-mr"]')).toHaveCount(0)
+  await win.getByRole('button', { name: 'Historial' }).click()
+  await expect(view).toHaveCount(0)
+  await openGitlab(win)
+  await expect(block).toHaveAttribute('data-open', 'false')
+  await block.getByTestId('gitlab-repo-toggle').click()
+  await expect(block.locator('[data-testid="gitlab-mr"]')).toHaveCount(1)
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: el clic en un aviso abre el grupo y el repo plegados de su pipeline', async () => {
+  const world = repoWorld()
+  const gitlab = await fakeGitlab({ world })
+  const { app, win, repo } = await launchInRepo(gitlab.base)
+  await recordNotifications(app)
+  const view = await openGitlab(win)
+  const group = view.locator(`[data-testid="gitlab-group"][data-folder="${repo}"]`)
+  const block = view.locator('[data-testid="gitlab-repo"][data-project="grupo/api-pagos"]')
+  await expect(block.locator('[data-testid="gitlab-pipeline"][data-pipeline="40"]')).toHaveAttribute('data-status', 'running')
+  await block.getByTestId('gitlab-repo-toggle').click()
+  await group.getByTestId('gitlab-group-toggle').click()
+  await expect(group).toHaveAttribute('data-open', 'false')
+
+  world.mrPipes['1:5'] = [pipeOf(40, 'failed', 'refs/merge-requests/5/head', { finished_at: now() })]
+  world.pipes['1:40'] = pipeOf(40, 'failed', 'refs/merge-requests/5/head', { finished_at: now() })
+  world.jobs['1:40'] = [{ id: 2, name: 'test-unit', stage: 'test', status: 'failed' }]
+  await view.getByRole('button', { name: 'Actualizar' }).click()
+  await expect.poll(() => notifications(app)).toHaveLength(1)
+  await clickNotification(app, 0)
+  await expect(group).toHaveAttribute('data-open', 'true')
+  await expect(block).toHaveAttribute('data-open', 'true')
+  await expect(block.locator('[data-testid="gitlab-pipeline"][data-pipeline="40"]').getByTestId('gitlab-pipeline-detail')).toContainText('test-unit')
+  await expect(view.getByTestId('gitlab-revealed')).toHaveCount(0)
+
+  gitlab.server.close()
+  await closeApp(app)
+})
