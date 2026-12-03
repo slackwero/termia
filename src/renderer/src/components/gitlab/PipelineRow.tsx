@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GitlabJob, GitlabPipeline, PipelineDetail } from '../../../../shared/gitlab'
-import { useGitlabActivity } from '../../state/gitlabActivity'
+import type { GitlabJob, GitlabPipeline, PipelineDetail, PipelineFindings } from '../../../../shared/gitlab'
+import { setGitlabReveal, useGitlabActivity } from '../../state/gitlabActivity'
 import { FailedJob } from './FailedJob'
 import { progressText, securityLine, STATUS_NAMES, statusIcon } from './gitlabFormat'
 
@@ -27,11 +27,26 @@ function JobLine({ job }: { job: GitlabJob }): React.JSX.Element {
 // Un pipeline: estado, progreso o hace cuánto terminó, los jobs que fallaron y
 // los hallazgos de seguridad. Al desplegarlo muestra sus etapas, sus jobs y sus
 // pipelines hijos.
-export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: GitlabPipeline; label: string; repoName: string }): React.JSX.Element {
+// `holdReveal`: el bloque de arriba de la vista, que muestra el pipeline pedido
+// mientras no se cierre; una fila común lo despliega una sola vez.
+export function PipelineRow({
+  pipeline: p,
+  label,
+  repoName,
+  holdReveal = false
+}: {
+  pipeline: GitlabPipeline
+  label: string
+  repoName: string
+  holdReveal?: boolean
+}): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [detail, setDetail] = useState<PipelineDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showFindings, setShowFindings] = useState(false)
+  // Los hallazgos se piden aparte, al abrir «Seguridad»: pueden ser varias páginas.
+  const [findings, setFindings] = useState<PipelineFindings | null>(null)
+  const [findingsError, setFindingsError] = useState<string | null>(null)
   const reveal = useGitlabActivity().reveal
   const row = useRef<HTMLDivElement>(null)
   const icon = statusIcon(p.status)
@@ -52,15 +67,26 @@ export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: Gitlab
     if (next) load()
   }
 
-  // El clic en un aviso o en la barra de estado despliega este pipeline y lo trae a la vista.
+  // El clic en un aviso o en la barra de estado despliega este pipeline y lo trae
+  // a la vista. Una fila lo hace una vez: después, volver a la vista no la despliega.
   useEffect(() => {
     if (reveal && reveal.pipeline.projectId === p.projectId && reveal.pipeline.id === p.id) {
       setOpen(true)
       load()
       row.current?.scrollIntoView({ block: 'nearest' })
+      if (!holdReveal) setGitlabReveal(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal, p.projectId, p.id])
+
+  // Si cambia de estado con el detalle abierto, el detalle se vuelve a pedir.
+  const lastStatus = useRef(p.status)
+  useEffect(() => {
+    if (lastStatus.current === p.status) return
+    lastStatus.current = p.status
+    if (open) load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.status])
 
   return (
     <div className="gitlab__pipeline-wrap" ref={row} data-testid="gitlab-pipeline" data-status={p.status} data-pipeline={p.id}>
@@ -80,16 +106,28 @@ export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: Gitlab
           data-testid="gitlab-security"
           aria-expanded={showFindings}
           onClick={() => {
-            setShowFindings(!showFindings)
-            if (!detail) load()
+            const next = !showFindings
+            setShowFindings(next)
+            if (next && !findings) {
+              setFindingsError(null)
+              window.termia.gitlab
+                .findings(p.projectId, p.id)
+                .then((f) => (f ? setFindings(f) : setFindingsError('GitLab no dio los hallazgos')))
+                .catch(() => setFindingsError('No se pudieron leer los hallazgos'))
+            }
           }}
         >
           Seguridad: {security}
         </button>
       )}
-      {showFindings && detail?.findings && (
+      {showFindings && !findings && (
+        <p className={`gitlab__nothing${findingsError ? ' system__error' : ''}`} role={findingsError ? 'alert' : undefined}>
+          {findingsError ?? 'Cargando…'}
+        </p>
+      )}
+      {showFindings && findings && (
         <ul className="gitlab__findings" data-testid="gitlab-findings">
-          {detail.findings.map((f, i) => (
+          {findings.findings.map((f, i) => (
             <li key={i}>
               {/* Lleva a su vulnerabilidad en GitLab o, si no tiene, a la pestaña de seguridad del pipeline. */}
               <button
@@ -105,7 +143,7 @@ export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: Gitlab
               </button>
             </li>
           ))}
-          {detail.findingsMore && (
+          {findings.more && (
             <li className="gitlab__muted gitlab__finding-more">
               Son más de 1000: el resto está en{' '}
               {p.url ? (

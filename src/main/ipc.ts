@@ -144,6 +144,7 @@ export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck):
 export function registerGitlabIpc(gitlab: GitlabService, isTrusted: SenderCheck): void {
   handleChannel(isTrusted, 'gitlab:overview', (opts) => gitlab.overview(asOverviewOptions(opts)))
   handleChannel(isTrusted, 'gitlab:pipeline', (projectId, pipelineId) => gitlab.pipeline(asGitlabId(projectId), asGitlabId(pipelineId)))
+  handleChannel(isTrusted, 'gitlab:findings', (projectId, pipelineId) => gitlab.findings(asGitlabId(projectId), asGitlabId(pipelineId)))
   handleChannel(isTrusted, 'gitlab:jobLog', (projectId, jobId) => gitlab.jobLog(asGitlabId(projectId), asGitlabId(jobId)))
   handleChannel(isTrusted, 'gitlab:explainJob', (projectId, jobId) => gitlab.explainJob(asGitlabId(projectId), asGitlabId(jobId)))
   handleChannel(isTrusted, 'gitlab:follow', (consoleId) => gitlab.follow(asConsoleId(consoleId)))

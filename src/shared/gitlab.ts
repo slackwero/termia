@@ -154,9 +154,13 @@ export interface PipelineBridge {
 export interface PipelineDetail {
   stages: { name: string; jobs: GitlabJob[] }[]
   bridges: PipelineBridge[]
-  findings: SecurityFinding[] | null
-  // hay más hallazgos que los de la lista (pasan de 1000)
-  findingsMore: boolean
+}
+
+// Los hallazgos de seguridad de un pipeline terminado, cada uno con su enlace.
+export interface PipelineFindings {
+  findings: SecurityFinding[]
+  // hay más que los de la lista (pasan de 1000)
+  more: boolean
 }
 
 export type GitlabOverview =

@@ -518,6 +518,29 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     expect(watch.watching().map((w) => w.pipelineId)).toEqual([5])
   })
 
+  it('una carga que empezó antes de ocultar un repo no lo vuelve a vigilar', async () => {
+    const running = { id: 5, projectId: 101, ref: 'master', status: 'running' as const, url: null, updatedAt: null, finishedAt: null, progress: null, failedJobs: [], security: null }
+    let gate: (() => void) | null = null
+    let slow = false
+    const { service, watch } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: projectRoutes() },
+      groups: () => [group([repo('101')])],
+      load: async (r, p) => {
+        if (slow) await new Promise<void>((done) => (gate = done))
+        return { ...blockFor(r, p), pipelines: [running] }
+      }
+    })
+    await service.overview()
+    slow = true
+    const pending = service.overview({ fresh: true })
+    await vi.waitFor(() => expect(gate).not.toBeNull())
+    await service.hide(FOLDER, 'grupo/repo-1')
+    gate!()
+    await pending
+    expect(watch.watching()).toEqual([])
+  })
+
   it('jobLog rechaza un proyecto que no está en las consolas', async () => {
     const { service } = await make({ items: { [PAT_KEY]: PAT }, gitlab: { routes: projectRoutes() }, groups: () => [group([repo('101')])] })
     await service.overview()
@@ -537,6 +560,20 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     expect(out).not.toContain('glpat-abcdefghijklmnopqrst')
     expect(out).not.toContain('section_start')
     expect(out).not.toContain('\u001b')
+  })
+
+  it('jobLog oculta una clave privada que el final del log empezó a mitad', async () => {
+    const log = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nbm90LXVuYS1jbGF2ZS1yZWFs\n-----END RSA PRIVATE KEY-----\nluego del deploy\n'
+    const { service } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: projectRoutes((u) => (u.pathname === '/api/v4/projects/101/jobs/9/trace' ? new Response(log) : null)) },
+      groups: () => [group([repo('101')])]
+    })
+    await service.overview()
+    const out = await service.jobLog(101, 9)
+    expect(out).not.toContain('MIIEvQIBADANBgkqhkiG9w0BAQEFAASC')
+    expect(out).not.toContain('bm90LXVuYS1jbGF2ZS1yZWFs')
+    expect(out).toContain('luego del deploy')
   })
 
   it('explainJob arma la pregunta con el job y el final del log', async () => {
@@ -588,12 +625,11 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
       ['deploy', ['deploy']]
     ])
     expect(d.bridges[0]!.downstream).toMatchObject({ projectId: 300, pipelineId: 70 })
-    expect(d.findings).toBeNull()
     await expect(service.pipeline(300, 70)).resolves.toMatchObject({ stages: [] })
   })
 
   it('los hallazgos de un pipeline traen su enlace, o el de la pestaña de seguridad del pipeline', async () => {
-    const { service } = await make({
+    const { service, gitlab } = await make({
       items: { [PAT_KEY]: PAT },
       gitlab: {
         routes: projectRoutes((u) => {
@@ -621,13 +657,21 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
       },
       groups: () => [group([repo('101')])]
     })
+    const graphqlCalls = (): number => gitlab.fetchFn.mock.calls.filter(([u]) => String(u).endsWith('/api/graphql')).length
     await service.overview()
-    const d = await service.pipeline(101, 5)
-    expect(d.findings?.map((f) => f.url)).toEqual([
+    // Desplegar el pipeline no espera a los hallazgos: se piden aparte.
+    await service.pipeline(101, 5)
+    expect(graphqlCalls()).toBe(0)
+    const f = await service.findings(101, 5)
+    expect(f?.findings.map((x) => x.url)).toEqual([
       'https://gitlab.com/grupo/repo-1/-/security/vulnerabilities/7',
       'https://gitlab.com/grupo/repo-1/-/pipelines/5/security'
     ])
-    expect(d.findingsMore).toBe(false)
+    expect(f?.more).toBe(false)
+    // Un pipeline terminado no cambia: la segunda vez no se vuelve a pedir.
+    await service.findings(101, 5)
+    expect(graphqlCalls()).toBe(1)
+    await expect(service.findings(555, 5)).rejects.toThrow('Ese proyecto no está en tus consolas')
   })
 
   it('el bucle de vigilancia consulta los pipelines vistos y avisa al terminar', async () => {

@@ -23,6 +23,7 @@ interface World {
   bridges?: Record<number, unknown[]>
   findings: Record<number, unknown[] | null>
   status?: number
+  graphqlStatus?: number
 }
 
 const pipe = (id: number, status: string, ref: string, extra: Record<string, unknown> = {}) => ({
@@ -44,6 +45,7 @@ const mr = (iid: number, extra: Record<string, unknown> = {}) => ({
   detailed_merge_status: 'mergeable',
   author: { username: 'yo' },
   assignees: [],
+  source_project_id: 7,
   ...extra
 })
 
@@ -56,6 +58,7 @@ function world(w: Partial<World> = {}) {
     if (state.status) return json({}, state.status)
     const p = u.pathname.replace('/api/v4', '')
     if (u.pathname === '/api/graphql') {
+      if (state.graphqlStatus) return json({}, state.graphqlStatus)
       const vars = (JSON.parse(String(init?.body)) as { variables: { iid: string; after: string | null } }).variables
       const all = state.findings[Number(vars.iid)]
       if (all === null || all === undefined) return json({ data: { project: { pipeline: null } } })
@@ -334,6 +337,34 @@ describe('RepoActivity', () => {
     state.findings[1003] = [{ title: 'x', severity: 'HIGH' }]
     now += 61_000
     expect((await activity.load(api, 'yo', REPO, PROJECT, { fresh: true })).pipelines[0]!.security).toEqual({ critical: 0, high: 1, medium: 0, low: 0 })
+  })
+
+  it('un error pasajero en los hallazgos de un pipeline viejo se vuelve a pedir pasado un minuto', async () => {
+    let now = T0
+    const { api, state, calls } = world({ mine: [pipe(3, 'success', 'c', { finished_at: iso(T0 - 2 * HOUR) })], findings: {} })
+    const activity = new RepoActivity({ now: () => now })
+    const graphqlCalls = (): number => calls.filter((c) => c === '/api/graphql').length
+    state.graphqlStatus = 502
+    expect((await activity.load(api, 'yo', REPO, PROJECT)).pipelines[0]!.security).toBeNull()
+    expect(graphqlCalls()).toBe(1)
+    state.graphqlStatus = undefined
+    state.findings[1003] = [{ title: 'x', severity: 'HIGH' }]
+    now += 61_000
+    expect((await activity.load(api, 'yo', REPO, PROJECT)).pipelines[0]!.security).toEqual({ critical: 0, high: 1, medium: 0, low: 0 })
+  })
+
+  it('un MR de un fork con el mismo nombre de rama no cuenta como el de la rama del clon', async () => {
+    const { api } = world({ open: [mr(8, { author: { username: 'otra' }, source_branch: 'dev', source_project_id: 99 })] })
+    const block = await new RepoActivity({ now: () => T0 }).load(api, 'yo', REPO, PROJECT)
+    expect(block.mrs).toEqual([])
+    expect(block.branchMr).toBeNull()
+  })
+
+  it('dos cargas a la vez del mismo repo y rama comparten las consultas', async () => {
+    const { api, calls } = world({ open: [mr(1)] })
+    const activity = new RepoActivity({ now: () => T0 })
+    await Promise.all([activity.load(api, 'yo', REPO, PROJECT), activity.load(api, 'yo', { ...REPO, origin: 'claude' }, PROJECT)])
+    expect(calls.filter((c) => c.startsWith('/api/v4/projects/7/merge_requests?state=opened&author_username='))).toHaveLength(1)
   })
 
   it('un pipeline viejo sin hallazgos no se vuelve a consultar', async () => {

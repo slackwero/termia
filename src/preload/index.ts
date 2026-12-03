@@ -58,6 +58,7 @@ const api: TermiaApi = {
     cancelConnect: () => ipcRenderer.send('gitlab:cancelConnect'),
     disconnect: () => ipcRenderer.invoke('gitlab:disconnect'),
     pipeline: (projectId, pipelineId) => ipcRenderer.invoke('gitlab:pipeline', projectId, pipelineId),
+    findings: (projectId, pipelineId) => ipcRenderer.invoke('gitlab:findings', projectId, pipelineId),
     jobLog: (projectId, jobId) => ipcRenderer.invoke('gitlab:jobLog', projectId, jobId),
     explainJob: (projectId, jobId) => ipcRenderer.invoke('gitlab:explainJob', projectId, jobId),
     follow: (consoleId) => ipcRenderer.invoke('gitlab:follow', consoleId),

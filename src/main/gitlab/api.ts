@@ -41,6 +41,9 @@ export class GitlabApiError extends Error {
   }
 }
 
+// GraphQL respondió, pero con `errors` (sin permiso, sin la función en el plan…): no es pasajero.
+export class GitlabQueryError extends GitlabApiError {}
+
 const UNREADABLE = 'GitLab devolvió una respuesta que no se entiende'
 const SLOW = 'GitLab tardó demasiado en responder'
 
@@ -136,7 +139,7 @@ export async function graphql(d: ApiDeps, query: string, variables: Record<strin
   } catch {
     throw new GitlabApiError(UNREADABLE)
   }
-  if (!isRecord(body) || (Array.isArray(body.errors) && body.errors.length > 0)) throw new GitlabApiError('GitLab no pudo responder la consulta')
+  if (!isRecord(body) || (Array.isArray(body.errors) && body.errors.length > 0)) throw new GitlabQueryError('GitLab no pudo responder la consulta')
   return body.data ?? null
 }
 
@@ -189,6 +192,8 @@ export interface RawMr {
   state: MergeState
   author: string | null
   assignees: string[]
+  // el proyecto de la rama de origen: otro, si el MR viene de un fork
+  sourceProjectId: number | null
   mergedAt: string | null
   updatedAt: string | null
 }
@@ -210,6 +215,7 @@ function toMr(m: Record<string, unknown>): RawMr | null {
     assignees: asList(m.assignees)
       .map((a) => text(a.username, 80))
       .filter((x): x is string => x !== null),
+    sourceProjectId: posInt(m.source_project_id),
     mergedAt: ISO_OR_NULL(m.merged_at),
     updatedAt: ISO_OR_NULL(m.updated_at)
   }
@@ -340,6 +346,7 @@ const FINDINGS_QUERY = `query($path: ID!, $iid: ID!, $after: String) {
       securityReportFindings(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
+          uuid
           title
           severity
           scanner { name }
@@ -361,19 +368,20 @@ const FINDING_PAGES = 10
 
 // Los hallazgos de seguridad de un pipeline, de todas sus páginas (hasta 1000),
 // cada uno con el enlace a su vulnerabilidad en GitLab si la tiene. null si
-// GitLab no los da (plan sin Ultimate, rol sin permiso, pipeline sin escáneres o
-// un error en cualquier página): la vista no muestra la línea. Solo un 401 se
-// deja pasar, para renovar el token.
+// GitLab no los da (plan sin Ultimate, rol sin permiso, pipeline sin
+// escáneres): la vista no muestra la línea. Un error pasajero (un 5xx, un corte,
+// una respuesta rota) se lanza, para reintentarlo más tarde.
 export async function fetchFindings(d: ApiDeps, projectPath: string, pipelineIid: number): Promise<{ findings: SecurityFinding[]; complete: boolean } | null> {
   const out: SecurityFinding[] = []
+  const seen = new Set<string>()
   let after: string | null = null
   for (let page = 0; page < FINDING_PAGES; page++) {
     let data: unknown
     try {
       data = await graphql(d, FINDINGS_QUERY, { path: projectPath, iid: String(pipelineIid), after })
     } catch (e) {
-      if (e instanceof GitlabAuthError) throw e
-      return null
+      if (e instanceof GitlabQueryError || (e instanceof GitlabApiError && (e.status === 403 || e.status === 404))) return null
+      throw e
     }
     const project = isRecord(data) && isRecord(data.project) ? data.project : null
     const pipeline = project && isRecord(project.pipeline) ? project.pipeline : null
@@ -383,6 +391,11 @@ export async function fetchFindings(d: ApiDeps, projectPath: string, pipelineIid
       const severity = typeof n.severity === 'string' ? (n.severity.toLowerCase() as Severity) : null
       const title = text(n.title, 300)
       if (!title || !severity || !SEVERITIES.includes(severity)) continue
+      const uuid = text(n.uuid, 100)
+      if (uuid) {
+        if (seen.has(uuid)) continue
+        seen.add(uuid)
+      }
       out.push({
         title,
         severity,
@@ -392,8 +405,10 @@ export async function fetchFindings(d: ApiDeps, projectPath: string, pipelineIid
       })
     }
     const info = isRecord(conn.pageInfo) ? conn.pageInfo : null
-    const next = info && info.hasNextPage === true ? text(info.endCursor, 500) : null
-    if (!next) return { findings: out, complete: true }
+    if (info?.hasNextPage !== true) return { findings: out, complete: true }
+    // Sin cursor, o el mismo de antes: seguir repetiría la página.
+    const next = text(info.endCursor, 500)
+    if (!next || next === after) return { findings: out, complete: false }
     after = next
   }
   return { findings: out, complete: false }

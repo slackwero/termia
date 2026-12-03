@@ -1,7 +1,7 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
 import type { SearchRequest, SearchResult } from './search'
 import type { DirListing, FileRead, FileWrite, FilesChange, WatchSet } from './files'
-import type { GitlabConnectResult, GitlabOverview, PipelineDetail, PipelineReveal } from './gitlab'
+import type { GitlabConnectResult, GitlabOverview, PipelineDetail, PipelineFindings, PipelineReveal } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { MusicCommandRequest, MusicSeekRequest, MusicSnapshot } from './music'
@@ -120,6 +120,8 @@ export interface TermiaApi {
     cancelConnect(): void
     disconnect(): Promise<GitlabOverview>
     pipeline(projectId: number, pipelineId: number): Promise<PipelineDetail>
+    // Los hallazgos de seguridad de un pipeline terminado; null si GitLab no los da.
+    findings(projectId: number, pipelineId: number): Promise<PipelineFindings | null>
     // El final del log de un job, sin secretos ni colores.
     jobLog(projectId: number, jobId: number): Promise<string>
     // Pide a Claude que explique un job que falló; el resultado llega por explain.onEvent.

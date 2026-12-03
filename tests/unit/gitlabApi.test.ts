@@ -62,10 +62,11 @@ describe('fetchOpenMrs', () => {
         state: 'mergeable',
         author: 'prueba',
         assignees: ['otra'],
+        sourceProjectId: null,
         mergedAt: null,
         updatedAt: '2026-11-20T10:00:00Z'
       },
-      { iid: 2, title: 'Ajeno', source: 'x', target: 'main', url: null, state: 'other', author: null, assignees: [], mergedAt: null, updatedAt: null }
+      { iid: 2, title: 'Ajeno', source: 'x', target: 'main', url: null, state: 'other', author: null, assignees: [], sourceProjectId: null, mergedAt: null, updatedAt: null }
     ])
   })
 
@@ -309,23 +310,38 @@ describe('graphql y hallazgos', () => {
     ])
   })
 
-  it('fetchFindings se detiene en 10 páginas y dice que hay más; una página que falla vale como sin datos', async () => {
-    const page = { pageInfo: { hasNextPage: true, endCursor: 'x' }, nodes: [{ title: 'A', severity: 'LOW' }] }
-    const { d, fetchFn } = make(() => json({ data: { project: { pipeline: { securityReportFindings: page } } } }))
+  it('fetchFindings se detiene en 10 páginas y dice que hay más; una página que falla hace fallar todo', async () => {
+    let k = 0
+    const page = () => ({ pageInfo: { hasNextPage: true, endCursor: `c${++k}` }, nodes: [{ uuid: `u${k}`, title: 'A', severity: 'LOW' }] })
+    const { d, fetchFn } = make(() => json({ data: { project: { pipeline: { securityReportFindings: page() } } } }))
     const f = await fetchFindings(d, 'g/p', 3)
     expect(fetchFn).toHaveBeenCalledTimes(10)
     expect(f?.complete).toBe(false)
     expect(f?.findings).toHaveLength(10)
     let n = 0
-    const broken = make(() => (n++ === 0 ? json({ data: { project: { pipeline: { securityReportFindings: page } } } }) : json({}, 502)))
-    expect(await fetchFindings(broken.d, 'g/p', 3)).toBeNull()
+    const broken = make(() => (n++ === 0 ? json({ data: { project: { pipeline: { securityReportFindings: page() } } } }) : json({}, 502)))
+    await expect(fetchFindings(broken.d, 'g/p', 3)).rejects.toBeInstanceOf(GitlabApiError)
   })
 
-  it('fetchFindings devuelve null si no hay pipeline o falla', async () => {
+  it('fetchFindings devuelve null si GitLab no los da, y lanza si el error es pasajero', async () => {
     expect(await fetchFindings(make(() => json({ data: { project: { pipeline: null } } })).d, 'g/p', 1)).toBeNull()
     expect(await fetchFindings(make(() => json({ data: { project: null } })).d, 'g/p', 1)).toBeNull()
     expect(await fetchFindings(make(() => json({ errors: [{ message: 'x' }] })).d, 'g/p', 1)).toBeNull()
-    expect(await fetchFindings(make(() => json({}, 500)).d, 'g/p', 1)).toBeNull()
+    expect(await fetchFindings(make(() => json({}, 403)).d, 'g/p', 1)).toBeNull()
+    // Un 502, un corte o una respuesta rota se pueden reintentar: no valen como «sin hallazgos».
+    await expect(fetchFindings(make(() => json({}, 502)).d, 'g/p', 1)).rejects.toBeInstanceOf(GitlabApiError)
+    await expect(fetchFindings(make(() => Promise.reject(new TypeError('fetch failed'))).d, 'g/p', 1)).rejects.toBeInstanceOf(GitlabApiError)
+  })
+
+  it('fetchFindings no repite una página: sin cursor o con el mismo cursor, se detiene y dice que puede haber más', async () => {
+    // Una página repetida no se cuenta dos veces: cada hallazgo tiene su uuid.
+    const node = { uuid: 'u1', title: 'A', severity: 'LOW' }
+    const noCursor = make(() => json({ data: { project: { pipeline: { securityReportFindings: { pageInfo: { hasNextPage: true, endCursor: null }, nodes: [node] } } } } }))
+    expect(await fetchFindings(noCursor.d, 'g/p', 1)).toEqual({ complete: false, findings: [expect.objectContaining({ title: 'A' })] })
+    const same = make(() => json({ data: { project: { pipeline: { securityReportFindings: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [node] } } } } }))
+    const f = await fetchFindings(same.d, 'g/p', 1)
+    expect(same.fetchFn).toHaveBeenCalledTimes(2)
+    expect(f).toEqual({ complete: false, findings: [expect.objectContaining({ title: 'A' })] })
   })
 
   it('fetchFindings deja pasar un 401', async () => {

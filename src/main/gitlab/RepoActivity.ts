@@ -43,6 +43,8 @@ function capped<K, V>(m: Map<K, V>, k: K, v: V): void {
 export class RepoActivity {
   private readonly now: () => number
   private readonly slow = new Map<string, Slow>()
+  // cargas en curso: dos carpetas con el mismo repo y rama comparten las consultas
+  private readonly loading = new Map<string, Promise<Slow>>()
   // estado más reciente de cada pipeline, y cuándo se leyó
   private readonly pipes = new Map<number, { at: number; raw: RawPipeline }>()
   private readonly jobs = new Map<number, { at: number; jobs: GitlabJob[] }>()
@@ -119,9 +121,17 @@ export class RepoActivity {
 
   private async slowData(api: ApiDeps, user: string, repo: LinkedRepo, projectId: number, fresh: boolean): Promise<Slow> {
     const k = `${projectId}\u0000${repo.branch ?? ''}`
-    const now = this.now()
     const cached = this.slow.get(k)
-    if (cached && now < cached.until && !fresh) return cached
+    if (cached && this.now() < cached.until && !fresh) return cached
+    const running = this.loading.get(k)
+    if (running) return running
+    const p = this.fetchSlow(api, user, repo, projectId, k).finally(() => this.loading.delete(k))
+    this.loading.set(k, p)
+    return p
+  }
+
+  private async fetchSlow(api: ApiDeps, user: string, repo: LinkedRepo, projectId: number, k: string): Promise<Slow> {
+    const now = this.now()
     const since = new Date(now - RECENT_MS).toISOString()
     const [byAuthor, byAssignee, byBranch, merged, mine, branchPipes] = await Promise.all([
       fetchOpenMrs(api, projectId, { author: user }),
@@ -133,7 +143,9 @@ export class RepoActivity {
     ])
     // Sin repetir los que salen en más de una consulta, el más reciente primero.
     const byIid = new Map<number, RawMr>()
-    for (const m of [...byAuthor, ...byAssignee, ...byBranch]) if (!byIid.has(m.iid)) byIid.set(m.iid, m)
+    // Un MR que llega desde un fork con el mismo nombre de rama no es el de la rama del clon.
+    const sameProject = byBranch.filter((m) => m.sourceProjectId === null || m.sourceProjectId === projectId)
+    for (const m of [...byAuthor, ...byAssignee, ...sameProject]) if (!byIid.has(m.iid)) byIid.set(m.iid, m)
     const open = [...byIid.values()].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
     const relevant = open.filter((m) => m.author === user || m.assignees.includes(user) || (repo.branch !== null && m.source === repo.branch))
     const mrPipes = new Map<number, RawPipeline | null>()
@@ -237,7 +249,15 @@ export class RepoActivity {
     const now = this.now()
     const cached = this.security.get(raw.id)
     if (cached && now < cached.until) return cached.counts
-    const found = await fetchFindings(api, projectPath, raw.iid!)
+    let found
+    try {
+      found = await fetchFindings(api, projectPath, raw.iid!)
+    } catch (e) {
+      if (e instanceof GitlabAuthError) throw e
+      // Pasajero: sin línea por ahora, y se vuelve a pedir en un minuto.
+      capped(this.security, raw.id, { until: now + SECURITY_RETRY_MS, counts: null })
+      return null
+    }
     let counts: SecurityCounts | null = null
     if (found && found.findings.length > 0) {
       counts = { critical: 0, high: 0, medium: 0, low: 0 }

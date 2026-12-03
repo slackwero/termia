@@ -652,18 +652,73 @@ test('GitLab: el clic en el aviso de un pipeline que no es una fila lo muestra a
   await closeApp(app)
 })
 
-test('GitLab: el clic en el pipeline de la barra de estado lo muestra desplegado en la vista', async () => {
+test('GitLab: el clic en el pipeline de la barra de estado lo muestra desplegado en la vista, al día', async () => {
   const world = repoWorld()
+  world.byRef['1:dev'] = [pipeOf(30, 'running', 'dev')]
+  world.pipes['1:30'] = pipeOf(30, 'running', 'dev')
+  world.jobs['1:30'] = [{ id: 11, name: 'build', stage: 'build', status: 'running' }]
+  const gitlab = await fakeGitlab({ world })
+  const { app, win } = await launchInRepo(gitlab.base)
+  const status = win.getByTestId('statusbar-gitlab')
+  await expect(status).toContainText('⟳')
+  await status.click()
+  const view = win.locator('[data-testid="view-gitlab"]')
+  const revealed = view.getByTestId('gitlab-revealed')
+  await expect(revealed).toContainText('api-pagos')
+  const row = revealed.locator('[data-testid="gitlab-pipeline"][data-pipeline="30"]')
+  await expect(row).toHaveAttribute('data-status', 'running')
+  await expect(revealed.locator('[data-testid="gitlab-job"]')).toHaveAttribute('data-status', 'running')
+
+  // Termina: el bloque sigue al día, con el detalle vuelto a pedir.
+  world.byRef['1:dev'] = [pipeOf(30, 'success', 'dev', { finished_at: now() })]
+  world.pipes['1:30'] = pipeOf(30, 'success', 'dev', { finished_at: now() })
+  world.jobs['1:30'] = [{ id: 11, name: 'build', stage: 'build', status: 'success' }]
+  await view.getByRole('button', { name: 'Actualizar' }).click()
+  await expect(row).toHaveAttribute('data-status', 'success')
+  await expect(revealed.locator('[data-testid="gitlab-job"]')).toHaveAttribute('data-status', 'success')
+
+  // Otro pipeline (de un proyecto que ya no está en las consolas): no arrastra el detalle del anterior.
+  const other = { ...pipeOf(77, 'failed', 'main'), project_id: 999 }
+  await app.evaluate(({ BrowserWindow }, pipeline) => {
+    const p = pipeline as { id: number; project_id: number; ref: string; status: string; web_url: string; updated_at: string }
+    BrowserWindow.getAllWindows()[0]!.webContents.send('gitlab:revealPipeline', {
+      pipeline: { id: p.id, projectId: p.project_id, ref: p.ref, status: p.status, url: p.web_url, updatedAt: p.updated_at, finishedAt: null, progress: null, failedJobs: [], security: null },
+      repo: 'otro',
+      label: 'main'
+    })
+  }, other)
+  await expect(revealed.locator('[data-testid="gitlab-pipeline"][data-pipeline="77"]')).toBeVisible()
+  await expect(revealed.getByTestId('gitlab-pipeline-detail')).toContainText('No se pudo leer el pipeline')
+  await expect(revealed.getByTestId('gitlab-pipeline-detail')).not.toContainText('build')
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: el pipeline de la barra de estado que es una fila se despliega una vez, no cada vez que se abre la vista', async () => {
+  const world = repoWorld()
+  // Sin MR en la rama: su pipeline es una fila del repo.
+  world.open[1] = []
   world.pipes['1:30'] = pipeOf(30, 'success', 'dev', { finished_at: now() })
   const gitlab = await fakeGitlab({ world })
   const { app, win } = await launchInRepo(gitlab.base)
   const status = win.getByTestId('statusbar-gitlab')
   await expect(status).toContainText('✓')
   await status.click()
-  const revealed = win.locator('[data-testid="view-gitlab"]').getByTestId('gitlab-revealed')
-  await expect(revealed).toContainText('api-pagos')
-  await expect(revealed.locator('[data-testid="gitlab-pipeline"][data-pipeline="30"]')).toBeVisible()
-  await expect(revealed.getByTestId('gitlab-pipeline-detail')).toContainText('Abrir en GitLab')
+  const view = win.locator('[data-testid="view-gitlab"]')
+  const row = view.locator('[data-testid="gitlab-repo"] [data-testid="gitlab-pipeline"][data-pipeline="30"]')
+  await expect(row.getByTestId('gitlab-pipeline-detail')).toBeVisible()
+  await expect(view.getByTestId('gitlab-revealed')).toHaveCount(0)
+  // Se pliega, se va a otra vista y se vuelve: sigue plegado.
+  await row.getByRole('button', { name: /dev/ }).click()
+  await expect(row.getByTestId('gitlab-pipeline-detail')).toHaveCount(0)
+  await win.getByRole('button', { name: 'Historial' }).click()
+  await expect(view).toHaveCount(0)
+  await win.getByRole('button', { name: 'GitLab' }).click()
+  await expect(row).toBeVisible()
+  // Lo que se despliega solo lo hace al montarse la vista: se le da un momento.
+  await win.waitForTimeout(500)
+  await expect(row.getByTestId('gitlab-pipeline-detail')).toHaveCount(0)
 
   gitlab.server.close()
   await closeApp(app)

@@ -4,7 +4,7 @@ import { cancelConnect, setConnectionError, setConnectionSink, startConnect, use
 import { useAppState } from '../../state/store'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ConsoleGroup } from './ConsoleGroup'
-import { orderGroups, pipelineShown } from './gitlabFormat'
+import { findPipeline, orderGroups, pipelineShown } from './gitlabFormat'
 import { PipelineRow } from './PipelineRow'
 
 // GitLab: lo que se mueve en los repos de las consolas abiertas. Conecta con
@@ -140,7 +140,14 @@ export function GitlabView(): React.JSX.Element {
                 ×
               </button>
             </header>
-            <PipelineRow pipeline={reveal.pipeline} label={reveal.label} repoName={reveal.repo} />
+            {/* Su estado vigente si sigue en el resumen (el de la barra de estado), si no la foto del aviso. */}
+            <PipelineRow
+              key={`${reveal.pipeline.projectId}:${reveal.pipeline.id}`}
+              pipeline={findPipeline(overview.groups, reveal.pipeline.projectId, reveal.pipeline.id) ?? reveal.pipeline}
+              label={reveal.label}
+              repoName={reveal.repo}
+              holdReveal
+            />
           </section>
         )}
         {groups.length === 0 ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anyActive, mergeLabel, orderGroups, pipelineShown, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
+import { anyActive, findPipeline, mergeLabel, orderGroups, pipelineShown, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
 import type { GitlabConsoleGroup, GitlabPipeline, MergeState, PipelineStatus } from '../../src/shared/gitlab'
 
 const g = (folder: string, consoleIds: string[]): GitlabConsoleGroup => ({ folder, consoleIds, repos: [] })
@@ -143,5 +143,11 @@ describe('pipelineShown', () => {
     expect(pipelineShown(groups, 7, 41)).toBe(true)
     expect(pipelineShown(groups, 7, 30)).toBe(false)
     expect(pipelineShown(groups, 8, 40)).toBe(false)
+  })
+
+  it('findPipeline da el estado vigente de un pipeline, también el de la barra de estado', () => {
+    expect(findPipeline(groups, 7, 30)).toBe(block.branchPipeline)
+    expect(findPipeline(groups, 7, 40)).toBe(block.mrs[0]!.pipeline)
+    expect(findPipeline(groups, 7, 99)).toBeNull()
   })
 })

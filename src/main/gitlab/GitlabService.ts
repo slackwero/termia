@@ -7,7 +7,8 @@ import {
   type GitlabOverview,
   type GitlabPipeline,
   type GitlabRepoBlock,
-  type PipelineDetail
+  type PipelineDetail,
+  type PipelineFindings
 } from '../../shared/gitlab'
 import { redactPemBlocks, redactSecrets } from '../../shared/redact'
 import { cleanText } from '../../shared/sanitize'
@@ -90,7 +91,15 @@ type Project = { id: number; path: string; name: string }
 // colores ni controles y sin secretos.
 export function cleanJobLog(raw: string): string {
   const noSections = raw.replace(/section_(?:start|end):\d+:[A-Za-z0-9_.-]+(?:\[[^\]\n]*\])?\r?(?:\x1b\[0K)?/g, '')
-  return redactSecrets(redactPemBlocks(cleanText(noSections, Number.MAX_SAFE_INTEGER)))
+  return redactSecrets(redactPemBlocks(redactCutKey(cleanText(noSections, Number.MAX_SAFE_INTEGER))))
+}
+
+// El final de un log puede empezar a mitad de una clave privada: hay un END sin
+// su BEGIN antes. Se oculta desde el principio hasta ese END.
+function redactCutKey(text: string): string {
+  const end = /-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----/.exec(text)
+  if (!end || /-----BEGIN [A-Z ]*PRIVATE KEY/.test(text.slice(0, end.index))) return text
+  return `[oculto]${text.slice(end.index + end[0].length)}`
 }
 
 function placeholder(r: LinkedRepo, path: string, project: Project | null, extra: Partial<GitlabRepoBlock>): GitlabRepoBlock {
@@ -163,9 +172,13 @@ export class GitlabService {
   private allowed = new Map<number, string | null>()
   private readonly downstream = new Set<number>()
   private folders = new Set<string>()
+  // Los hallazgos de los pipelines terminados, que ya no cambian.
+  private readonly findingsCache = new Map<number, PipelineFindings>()
   private watchTimer: ReturnType<typeof setInterval> | null = null
   // Sube al desconectar: una carga que empezó antes no se guarda en el caché.
   private gen = 0
+  // Sube al ocultar un repo: una carga que empezó antes no vigila lo que vio.
+  private hides = 0
   private ticking = false
 
   constructor(private readonly d: Deps) {
@@ -273,6 +286,7 @@ export class GitlabService {
     const api = this.apiFor(auth)
     this.user ??= await fetchUser(api)
     const user = this.user
+    const hides = this.hides
     // Actualizar vuelve a intentar los proyectos que no se pudieron leer.
     if (fresh) this.projectMisses.clear()
     const linked = await this.d.links.groups()
@@ -337,7 +351,9 @@ export class GitlabService {
     }
     this.allowed = allowed
     this.folders = new Set(groups.map((g) => g.folder))
-    this.d.watch.observe(entries)
+    // Si se ocultó un repo mientras cargaba, lo de esta vuelta puede traerlo: se
+    // vigila desde la siguiente (lo que ya se vigilaba sigue, y avisa igual).
+    if (hides === this.hides) this.d.watch.observe(entries)
     return { status: 'ok', user, via: auth.via, canConnect, groups }
   }
 
@@ -386,11 +402,12 @@ export class GitlabService {
     }
   }
 
-  // Las etapas y jobs de un pipeline, sus bridges y sus hallazgos de seguridad.
+  // Las etapas y jobs de un pipeline y sus bridges. Los hallazgos se piden
+  // aparte (findings): pueden ser varias páginas, y desplegar no los espera.
   async pipeline(projectId: number, pipelineId: number): Promise<PipelineDetail> {
-    const path = this.allowedPath(projectId)
+    this.allowedPath(projectId)
     return this.withApi(async (api) => {
-      const [jobs, bridges, raw] = await Promise.all([fetchJobs(api, projectId, pipelineId), fetchBridges(api, projectId, pipelineId), fetchPipeline(api, projectId, pipelineId)])
+      const [jobs, bridges] = await Promise.all([fetchJobs(api, projectId, pipelineId), fetchBridges(api, projectId, pipelineId)])
       const stages: PipelineDetail['stages'] = []
       for (const j of [...jobs].sort((a, b) => a.id - b.id)) {
         let st = stages.find((s) => s.name === j.stage)
@@ -402,11 +419,28 @@ export class GitlabService {
         this.downstream.add(b.downstream.projectId)
         while (this.downstream.size > 500) this.downstream.delete(this.downstream.values().next().value!)
       }
-      const found = path && isFinal(raw.status) && raw.iid !== null ? await fetchFindings(api, path, raw.iid) : null
+      return { stages, bridges }
+    })
+  }
+
+  // Los hallazgos de seguridad de un pipeline terminado, con su enlace. null si
+  // GitLab no los da. Se guardan: un pipeline terminado ya no cambia.
+  async findings(projectId: number, pipelineId: number): Promise<PipelineFindings | null> {
+    const path = this.allowedPath(projectId)
+    if (!path) return null
+    const known = this.findingsCache.get(pipelineId)
+    if (known) return known
+    return this.withApi(async (api) => {
+      const raw = await fetchPipeline(api, projectId, pipelineId)
+      if (!isFinal(raw.status) || raw.iid === null) return null
+      const found = await fetchFindings(api, path, raw.iid)
+      if (!found) return null
       // Un hallazgo sin vulnerabilidad propia (de una rama) lleva a la pestaña de seguridad del pipeline.
       const tab = raw.url ? `${raw.url}/security` : null
-      const findings = found ? found.findings.map((f) => ({ ...f, url: f.url ?? tab })) : null
-      return { stages, bridges, findings, findingsMore: found ? !found.complete : false }
+      const out = { findings: found.findings.map((f) => ({ ...f, url: f.url ?? tab })), more: !found.complete }
+      this.findingsCache.set(pipelineId, out)
+      while (this.findingsCache.size > 100) this.findingsCache.delete(this.findingsCache.keys().next().value!)
+      return out
     })
   }
 
@@ -442,6 +476,7 @@ export class GitlabService {
 
   async hide(folder: string, projectPath: string): Promise<void> {
     if (!this.folders.has(folder)) throw new GitlabApiError('Esa carpeta no está en tus consolas')
+    this.hides++
     await this.d.follows.hide(folder, projectPath)
     // Ni un aviso más por lo que ya se vigilaba de ese repo. Si otra carpeta lo
     // sigue mostrando, la vuelta siguiente lo vuelve a vigilar.

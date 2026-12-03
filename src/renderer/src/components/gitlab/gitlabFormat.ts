@@ -107,6 +107,17 @@ export function pipelineShown(groups: readonly GitlabConsoleGroup[], projectId: 
   )
 }
 
+// El estado vigente de un pipeline en el resumen, incluido el de la barra de
+// estado. null si ya no aparece.
+export function findPipeline(groups: readonly GitlabConsoleGroup[], projectId: number, pipelineId: number): GitlabPipeline | null {
+  for (const g of groups) {
+    for (const r of g.repos) {
+      for (const p of [...r.pipelines, ...r.mrs.map((m) => m.pipeline), r.branchPipeline]) if (p && p.projectId === projectId && p.id === pipelineId) return p
+    }
+  }
+  return null
+}
+
 // ¿Hay algún pipeline a la vista que avanza solo? Uno en `manual` espera a
 // alguien: no justifica consultar cada 15 s.
 export function anyActive(o: GitlabOverview | null): boolean {
