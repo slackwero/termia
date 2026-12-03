@@ -56,9 +56,14 @@ function world(w: Partial<World> = {}) {
     if (state.status) return json({}, state.status)
     const p = u.pathname.replace('/api/v4', '')
     if (u.pathname === '/api/graphql') {
-      const vars = (JSON.parse(String(init?.body)) as { variables: { iid: string } }).variables
-      const nodes = state.findings[Number(vars.iid)]
-      return json({ data: { project: { pipeline: nodes === null || nodes === undefined ? null : { securityReportFindings: { nodes } } } } })
+      const vars = (JSON.parse(String(init?.body)) as { variables: { iid: string; after: string | null } }).variables
+      const all = state.findings[Number(vars.iid)]
+      if (all === null || all === undefined) return json({ data: { project: { pipeline: null } } })
+      // De a 100, como GitLab; el cursor es la posición.
+      const from = Number(vars.after ?? 0)
+      const nodes = all.slice(from, from + 100)
+      const pageInfo = { hasNextPage: from + 100 < all.length, endCursor: String(from + 100) }
+      return json({ data: { project: { pipeline: { securityReportFindings: { nodes, pageInfo } } } } })
     }
     if (p === '/projects/7/merge_requests') {
       if (u.searchParams.get('state') === 'merged') return json(state.merged)
@@ -190,6 +195,18 @@ describe('RepoActivity', () => {
     })
     const block = await new RepoActivity({ now: () => T0 }).load(api, 'yo', REPO, PROJECT)
     expect(block.pipelines[0]!.security).toEqual({ critical: 1, high: 2, medium: 0, low: 0 })
+  })
+
+  it('cuenta los hallazgos de todas las páginas, y marca si pasan del tope', async () => {
+    const many = (n: number, severity: string) => Array.from({ length: n }, (_, i) => ({ title: `h${i}`, severity }))
+    const { api } = world({
+      mine: [pipe(3, 'success', 'c'), pipe(4, 'success', 'd')],
+      findings: { 1003: [...many(150, 'HIGH'), ...many(80, 'LOW')], 1004: many(1050, 'MEDIUM') }
+    })
+    const block = await new RepoActivity({ now: () => T0 }).load(api, 'yo', REPO, PROJECT)
+    const byRef = Object.fromEntries(block.pipelines.map((p) => [p.ref, p.security]))
+    expect(byRef.c).toEqual({ critical: 0, high: 150, medium: 0, low: 80 })
+    expect(byRef.d).toEqual({ critical: 0, high: 0, medium: 1000, low: 0, more: true })
   })
 
   it('sin hallazgos o sin acceso a ellos, security es null', async () => {

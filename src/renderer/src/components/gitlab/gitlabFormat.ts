@@ -1,4 +1,4 @@
-import { isActive, isFinal, type GitlabConsoleGroup, type GitlabOverview, type GitlabPipeline, type MergeState, type PipelineStatus, type SecurityCounts } from '../../../../shared/gitlab'
+import { isActive, isFinal, type GitlabConsoleGroup, type GitlabOverview, type GitlabPipeline, type MergeState, type PipelineStatus, type SecurityCounts, type Severity } from '../../../../shared/gitlab'
 import { relativeTime } from '../../../../shared/time'
 
 type TabLike = { kind: string; id?: string }
@@ -75,7 +75,7 @@ export function mergeLabel(s: MergeState): string {
   return MERGE_LABELS[s]
 }
 
-const SEVERITY_WORDS: Array<[keyof SecurityCounts, string, string]> = [
+const SEVERITY_WORDS: Array<[Severity, string, string]> = [
   ['critical', 'crítica', 'críticas'],
   ['high', 'alta', 'altas'],
   ['medium', 'media', 'medias'],
@@ -84,6 +84,7 @@ const SEVERITY_WORDS: Array<[keyof SecurityCounts, string, string]> = [
 
 export function securityLine(c: SecurityCounts): string | null {
   const parts = SEVERITY_WORDS.filter(([k]) => c[k] > 0).map(([k, one, many]) => `${c[k]} ${c[k] === 1 ? one : many}`)
+  if (parts.length > 0 && c.more) parts.push('y más')
   return parts.length > 0 ? parts.join(' · ') : null
 }
 

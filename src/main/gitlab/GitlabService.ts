@@ -402,8 +402,11 @@ export class GitlabService {
         this.downstream.add(b.downstream.projectId)
         while (this.downstream.size > 500) this.downstream.delete(this.downstream.values().next().value!)
       }
-      const findings = path && isFinal(raw.status) && raw.iid !== null ? await fetchFindings(api, path, raw.iid) : null
-      return { stages, bridges, findings }
+      const found = path && isFinal(raw.status) && raw.iid !== null ? await fetchFindings(api, path, raw.iid) : null
+      // Un hallazgo sin vulnerabilidad propia (de una rama) lleva a la pestaña de seguridad del pipeline.
+      const tab = raw.url ? `${raw.url}/security` : null
+      const findings = found ? found.findings.map((f) => ({ ...f, url: f.url ?? tab })) : null
+      return { stages, bridges, findings, findingsMore: found ? !found.complete : false }
     })
   }
 

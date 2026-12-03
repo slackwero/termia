@@ -47,6 +47,8 @@ export interface SecurityCounts {
   high: number
   medium: number
   low: number
+  // pasan de los 1000 hallazgos que se cuentan
+  more?: boolean
 }
 
 export interface GitlabJob {
@@ -143,6 +145,8 @@ export interface PipelineDetail {
   stages: { name: string; jobs: GitlabJob[] }[]
   bridges: PipelineBridge[]
   findings: SecurityFinding[] | null
+  // hay más hallazgos que los de la lista (pasan de 1000)
+  findingsMore: boolean
 }
 
 export type GitlabOverview =

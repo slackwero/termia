@@ -90,12 +90,34 @@ export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: Gitlab
       {showFindings && detail?.findings && (
         <ul className="gitlab__findings" data-testid="gitlab-findings">
           {detail.findings.map((f, i) => (
-            <li key={i} className="gitlab__finding">
-              <span className={`gitlab__sev gitlab__sev--${f.severity}`}>{SEVERITY_NAMES[f.severity]}</span>
-              <span className="gitlab__finding-title">{f.title}</span>
-              <span className="gitlab__muted">{[f.scanner, f.file].filter(Boolean).join(' · ')}</span>
+            <li key={i}>
+              {/* Lleva a su vulnerabilidad en GitLab o, si no tiene, a la pestaña de seguridad del pipeline. */}
+              <button
+                className="gitlab__finding"
+                data-testid="gitlab-finding"
+                disabled={!f.url}
+                title={f.url ? 'Abrir en GitLab' : undefined}
+                onClick={() => f.url && window.termia.openExternal(f.url)}
+              >
+                <span className={`gitlab__sev gitlab__sev--${f.severity}`}>{SEVERITY_NAMES[f.severity]}</span>
+                <span className="gitlab__finding-title">{f.title}</span>
+                <span className="gitlab__muted">{[f.scanner, f.file].filter(Boolean).join(' · ')}</span>
+              </button>
             </li>
           ))}
+          {detail.findingsMore && (
+            <li className="gitlab__muted gitlab__finding-more">
+              Son más de 1000: el resto está en{' '}
+              {p.url ? (
+                <button className="gitlab__link" onClick={() => window.termia.openExternal(`${p.url}/security`)}>
+                  la pestaña de seguridad del pipeline
+                </button>
+              ) : (
+                'GitLab'
+              )}
+              .
+            </li>
+          )}
         </ul>
       )}
       {open && (

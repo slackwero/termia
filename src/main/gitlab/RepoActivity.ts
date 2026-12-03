@@ -237,11 +237,12 @@ export class RepoActivity {
     const now = this.now()
     const cached = this.security.get(raw.id)
     if (cached && now < cached.until) return cached.counts
-    const findings = await fetchFindings(api, projectPath, raw.iid!)
+    const found = await fetchFindings(api, projectPath, raw.iid!)
     let counts: SecurityCounts | null = null
-    if (findings && findings.length > 0) {
+    if (found && found.findings.length > 0) {
       counts = { critical: 0, high: 0, medium: 0, low: 0 }
-      for (const f of findings) counts[f.severity]++
+      for (const f of found.findings) counts[f.severity]++
+      if (!found.complete) counts.more = true
     }
     const finished = Date.parse(raw.finishedAt ?? raw.updatedAt ?? '')
     const recent = !Number.isFinite(finished) || now - finished < SECURITY_RECENT_MS

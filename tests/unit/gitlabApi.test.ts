@@ -267,12 +267,58 @@ describe('graphql y hallazgos', () => {
       })
     )
     const f = await fetchFindings(d, 'grupo/api', 40)
-    expect(f).toEqual([
-      { title: 'Inyección SQL', severity: 'critical', scanner: 'Semgrep', file: 'app/db.py', url: null },
-      { title: 'Dependencia', severity: 'high', scanner: 'Gemnasium', file: null, url: null }
-    ])
+    expect(f).toEqual({
+      complete: true,
+      findings: [
+        { title: 'Inyección SQL', severity: 'critical', scanner: 'Semgrep', file: 'app/db.py', url: null },
+        { title: 'Dependencia', severity: 'high', scanner: 'Gemnasium', file: null, url: null }
+      ]
+    })
     const body = JSON.parse(String(fetchFn.mock.calls[0]![1]?.body)) as { variables: Record<string, unknown> }
-    expect(body.variables).toEqual({ path: 'grupo/api', iid: '40' })
+    expect(body.variables).toEqual({ path: 'grupo/api', iid: '40', after: null })
+  })
+
+  it('fetchFindings recorre las páginas y trae el enlace de cada hallazgo, solo si es de gitlab.com', async () => {
+    const pages = [
+      {
+        pageInfo: { hasNextPage: true, endCursor: 'c1' },
+        nodes: [{ title: 'A', severity: 'HIGH', vulnerability: { webUrl: 'https://gitlab.com/g/p/-/security/vulnerabilities/9' } }]
+      },
+      {
+        pageInfo: { hasNextPage: false, endCursor: 'c2' },
+        nodes: [
+          { title: 'B', severity: 'LOW', vulnerability: { webUrl: 'https://evil.example/v/1' } },
+          { title: 'C', severity: 'MEDIUM', vulnerability: null }
+        ]
+      }
+    ]
+    let n = 0
+    const { d, fetchFn } = make(() => json({ data: { project: { pipeline: { securityReportFindings: pages[n++] } } } }))
+    expect(await fetchFindings(d, 'g/p', 3)).toEqual({
+      complete: true,
+      findings: [
+        { title: 'A', severity: 'high', scanner: null, file: null, url: 'https://gitlab.com/g/p/-/security/vulnerabilities/9' },
+        { title: 'B', severity: 'low', scanner: null, file: null, url: null },
+        { title: 'C', severity: 'medium', scanner: null, file: null, url: null }
+      ]
+    })
+    const vars = fetchFn.mock.calls.map((c) => (JSON.parse(String(c[1]?.body)) as { variables: Record<string, unknown> }).variables)
+    expect(vars).toEqual([
+      { path: 'g/p', iid: '3', after: null },
+      { path: 'g/p', iid: '3', after: 'c1' }
+    ])
+  })
+
+  it('fetchFindings se detiene en 10 páginas y dice que hay más; una página que falla vale como sin datos', async () => {
+    const page = { pageInfo: { hasNextPage: true, endCursor: 'x' }, nodes: [{ title: 'A', severity: 'LOW' }] }
+    const { d, fetchFn } = make(() => json({ data: { project: { pipeline: { securityReportFindings: page } } } }))
+    const f = await fetchFindings(d, 'g/p', 3)
+    expect(fetchFn).toHaveBeenCalledTimes(10)
+    expect(f?.complete).toBe(false)
+    expect(f?.findings).toHaveLength(10)
+    let n = 0
+    const broken = make(() => (n++ === 0 ? json({ data: { project: { pipeline: { securityReportFindings: page } } } }) : json({}, 502)))
+    expect(await fetchFindings(broken.d, 'g/p', 3)).toBeNull()
   })
 
   it('fetchFindings devuelve null si no hay pipeline o falla', async () => {

@@ -2081,9 +2081,28 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
+  width: 100%;
   padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 11px;
   color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gitlab__finding:disabled {
+  cursor: default;
+}
+
+.gitlab__finding:hover:not(:disabled) .gitlab__finding-title {
+  text-decoration: underline;
+}
+
+.gitlab__finding-more {
+  padding: 2px 0;
+  font-size: 11px;
 }
 
 .gitlab__finding-title {

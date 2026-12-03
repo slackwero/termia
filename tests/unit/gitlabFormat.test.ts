@@ -65,6 +65,8 @@ describe('securityLine', () => {
     expect(securityLine({ critical: 2, high: 1, medium: 1, low: 3 })).toBe('2 críticas · 1 alta · 1 media · 3 bajas')
     expect(securityLine({ critical: 0, high: 0, medium: 2, low: 1 })).toBe('2 medias · 1 baja')
     expect(securityLine({ critical: 0, high: 0, medium: 0, low: 0 })).toBeNull()
+    // Pasan del tope que se cuenta: lo dice.
+    expect(securityLine({ critical: 0, high: 2, medium: 998, low: 0, more: true })).toBe('2 altas · 998 medias · y más')
   })
 })
 

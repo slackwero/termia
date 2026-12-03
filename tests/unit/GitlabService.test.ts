@@ -592,6 +592,44 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     await expect(service.pipeline(300, 70)).resolves.toMatchObject({ stages: [] })
   })
 
+  it('los hallazgos de un pipeline traen su enlace, o el de la pestaña de seguridad del pipeline', async () => {
+    const { service } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: {
+        routes: projectRoutes((u) => {
+          if (u.pathname === '/api/v4/projects/101/pipelines/5/jobs' || u.pathname === '/api/v4/projects/101/pipelines/5/bridges') return json([])
+          if (u.pathname === '/api/v4/projects/101/pipelines/5')
+            return json({ id: 5, iid: 2, project_id: 101, ref: 'main', status: 'success', web_url: 'https://gitlab.com/grupo/repo-1/-/pipelines/5' })
+          if (u.pathname === '/api/graphql')
+            return json({
+              data: {
+                project: {
+                  pipeline: {
+                    securityReportFindings: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [
+                        { title: 'Con vulnerabilidad', severity: 'HIGH', vulnerability: { webUrl: 'https://gitlab.com/grupo/repo-1/-/security/vulnerabilities/7' } },
+                        { title: 'Solo del pipeline', severity: 'LOW', vulnerability: null }
+                      ]
+                    }
+                  }
+                }
+              }
+            })
+          return null
+        })
+      },
+      groups: () => [group([repo('101')])]
+    })
+    await service.overview()
+    const d = await service.pipeline(101, 5)
+    expect(d.findings?.map((f) => f.url)).toEqual([
+      'https://gitlab.com/grupo/repo-1/-/security/vulnerabilities/7',
+      'https://gitlab.com/grupo/repo-1/-/pipelines/5/security'
+    ])
+    expect(d.findingsMore).toBe(false)
+  })
+
   it('el bucle de vigilancia consulta los pipelines vistos y avisa al terminar', async () => {
     let status = 'running'
     const { service, notices, watch } = await make({

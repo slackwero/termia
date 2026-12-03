@@ -334,14 +334,16 @@ export async function fetchJobLogTail(d: ApiDeps, projectId: number, jobId: numb
   return getText(d, `/projects/${projectId}/jobs/${jobId}/trace`, maxBytes)
 }
 
-const FINDINGS_QUERY = `query($path: ID!, $iid: ID!) {
+const FINDINGS_QUERY = `query($path: ID!, $iid: ID!, $after: String) {
   project(fullPath: $path) {
     pipeline(iid: $iid) {
-      securityReportFindings(first: 100) {
+      securityReportFindings(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           title
           severity
           scanner { name }
+          vulnerability { webUrl }
           location {
             ... on VulnerabilityLocationSast { file }
             ... on VulnerabilityLocationDependencyScanning { file }
@@ -354,34 +356,45 @@ const FINDINGS_QUERY = `query($path: ID!, $iid: ID!) {
 }`
 
 const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low']
+// 10 páginas de 100: lo que pase de 1000 hallazgos no se cuenta.
+const FINDING_PAGES = 10
 
-// Los hallazgos de seguridad de un pipeline. null si GitLab no los da (plan sin
-// Ultimate, rol sin permiso, pipeline sin escáneres o un error): la vista no
-// muestra la línea. Solo un 401 se deja pasar, para renovar el token.
-export async function fetchFindings(d: ApiDeps, projectPath: string, pipelineIid: number): Promise<SecurityFinding[] | null> {
-  let data: unknown
-  try {
-    data = await graphql(d, FINDINGS_QUERY, { path: projectPath, iid: String(pipelineIid) })
-  } catch (e) {
-    if (e instanceof GitlabAuthError) throw e
-    return null
-  }
-  const project = isRecord(data) && isRecord(data.project) ? data.project : null
-  const pipeline = project && isRecord(project.pipeline) ? project.pipeline : null
-  const conn = pipeline && isRecord(pipeline.securityReportFindings) ? pipeline.securityReportFindings : null
-  if (!conn) return null
+// Los hallazgos de seguridad de un pipeline, de todas sus páginas (hasta 1000),
+// cada uno con el enlace a su vulnerabilidad en GitLab si la tiene. null si
+// GitLab no los da (plan sin Ultimate, rol sin permiso, pipeline sin escáneres o
+// un error en cualquier página): la vista no muestra la línea. Solo un 401 se
+// deja pasar, para renovar el token.
+export async function fetchFindings(d: ApiDeps, projectPath: string, pipelineIid: number): Promise<{ findings: SecurityFinding[]; complete: boolean } | null> {
   const out: SecurityFinding[] = []
-  for (const n of asList(conn.nodes)) {
-    const severity = typeof n.severity === 'string' ? (n.severity.toLowerCase() as Severity) : null
-    const title = text(n.title, 300)
-    if (!title || !severity || !SEVERITIES.includes(severity)) continue
-    out.push({
-      title,
-      severity,
-      scanner: isRecord(n.scanner) ? text(n.scanner.name, 120) : null,
-      file: isRecord(n.location) ? text(n.location.file, 500) : null,
-      url: null
-    })
+  let after: string | null = null
+  for (let page = 0; page < FINDING_PAGES; page++) {
+    let data: unknown
+    try {
+      data = await graphql(d, FINDINGS_QUERY, { path: projectPath, iid: String(pipelineIid), after })
+    } catch (e) {
+      if (e instanceof GitlabAuthError) throw e
+      return null
+    }
+    const project = isRecord(data) && isRecord(data.project) ? data.project : null
+    const pipeline = project && isRecord(project.pipeline) ? project.pipeline : null
+    const conn = pipeline && isRecord(pipeline.securityReportFindings) ? pipeline.securityReportFindings : null
+    if (!conn) return null
+    for (const n of asList(conn.nodes)) {
+      const severity = typeof n.severity === 'string' ? (n.severity.toLowerCase() as Severity) : null
+      const title = text(n.title, 300)
+      if (!title || !severity || !SEVERITIES.includes(severity)) continue
+      out.push({
+        title,
+        severity,
+        scanner: isRecord(n.scanner) ? text(n.scanner.name, 120) : null,
+        file: isRecord(n.location) ? text(n.location.file, 500) : null,
+        url: isRecord(n.vulnerability) ? safeUrl(n.vulnerability.webUrl, HOST) : null
+      })
+    }
+    const info = isRecord(conn.pageInfo) ? conn.pageInfo : null
+    const next = info && info.hasNextPage === true ? text(info.endCursor, 500) : null
+    if (!next) return { findings: out, complete: true }
+    after = next
   }
-  return out
+  return { findings: out, complete: false }
 }
