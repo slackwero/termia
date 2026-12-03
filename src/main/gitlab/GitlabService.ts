@@ -47,6 +47,16 @@ const WATCH_MS = 15_000
 const WATCH_MAX = 20
 const PROJECT_MISS_MS = 10 * 60_000
 const UNREADABLE_PROJECT = 'No se pudo leer este proyecto'
+const LOAD_PARALLEL = 4
+
+// Corre las tareas de a `limit` a la vez.
+async function runLimited(jobs: ReadonlyArray<() => Promise<void>>, limit: number): Promise<void> {
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < jobs.length) await jobs[next++]!()
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker))
+}
 const EXPIRY_MARGIN_MS = 60_000
 const CALLBACK_TIMEOUT_MS = 5 * 60_000
 const DEFAULT_BASE = 'https://gitlab.com'
@@ -65,7 +75,7 @@ interface Deps {
   now?: () => number
   links: Pick<ConsoleLinks, 'groups' | 'folderOf'>
   activity: Pick<RepoActivity, 'load'>
-  watch: Pick<PipelineWatch, 'observe' | 'watching'>
+  watch: Pick<PipelineWatch, 'observe' | 'watching' | 'forget'>
   follows: Pick<FollowStore, 'follow' | 'hide' | 'hidden'>
   repos: Pick<LocalRepos, 'resolve'>
   explain: (r: JobExplainRequest) => Promise<string>
@@ -152,6 +162,8 @@ export class GitlabService {
   private readonly downstream = new Set<number>()
   private folders = new Set<string>()
   private watchTimer: ReturnType<typeof setInterval> | null = null
+  // Sube al desconectar: una carga que empezó antes no se guarda en el caché.
+  private gen = 0
   private ticking = false
 
   constructor(private readonly d: Deps) {
@@ -184,8 +196,10 @@ export class GitlabService {
     return result
   }
 
-  // `fresh` salta el caché de 15 s (el botón Actualizar). Dos pedidos a la vez
-  // comparten la misma carga: una renovación doble gastaría el refresh token.
+  // `fresh` salta el caché (el botón Actualizar). Dos pedidos a la vez comparten
+  // la misma carga. Solo el token va en fila (una renovación doble gastaría el
+  // refresh token): la carga en sí corre fuera, para que desplegar un pipeline,
+  // ver un log o Explicar no la esperen.
   overview(opts: { fresh?: boolean; expand?: readonly string[] } = {}): Promise<GitlabOverview> {
     let grew = false
     for (const f of opts.expand ?? []) {
@@ -196,7 +210,7 @@ export class GitlabService {
     const fresh = opts.fresh === true || grew
     if (!fresh && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
     if (this.inflight) return this.inflight
-    const p = this.serial(() => this.loadAndCache(fresh)).finally(() => {
+    const p = this.loadAndCache(fresh).finally(() => {
       if (this.inflight === p) this.inflight = null
     })
     this.inflight = p
@@ -204,9 +218,11 @@ export class GitlabService {
   }
 
   private async loadAndCache(fresh = false): Promise<GitlabOverview> {
+    const gen = this.gen
     const value = await this.load(fresh)
     // Desconectado o rechazado no se guarda: al conectar, el próximo pedido lo ve.
-    this.cache = value.status === 'ok' || value.status === 'error' ? { until: this.now() + CACHE_MS, value } : null
+    // Una carga que empezó antes de desconectar tampoco: ya no vale.
+    if (gen === this.gen) this.cache = value.status === 'ok' || value.status === 'error' ? { until: this.now() + CACHE_MS, value } : null
     return value
   }
 
@@ -216,7 +232,7 @@ export class GitlabService {
     const configError = configErrorFor(error, 'gitlab')
     let via: 'oauth' | 'pat' | null = null
     try {
-      let auth = await this.auth(config.gitlab.appId, config.gitlab.secret, false)
+      let auth = await this.serial(() => this.auth(config.gitlab.appId, config.gitlab.secret, false))
       for (let attempt = 0; ; attempt++) {
         if (auth === 'none') return { status: 'disconnected', canConnect, configError }
         if (auth === 'rejected') return { status: 'rejected', canConnect, configError }
@@ -227,10 +243,10 @@ export class GitlabService {
           if (!(e instanceof GitlabAuthError)) throw e
           // Un 401 con OAuth: se renueva una vez y se reintenta. Con token personal, no hay arreglo.
           if (auth.via === 'pat' || attempt > 0) {
-            if (auth.via === 'oauth') await this.forgetOAuth(this.knownRefresh)
+            if (auth.via === 'oauth') await this.serial(() => this.forgetOAuth(this.knownRefresh))
             return { status: 'rejected', canConnect, configError }
           }
-          auth = await this.auth(config.gitlab.appId, config.gitlab.secret, true)
+          auth = await this.serial(() => this.auth(config.gitlab.appId, config.gitlab.secret, true))
         }
       }
     } catch (e) {
@@ -246,6 +262,8 @@ export class GitlabService {
     const api = this.apiFor(auth)
     this.user ??= await fetchUser(api)
     const user = this.user
+    // Actualizar vuelve a intentar los proyectos que no se pudieron leer.
+    if (fresh) this.projectMisses.clear()
     const linked = await this.d.links.groups()
     const groups: GitlabConsoleGroup[] = []
     const allowed = new Map<number, string | null>()
@@ -254,6 +272,7 @@ export class GitlabService {
       const hidden = this.d.follows.hidden(g.folder)
       const seen = new Set<string>()
       const repos: GitlabRepoBlock[] = []
+      const jobs: Array<() => Promise<void>> = []
       let loaded = 0
       for (const r of g.repos) {
         if (r.missing) {
@@ -277,8 +296,16 @@ export class GitlabService {
           continue
         }
         loaded++
-        const block = await this.d.activity.load(api, user, r, project, { fresh })
-        repos.push(block)
+        const slot = repos.length
+        repos.push(placeholder(r, project.path, project, {}))
+        jobs.push(async () => {
+          repos[slot] = await this.d.activity.load(api, user, r, project, { fresh })
+        })
+      }
+      // Los repos se cargan de a cuatro a la vez, sin cambiar su orden.
+      await runLimited(jobs, LOAD_PARALLEL)
+      for (const block of repos) {
+        if (block.deferred || block.missing || block.error) continue
         const failed = (p: GitlabPipeline): string | null => p.failedJobs[0]?.name ?? null
         for (const m of block.mrs) if (m.pipeline) entries.push({ pipeline: m.pipeline, repo: block.name, label: `!${m.iid}`, failedJob: failed(m.pipeline) })
         for (const p of block.pipelines) entries.push({ pipeline: p, repo: block.name, label: p.ref, failedJob: failed(p) })
@@ -307,6 +334,8 @@ export class GitlabService {
       return p
     } catch (e) {
       if (e instanceof GitlabAuthError) throw e
+      // Solo se recuerda lo que GitLab no deja leer; un error pasajero se reintenta en la próxima vuelta.
+      if (!(e instanceof GitlabApiError) || (e.status !== 403 && e.status !== 404)) return null
       this.projectMisses.set(ref, this.now() + PROJECT_MISS_MS)
       while (this.projectMisses.size > 500) this.projectMisses.delete(this.projectMisses.keys().next().value!)
       return null
@@ -407,6 +436,8 @@ export class GitlabService {
             raw = await fetchPipeline(api, w.projectId, w.pipelineId)
           } catch (e) {
             if (e instanceof GitlabAuthError) throw e
+            // GitLab ya no lo tiene (borrado, o sin acceso): se deja de vigilar.
+            if (e instanceof GitlabApiError && (e.status === 404 || e.status === 403)) this.d.watch.forget(w.projectId, w.pipelineId)
             continue
           }
           let failedJob: string | null = null
@@ -544,7 +575,7 @@ export class GitlabService {
   // queda (con OAuth borrado, puede seguir conectado por el token personal).
   async disconnect(): Promise<GitlabOverview> {
     this.cancelConnect()
-    return this.serial(async () => {
+    await this.serial(async () => {
       const { config } = await this.d.loadConfig()
       const env = await this.d.tools.env()
       const refresh = await readSecret(this.d.run, this.security, OAUTH_ITEM, env)
@@ -557,7 +588,9 @@ export class GitlabService {
       this.access = null
       this.user = null
       this.cache = null
-      return this.loadAndCache()
+      this.gen++
     })
+    this.inflight = null
+    return this.loadAndCache()
   }
 }

@@ -140,7 +140,9 @@ export class TranscriptTail {
     }
     let start = this.offsets.get(file)
     let fresh = false
-    if (start === undefined || size < start) {
+    // La primera vez, si el archivo encogió, o si se agregó más que el tope
+    // desde la última lectura (horas con la ventana oculta): solo el final.
+    if (start === undefined || size < start || size - start > this.firstRead) {
       start = Math.max(0, size - this.firstRead)
       fresh = true
     }

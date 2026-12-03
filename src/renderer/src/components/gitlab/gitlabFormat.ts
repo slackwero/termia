@@ -1,4 +1,4 @@
-import { isFinal, type GitlabConsoleGroup, type GitlabPipeline, type MergeState, type PipelineStatus, type SecurityCounts } from '../../../../shared/gitlab'
+import { isActive, isFinal, type GitlabConsoleGroup, type GitlabOverview, type GitlabPipeline, type MergeState, type PipelineStatus, type SecurityCounts } from '../../../../shared/gitlab'
 import { relativeTime } from '../../../../shared/time'
 
 type TabLike = { kind: string; id?: string }
@@ -96,4 +96,17 @@ export function progressText(p: GitlabPipeline, now: number): string {
   const when = p.finishedAt ?? p.updatedAt
   const t = when ? Date.parse(when) : NaN
   return Number.isFinite(t) ? relativeTime(t, now) : ''
+}
+
+// ¿Hay algún pipeline a la vista que avanza solo? Uno en `manual` espera a
+// alguien: no justifica consultar cada 15 s.
+export function anyActive(o: GitlabOverview | null): boolean {
+  if (o?.status !== 'ok') return false
+  for (const g of o.groups) {
+    for (const r of g.repos) {
+      const pipes = [...r.pipelines, ...r.mrs.map((m) => m.pipeline), r.branchPipeline]
+      if (pipes.some((p) => p && isActive(p.status))) return true
+    }
+  }
+  return false
 }

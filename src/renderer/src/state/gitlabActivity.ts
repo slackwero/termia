@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { isFinal, type GitlabOverview } from '../../../shared/gitlab'
+import type { GitlabOverview } from '../../../shared/gitlab'
+import { anyActive } from '../components/gitlab/gitlabFormat'
 import { startPolling } from './polling'
 
 const TICK_MS = 15_000
@@ -29,17 +30,6 @@ function set(next: Partial<ActivityState>): void {
   for (const l of listeners) l()
 }
 
-export function anyRunning(o: GitlabOverview | null): boolean {
-  if (o?.status !== 'ok') return false
-  for (const g of o.groups) {
-    for (const r of g.repos) {
-      const pipes = [...r.pipelines, ...r.mrs.map((m) => m.pipeline), r.branchPipeline]
-      if (pipes.some((p) => p && !isFinal(p.status))) return true
-    }
-  }
-  return false
-}
-
 export function refreshGitlab(opts: { fresh?: boolean; expand?: string[] } = {}): void {
   const mine = ++seq
   lastLoad = Date.now()
@@ -52,7 +42,7 @@ export function refreshGitlab(opts: { fresh?: boolean; expand?: string[] } = {})
 }
 
 function tick(): void {
-  if (!anyRunning(state.overview) && Date.now() - lastLoad < IDLE_MS - 1000) return
+  if (!anyActive(state.overview) && Date.now() - lastLoad < IDLE_MS - 1000) return
   refreshGitlab()
 }
 

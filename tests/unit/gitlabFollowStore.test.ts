@@ -88,4 +88,16 @@ describe('FollowStore', () => {
     expect(s.hidden('/u/centro').size).toBe(50)
     expect(s.hidden('/u/centro').has('g/p54')).toBe(true)
   })
+
+  it('dos cambios a la vez no dañan el archivo ni se pierden', async () => {
+    const file = join(dir(), 'f.json')
+    const s = new FollowStore({ file })
+    await s.load()
+    await Promise.all([s.hide('/u/centro', 'g/a'), s.hide('/u/centro', 'g/b'), s.follow('/u/centro', '/u/c', 'g/c')])
+    const again = new FollowStore({ file })
+    await again.load()
+    expect([...again.hidden('/u/centro')].sort()).toEqual(['g/a', 'g/b'])
+    expect(again.followed('/u/centro')).toEqual([{ clone: '/u/c', project: 'g/c' }])
+  })
 })
+

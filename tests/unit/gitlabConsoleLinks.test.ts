@@ -37,10 +37,16 @@ function make(opts: {
 }) {
   const forgotten: string[] = []
   const pending: Record<string, string[]> = { ...(opts.transcripts ?? {}) }
+  const resolved: string[] = []
   const links = new ConsoleLinks({
     consoles: async () => opts.consoles(),
     sessions: async () => (opts.sessions ? opts.sessions() : new Map()),
-    repos: { resolve: async (p: string) => resolveRepo(p) },
+    repos: {
+      resolve: async (p: string) => {
+        resolved.push(p)
+        return resolveRepo(p)
+      }
+    },
     // Cada lectura entrega lo que se agregó desde la anterior.
     tail: {
       read: async (f: string) => {
@@ -58,7 +64,7 @@ function make(opts: {
     home: '/u',
     now: opts.now ?? (() => T0)
   })
-  return { links, forgotten, pending }
+  return { links, forgotten, pending, resolved }
 }
 
 const claudeIn = (id: string): Map<string, ClaudeResume> => new Map([[id, { sessionId: SID, cwd: '/u/centro' }]])
@@ -226,5 +232,18 @@ describe('ConsoleLinks.folderOf', () => {
     expect(await links.folderOf('c1')).toBe('/u/centro')
     expect(await links.folderOf('c2')).toBe('/u/suelta')
     expect(await links.folderOf('c3')).toBeNull()
+  })
+})
+
+describe('ConsoleLinks: costo de git', () => {
+  it('cada ruta que tocó Claude se resuelve una sola vez; después solo se refresca su raíz', async () => {
+    const lines = Array.from({ length: 100 }, (_, i) => toolLine('Read', { file_path: `/u/vecinos/api-pagos/src/f${i}.ts` }, T0 - 60_000))
+    const { links, resolved } = make({ consoles: () => new Map([['c1', '/u/centro']]), sessions: () => claudeIn('c1'), transcripts: { [TRANSCRIPT]: lines } })
+    await links.groups()
+    resolved.length = 0
+    const [g] = await links.groups()
+    expect(g!.repos.map((r) => r.ref)).toEqual(['grupo/centro-de-control', 'grupo/api-pagos'])
+    // La carpeta de la consola y la raíz del vecino: nada por cada archivo.
+    expect(resolved.sort()).toEqual(['/u/centro', '/u/vecinos/api-pagos'])
   })
 })

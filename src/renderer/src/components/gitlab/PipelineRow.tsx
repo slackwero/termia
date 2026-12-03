@@ -4,7 +4,12 @@ import { useGitlabActivity } from '../../state/gitlabActivity'
 import { FailedJob } from './FailedJob'
 import { progressText, securityLine, STATUS_NAMES, statusIcon } from './gitlabFormat'
 
-const SEVERITY_NAMES = { critical: 'crítica', high: 'alta', medium: 'media', low: 'baja' } as const
+const SEVERITY_NAMES = {
+  critical: 'crítica',
+  high: 'alta',
+  medium: 'media',
+  low: 'baja'
+} as const
 
 function JobLine({ job }: { job: GitlabJob }): React.JSX.Element {
   const icon = statusIcon(job.status)
@@ -105,9 +110,15 @@ export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: Gitlab
             <div key={st.name} className="gitlab__stage">
               <span className="gitlab__stage-name">{st.name}</span>
               <ul className="gitlab__jobs">
-                {st.jobs.map((j) => (
-                  <JobLine key={j.id} job={j} />
-                ))}
+                {st.jobs.map((j) =>
+                  j.status === 'failed' ? (
+                    <li key={j.id}>
+                      <FailedJob job={j} projectId={p.projectId} repoName={repoName} label={label} />
+                    </li>
+                  ) : (
+                    <JobLine key={j.id} job={j} />
+                  )
+                )}
               </ul>
             </div>
           ))}

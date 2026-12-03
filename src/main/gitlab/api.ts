@@ -29,7 +29,15 @@ function authHeader(a: ApiAuth): Record<string, string> {
 }
 
 export class GitlabAuthError extends Error {}
-export class GitlabApiError extends Error {}
+export class GitlabApiError extends Error {
+  // el código HTTP, si GitLab respondió
+  constructor(
+    message: string,
+    readonly status: number | null = null
+  ) {
+    super(message)
+  }
+}
 
 const UNREADABLE = 'GitLab devolvió una respuesta que no se entiende'
 
@@ -52,8 +60,8 @@ async function request(d: ApiDeps, url: string, init: { method?: string; headers
   }
   if (res.status >= 300 && res.status < 400) throw new GitlabApiError('GitLab respondió con una redirección, que no se sigue')
   if (res.status === 401) throw new GitlabAuthError()
-  if (res.status === 403) throw new GitlabApiError('El token no tiene permiso para leer GitLab')
-  if (!res.ok) throw new GitlabApiError(`GitLab respondió con el código ${res.status}`)
+  if (res.status === 403) throw new GitlabApiError('El token no tiene permiso para leer GitLab', 403)
+  if (!res.ok) throw new GitlabApiError(`GitLab respondió con el código ${res.status}`, res.status)
   return res
 }
 

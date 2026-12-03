@@ -192,4 +192,22 @@ describe('TranscriptTail', () => {
     })
     expect(await tail.read('/no.jsonl')).toEqual([])
   })
+
+  it('si se agregó más que el tope desde la última lectura, salta al final', async () => {
+    let content = 'a\n'
+    const reads: Array<{ start: number; length: number }> = []
+    const tail = new TranscriptTail({
+      firstReadBytes: 16,
+      size: async () => Buffer.byteLength(content),
+      readSlice: async (_f, start, length) => {
+        reads.push({ start, length })
+        return Buffer.from(content).subarray(start, start + length)
+      }
+    })
+    await tail.read('/t.jsonl')
+    content += 'x'.repeat(40) + '\nfinal\n' // 47 bytes nuevos: más que el tope de 16
+    expect(await tail.read('/t.jsonl')).toEqual(['final'])
+    expect(reads[1]!.length).toBeLessThanOrEqual(17)
+  })
 })
+

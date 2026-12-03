@@ -1,5 +1,6 @@
-import { isFinal, type GitlabJob, type GitlabMrItem, type GitlabPipeline, type GitlabRepoBlock, type SecurityCounts } from '../../shared/gitlab'
+import { isActive, isFinal, type GitlabJob, type GitlabMrItem, type GitlabPipeline, type GitlabRepoBlock, type SecurityCounts } from '../../shared/gitlab'
 import {
+  fetchBridges,
   fetchFindings,
   fetchJobs,
   fetchMergedMrs,
@@ -18,6 +19,8 @@ export const SLOW_MS = 45_000
 export const RUNNING_MS = 12_000
 export const RECENT_MS = 24 * 60 * 60_000
 const MAX_CACHE = 500
+const SECURITY_RECENT_MS = 15 * 60_000
+const SECURITY_RETRY_MS = 60_000
 
 interface Slow {
   until: number
@@ -43,7 +46,9 @@ export class RepoActivity {
   // estado más reciente de cada pipeline, y cuándo se leyó
   private readonly pipes = new Map<number, { at: number; raw: RawPipeline }>()
   private readonly jobs = new Map<number, { at: number; jobs: GitlabJob[] }>()
-  private readonly security = new Map<number, SecurityCounts | null>()
+  // los bridges que fallaron, de los pipelines que fallaron por un hijo
+  private readonly bridges = new Map<number, GitlabJob[]>()
+  private readonly security = new Map<number, { until: number; counts: SecurityCounts | null }>()
 
   constructor(d: { now?: () => number } = {}) {
     this.now = d.now ?? Date.now
@@ -83,10 +88,18 @@ export class RepoActivity {
         if (raw) mrPipeIds.add(raw.id)
         mrs.push({ iid: m.iid, title: m.title, source: m.source, target: m.target, url: m.url, state: m.state, pipeline: raw ? await this.enrich(api, project, raw) : null })
       }
-      // El más reciente de cada rama, sin los que ya van en un MR.
+      // El más reciente de cada rama, sin los de las ramas de los MRs que ya se
+      // muestran: el pipeline de un MR va en su fila, y uno viejo de su rama sería ruido.
+      const mrRefs = new Set<string>()
+      for (const m of mine) {
+        mrRefs.add(m.source)
+        mrRefs.add(`refs/merge-requests/${m.iid}/head`)
+        mrRefs.add(`refs/merge-requests/${m.iid}/merge`)
+        mrRefs.add(`refs/merge-requests/${m.iid}/train`)
+      }
       const byRef = new Map<string, RawPipeline>()
       for (const raw of s.pipes) {
-        if (mrPipeIds.has(raw.id)) continue
+        if (mrPipeIds.has(raw.id) || mrRefs.has(raw.ref)) continue
         const prev = byRef.get(raw.ref)
         if (!prev || (raw.updatedAt ?? '') > (prev.updatedAt ?? '') || (raw.updatedAt === prev.updatedAt && raw.id > prev.id)) byRef.set(raw.ref, raw)
       }
@@ -137,8 +150,14 @@ export class RepoActivity {
 
   private remember(raw: RawPipeline, at: number): void {
     const prev = this.pipes.get(raw.id)
-    // Lo terminado no vuelve atrás: una lista vieja no pisa un final ya leído.
-    if (prev && isFinal(prev.raw.status) && !isFinal(raw.status)) return
+    // Una lista vieja no pisa un estado más nuevo. Un reintento sí: GitLab
+    // vuelve a poner el pipeline en marcha y actualiza su hora.
+    if (prev && prev.raw.updatedAt && raw.updatedAt && raw.updatedAt < prev.raw.updatedAt) return
+    if (prev && prev.raw.status !== raw.status) {
+      this.jobs.delete(raw.id)
+      this.bridges.delete(raw.id)
+      this.security.delete(raw.id)
+    }
     capped(this.pipes, raw.id, { at, raw })
   }
 
@@ -146,7 +165,7 @@ export class RepoActivity {
   private async enrich(api: ApiDeps, project: { id: number; path: string }, given: RawPipeline): Promise<GitlabPipeline> {
     const now = this.now()
     let state = this.pipes.get(given.id) ?? { at: now, raw: given }
-    if (!isFinal(state.raw.status) && now - state.at >= RUNNING_MS) {
+    if (isActive(state.raw.status) && now - state.at >= RUNNING_MS) {
       state = { at: now, raw: await fetchPipeline(api, project.id, given.id) }
       this.remember(state.raw, now)
     }
@@ -174,29 +193,53 @@ export class RepoActivity {
         }
       }
       out.failedJobs = jobs.filter((j) => j.status === 'failed').sort((a, b) => a.id - b.id)
+      // Falló sin ningún job fallido: el que falló es un pipeline hijo.
+      if (raw.status === 'failed' && out.failedJobs.length === 0) out.failedJobs = await this.failedBridges(api, project.id, raw)
     }
     if (isFinal(raw.status) && raw.iid !== null) out.security = await this.securityOf(api, project.path, raw)
     return out
   }
 
+  // Los jobs se vuelven a pedir cada 12 s si el pipeline avanza solo, cada 45 s
+  // si espera a alguien (manual), y nunca si terminó (hasta que cambie de estado).
   private async jobsOf(api: ApiDeps, projectId: number, raw: RawPipeline): Promise<GitlabJob[]> {
     const now = this.now()
     const cached = this.jobs.get(raw.id)
-    if (cached && (isFinal(raw.status) ? cached.at >= (this.pipes.get(raw.id)?.at ?? 0) : now - cached.at < RUNNING_MS)) return cached.jobs
+    const maxAge = isFinal(raw.status) ? Infinity : isActive(raw.status) ? RUNNING_MS : SLOW_MS
+    if (cached && now - cached.at < maxAge) return cached.jobs
     const jobs = await fetchJobs(api, projectId, raw.id)
     capped(this.jobs, raw.id, { at: now, jobs })
     return jobs
   }
 
+
+  private async failedBridges(api: ApiDeps, projectId: number, raw: RawPipeline): Promise<GitlabJob[]> {
+    const known = this.bridges.get(raw.id)
+    if (known) return known
+    const failed = (await fetchBridges(api, projectId, raw.id))
+      .filter((b) => b.job.status === 'failed')
+      .map((b): GitlabJob => ({ ...b.job, kind: 'bridge' }))
+      .sort((a, b) => a.id - b.id)
+    capped(this.bridges, raw.id, failed)
+    return failed
+  }
+
+  // GitLab procesa los informes de seguridad un rato después de que el pipeline
+  // termina: un resultado vacío de un pipeline recién terminado se vuelve a pedir
+  // cada minuto durante 15 minutos. Lo demás se guarda sin vencer.
   private async securityOf(api: ApiDeps, projectPath: string, raw: RawPipeline): Promise<SecurityCounts | null> {
-    if (this.security.has(raw.id)) return this.security.get(raw.id)!
+    const now = this.now()
+    const cached = this.security.get(raw.id)
+    if (cached && now < cached.until) return cached.counts
     const findings = await fetchFindings(api, projectPath, raw.iid!)
     let counts: SecurityCounts | null = null
     if (findings && findings.length > 0) {
       counts = { critical: 0, high: 0, medium: 0, low: 0 }
       for (const f of findings) counts[f.severity]++
     }
-    capped(this.security, raw.id, counts)
+    const finished = Date.parse(raw.finishedAt ?? raw.updatedAt ?? '')
+    const recent = !Number.isFinite(finished) || now - finished < SECURITY_RECENT_MS
+    capped(this.security, raw.id, { until: counts === null && recent ? now + SECURITY_RETRY_MS : Infinity, counts })
     return counts
   }
 }

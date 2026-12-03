@@ -26,6 +26,8 @@ const isShape = (x: unknown): x is FileShape => isRecord(x) && x.version === 1 &
 // sale de las conversaciones de Claude se guarda aquí.
 export class FollowStore {
   private data = new Map<string, Folder>()
+  // Las escrituras van en fila: dos a la vez compartirían el archivo temporal.
+  private writing: Promise<void> = Promise.resolve()
 
   constructor(private readonly d: { file: string }) {}
 
@@ -77,9 +79,15 @@ export class FollowStore {
     return f
   }
 
-  private async save(): Promise<void> {
-    const carpetas: Record<string, Folder> = {}
-    for (const [k, v] of this.data) if (v.seguidos.length > 0 || v.ocultos.length > 0) carpetas[k] = v
-    await writeJsonAtomic(this.d.file, { version: 1, carpetas }, { mode: 0o600 })
+  private save(): Promise<void> {
+    const write = async (): Promise<void> => {
+      // Cada escritura guarda el estado de ese momento, con todos los cambios anteriores.
+      const carpetas: Record<string, Folder> = {}
+      for (const [k, v] of this.data) if (v.seguidos.length > 0 || v.ocultos.length > 0) carpetas[k] = v
+      await writeJsonAtomic(this.d.file, { version: 1, carpetas }, { mode: 0o600 })
+    }
+    const next = this.writing.then(write, write)
+    this.writing = next.catch(() => undefined)
+    return next
   }
 }

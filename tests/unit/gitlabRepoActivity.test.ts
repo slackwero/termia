@@ -20,6 +20,7 @@ interface World {
   mrPipes: Record<number, unknown[]>
   pipes: Record<number, unknown>
   jobs: Record<number, unknown[]>
+  bridges?: Record<number, unknown[]>
   findings: Record<number, unknown[] | null>
   status?: number
 }
@@ -68,6 +69,8 @@ function world(w: Partial<World> = {}) {
     }
     m = /^\/projects\/7\/pipelines\/(\d+)\/jobs$/.exec(p)
     if (m) return json(state.jobs[Number(m[1])] ?? [])
+    m = /^\/projects\/7\/pipelines\/(\d+)\/bridges$/.exec(p)
+    if (m) return json(state.bridges?.[Number(m[1])] ?? [])
     m = /^\/projects\/7\/pipelines\/(\d+)$/.exec(p)
     if (m) return json(state.pipes[Number(m[1])] ?? {}, state.pipes[Number(m[1])] ? 200 : 404)
     return json({}, 404)
@@ -217,6 +220,90 @@ describe('RepoActivity', () => {
     expect(block.pipelines[0]!.status).toBe('running')
     // La lista fresca todavía dice «running»: el pipeline se vuelve a pedir igual.
     expect(calls.filter((c) => c === '/api/v4/projects/7/pipelines/1')).toHaveLength(0)
+  })
+
+  it('un pipeline reintentado vuelve a correr aunque se haya visto fallar', async () => {
+    let now = T0
+    const { api, state } = world({
+      mine: [pipe(1, 'failed', 'a', { updated_at: iso(T0 - 60_000) })],
+      jobs: { 1: [{ id: 9, name: 'test', stage: 'test', status: 'failed' }] }
+    })
+    const activity = new RepoActivity({ now: () => now })
+    expect((await activity.load(api, 'yo', REPO, PROJECT)).pipelines[0]!.status).toBe('failed')
+    state.mine = [pipe(1, 'running', 'a', { updated_at: iso(T0 + 1000) })]
+    state.jobs[1] = [{ id: 10, name: 'test', stage: 'test', status: 'running' }]
+    now += 1000
+    const block = await activity.load(api, 'yo', REPO, PROJECT, { fresh: true })
+    expect(block.pipelines[0]).toMatchObject({ status: 'running', failedJobs: [], progress: { done: 0, total: 1, stage: 'test' } })
+  })
+
+  it('una lista vieja no pisa un estado más nuevo', async () => {
+    let now = T0
+    const { api, state } = world({ mine: [pipe(1, 'running', 'a', { updated_at: iso(T0 - 60_000) })], pipes: { 1: pipe(1, 'success', 'a', { updated_at: iso(T0) }) }, jobs: { 1: [] } })
+    const activity = new RepoActivity({ now: () => now })
+    await activity.load(api, 'yo', REPO, PROJECT)
+    now += 13_000
+    expect((await activity.load(api, 'yo', REPO, PROJECT)).pipelines[0]!.status).toBe('success')
+    // La lista lenta sigue diciendo «running» con una hora anterior: no vuelve atrás.
+    state.mine = [pipe(1, 'running', 'a', { updated_at: iso(T0 - 60_000) })]
+    now += 50_000
+    expect((await activity.load(api, 'yo', REPO, PROJECT)).pipelines[0]!.status).toBe('success')
+  })
+
+  it('no muestra pipelines viejos de la rama de un MR', async () => {
+    const { api } = world({
+      open: [mr(1, { source_branch: 'feat-x' })],
+      mrPipes: { 1: [pipe(102, 'success', 'feat-x')] },
+      mine: [pipe(101, 'failed', 'feat-x'), pipe(102, 'success', 'feat-x'), pipe(99, 'success', 'refs/merge-requests/1/head'), pipe(70, 'success', 'master')],
+      jobs: { 101: [] }
+    })
+    const block = await new RepoActivity({ now: () => T0 }).load(api, 'yo', REPO, PROJECT)
+    expect(block.pipelines.map((p) => p.id)).toEqual([70])
+  })
+
+  it('un pipeline en manual no se repide cada 12 s', async () => {
+    let now = T0
+    const { api, calls } = world({
+      mine: [pipe(1, 'manual', 'a')],
+      pipes: { 1: pipe(1, 'manual', 'a') },
+      jobs: { 1: [{ id: 1, name: 'deploy', stage: 'deploy', status: 'manual' }] }
+    })
+    const activity = new RepoActivity({ now: () => now })
+    await activity.load(api, 'yo', REPO, PROJECT)
+    now += 20_000
+    await activity.load(api, 'yo', REPO, PROJECT)
+    expect(calls.filter((c) => c === '/api/v4/projects/7/pipelines/1')).toHaveLength(0)
+    expect(calls.filter((c) => c.startsWith('/api/v4/projects/7/pipelines/1/jobs'))).toHaveLength(1)
+  })
+
+  it('un pipeline que falla por un hijo muestra el bridge que falló', async () => {
+    const { api } = world({
+      mine: [pipe(2, 'failed', 'b')],
+      jobs: { 2: [{ id: 21, name: 'build', stage: 'build', status: 'success' }] },
+      bridges: { 2: [{ id: 25, name: 'desplegar', stage: 'deploy', status: 'failed', downstream_pipeline: { id: 900, project_id: 8, status: 'failed' } }] }
+    })
+    const block = await new RepoActivity({ now: () => T0 }).load(api, 'yo', REPO, PROJECT)
+    expect(block.pipelines[0]!.failedJobs).toEqual([{ id: 25, name: 'desplegar', stage: 'deploy', status: 'failed', url: null, kind: 'bridge' }])
+  })
+
+  it('vuelve a pedir los hallazgos de un pipeline recién terminado que aún no los tiene', async () => {
+    let now = T0
+    const { api, state } = world({ mine: [pipe(3, 'success', 'c', { finished_at: iso(T0 - 60_000) })], findings: { 1003: [] } })
+    const activity = new RepoActivity({ now: () => now })
+    expect((await activity.load(api, 'yo', REPO, PROJECT)).pipelines[0]!.security).toBeNull()
+    state.findings[1003] = [{ title: 'x', severity: 'HIGH' }]
+    now += 61_000
+    expect((await activity.load(api, 'yo', REPO, PROJECT, { fresh: true })).pipelines[0]!.security).toEqual({ critical: 0, high: 1, medium: 0, low: 0 })
+  })
+
+  it('un pipeline viejo sin hallazgos no se vuelve a consultar', async () => {
+    let now = T0
+    const { api, calls } = world({ mine: [pipe(3, 'success', 'c', { finished_at: iso(T0 - 2 * HOUR) })], findings: { 1003: [] } })
+    const activity = new RepoActivity({ now: () => now })
+    await activity.load(api, 'yo', REPO, PROJECT)
+    now += 61_000
+    await activity.load(api, 'yo', REPO, PROJECT, { fresh: true })
+    expect(calls.filter((c) => c === '/api/graphql')).toHaveLength(1)
   })
 })
 

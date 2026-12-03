@@ -82,9 +82,38 @@ describe('PipelineWatch', () => {
     expect(shown).toHaveLength(7)
   })
 
-  it('vigila como máximo 200 pipelines', () => {
+  it('vigila como máximo 200 pipelines: lo nuevo desplaza a lo más viejo', () => {
     const { watch } = make()
     watch.observe(Array.from({ length: 250 }, (_, i) => ({ pipeline: p(i + 1, 'running'), repo: 'x', label: 'm', failedJob: null })))
-    expect(watch.watching()).toHaveLength(200)
+    const ids = watch.watching().map((w) => w.pipelineId)
+    expect(ids).toHaveLength(200)
+    expect(ids).toContain(250)
+    expect(ids).not.toContain(1)
+  })
+
+  it('watching devuelve primero lo visto más recientemente', () => {
+    let t = 0
+    const { watch } = make(() => t)
+    watch.observe([{ pipeline: p(1, 'running'), repo: 'x', label: 'a', failedJob: null }])
+    t = 1000
+    watch.observe([{ pipeline: p(2, 'running'), repo: 'x', label: 'b', failedJob: null }])
+    expect(watch.watching().map((w) => w.pipelineId)).toEqual([2, 1])
+  })
+
+  it('deja de vigilar lo que lleva más de 24 h sin terminar', () => {
+    let t = 0
+    const { watch, shown } = make(() => t)
+    watch.observe([{ pipeline: p(1, 'manual'), repo: 'x', label: 'a', failedJob: null }])
+    t = 24 * 60 * 60_000 + 1
+    expect(watch.watching()).toEqual([])
+    watch.observe([{ pipeline: p(1, 'success'), repo: 'x', label: 'a', failedJob: null }])
+    expect(shown).toEqual([])
+  })
+
+  it('forget deja de vigilar un pipeline', () => {
+    const { watch } = make()
+    watch.observe([{ pipeline: p(1, 'running'), repo: 'x', label: 'a', failedJob: null }])
+    watch.forget(7, 1)
+    expect(watch.watching()).toEqual([])
   })
 })

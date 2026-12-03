@@ -34,9 +34,10 @@ interface World {
   jobs: Record<string, unknown[]>
   traces: Record<string, string>
   jobInfo: Record<string, unknown>
+  bridges: Record<string, unknown[]>
 }
 
-const emptyWorld = (): World => ({ projects: [], open: {}, mrPipes: {}, mine: {}, byRef: {}, pipes: {}, jobs: {}, traces: {}, jobInfo: {} })
+const emptyWorld = (): World => ({ projects: [], open: {}, mrPipes: {}, mine: {}, byRef: {}, pipes: {}, jobs: {}, traces: {}, jobInfo: {}, bridges: {} })
 
 // Un GitLab falso: emite tokens y solo acepta el último de acceso que emitió.
 async function fakeGitlab(
@@ -87,7 +88,7 @@ async function fakeGitlab(
         return send(200, world.byRef[`${id}:${url.searchParams.get('ref')}`] ?? [])
       }
       r = /^pipelines\/(\d+)\/(jobs|bridges)$/.exec(rest)
-      if (r) return send(200, r[2] === 'jobs' ? (world.jobs[`${id}:${r[1]}`] ?? []) : [])
+      if (r) return send(200, r[2] === 'jobs' ? (world.jobs[`${id}:${r[1]}`] ?? []) : (world.bridges[`${id}:${r[1]}`] ?? []))
       r = /^pipelines\/(\d+)$/.exec(rest)
       if (r) return world.pipes[`${id}:${r[1]}`] ? send(200, world.pipes[`${id}:${r[1]}`]) : send(404, {})
       r = /^jobs\/(\d+)\/trace$/.exec(rest)
@@ -489,6 +490,34 @@ test('GitLab: un pipeline que termina dispara el aviso una vez', async () => {
   await view.getByRole('button', { name: 'Actualizar' }).click()
   await expect(view.locator('[data-testid="gitlab-job-failed"]')).toContainText('test-unit')
   expect(await notifications(app)).toHaveLength(1)
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: un pipeline que falla por un hijo muestra el bridge, y el job del hijo trae sus botones', async () => {
+  const world = repoWorld()
+  world.mine[1] = [pipeOf(50, 'failed', 'master', { finished_at: now() })]
+  world.pipes['1:50'] = pipeOf(50, 'failed', 'master', { finished_at: now() })
+  world.jobs['1:50'] = [{ id: 51, name: 'build', stage: 'build', status: 'success' }]
+  world.bridges['1:50'] = [{ id: 55, name: 'desplegar', stage: 'deploy', status: 'failed', downstream_pipeline: { id: 60, project_id: 1, status: 'failed' } }]
+  world.pipes['1:60'] = pipeOf(60, 'failed', 'master', { finished_at: now() })
+  world.jobs['1:60'] = [{ id: 61, name: 'deploy-k8s', stage: 'deploy', status: 'failed' }]
+  const gitlab = await fakeGitlab({ world })
+  const { app, win } = await launchInRepo(gitlab.base)
+  const view = await openGitlab(win)
+  const parent = view.locator('[data-testid="gitlab-pipeline"][data-pipeline="50"]')
+  const bridge = parent.locator('[data-testid="gitlab-job-failed"]').first()
+  await expect(bridge).toContainText('desplegar')
+  await expect(bridge).toContainText('falló su pipeline hijo')
+  await expect(bridge.getByTestId('gitlab-view-log')).toHaveCount(0)
+
+  await parent.getByRole('button', { name: /master/ }).first().click()
+  const child = parent.locator('[data-testid="gitlab-pipeline"][data-pipeline="60"]')
+  await child.getByRole('button', { name: /desplegar/ }).first().click()
+  const childJob = child.locator('[data-testid="gitlab-job-failed"]').filter({ hasText: 'deploy-k8s' })
+  await expect(childJob.getByTestId('gitlab-view-log')).toBeVisible()
+  await expect(childJob.getByTestId('gitlab-explain-job')).toBeVisible()
 
   gitlab.server.close()
   await closeApp(app)

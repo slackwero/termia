@@ -48,6 +48,9 @@ export class ConsoleLinks {
   private readonly seen = new Map<string, Map<string, string>>()
   // conversación → referencias acumuladas
   private readonly refs = new Map<string, TranscriptRefs>()
+  // ruta local → raíz de su repo (o null): la raíz de una ruta casi nunca cambia,
+  // así que cada ruta se resuelve una sola vez y después solo se refresca su raíz.
+  private readonly roots = new Map<string, string | null>()
 
   constructor(private readonly d: Deps) {
     this.now = d.now ?? Date.now
@@ -94,6 +97,14 @@ export class ConsoleLinks {
     const cwd = (await this.d.consoles()).get(consoleId)
     if (cwd === undefined) return null
     return (await this.d.repos.resolve(cwd))?.root ?? cwd
+  }
+
+  private async rootOf(path: string): Promise<string | null> {
+    if (this.roots.has(path)) return this.roots.get(path)!
+    const root = (await this.d.repos.resolve(path))?.root ?? null
+    this.roots.set(path, root)
+    while (this.roots.size > 5000) this.roots.delete(this.roots.keys().next().value!)
+    return root
   }
 
   private async update(file: string, sessionCwd: string, since: number): Promise<void> {
@@ -143,8 +154,14 @@ export class ConsoleLinks {
       const refs = this.refs.get(f)
       if (!refs) continue
       for (const [ref, when] of refs.projects) add(ref, when, null, null)
+      // La hora más reciente de cada raíz, y cada raíz se lee una vez por vuelta.
+      const byRoot = new Map<string, number>()
       for (const [path, when] of refs.paths) {
-        const r = await this.d.repos.resolve(path)
+        const root = await this.rootOf(path)
+        if (root !== null && (byRoot.get(root) ?? -Infinity) < when) byRoot.set(root, when)
+      }
+      for (const [root, when] of byRoot) {
+        const r = await this.d.repos.resolve(root)
         if (r?.project) add(r.project, when, r.root, r.branch)
       }
     }

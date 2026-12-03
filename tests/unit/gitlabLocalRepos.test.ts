@@ -24,7 +24,8 @@ describe('gitlabProjectFromRemote', () => {
     'https://usuario:clave@gitlab.com/grupo/api.git',
     'https://gitlab.com.evil.example/grupo/api',
     '',
-    'no es una url'
+    'no es una url',
+    'https://gitlab.com/grupo/mal%E0%A4%A'
   ])('rechaza %s', (url) => {
     expect(gitlabProjectFromRemote(url)).toBeNull()
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeLabel, orderGroups, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
+import { anyActive, mergeLabel, orderGroups, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
 import type { GitlabConsoleGroup, GitlabPipeline, MergeState, PipelineStatus } from '../../src/shared/gitlab'
 
 const g = (folder: string, consoleIds: string[]): GitlabConsoleGroup => ({ folder, consoleIds, repos: [] })
@@ -93,5 +93,25 @@ describe('progressText', () => {
     expect(progressText({ ...base, status: 'success', progress: null, finishedAt: '2026-12-03T11:54:00Z' }, NOW)).toBe('hace 6 min')
     expect(progressText({ ...base, status: 'failed', progress: null, finishedAt: null, updatedAt: '2026-12-03T11:59:30Z' }, NOW)).toBe('hace un momento')
     expect(progressText({ ...base, status: 'canceled', progress: null }, NOW)).toBe('')
+  })
+})
+
+describe('anyActive', () => {
+  const pipe = (status: PipelineStatus): GitlabPipeline => ({ id: 1, projectId: 7, ref: 'm', status, url: null, updatedAt: null, finishedAt: null, progress: null, failedJobs: [], security: null })
+  const overview = (status: PipelineStatus) => ({
+    status: 'ok' as const,
+    user: 'yo',
+    via: 'oauth' as const,
+    canConnect: true,
+    groups: [{ folder: '/u', consoleIds: ['c1'], repos: [{ projectPath: 'g/p', projectId: 7, name: 'p', origin: 'folder' as const, clone: null, branch: null, lastActive: 0, missing: false, deferred: false, error: null, mrs: [], pipelines: [pipe(status)], branchPipeline: null, branchMr: null }] }]
+  })
+
+  it('solo cuenta los pipelines que avanzan solos', () => {
+    expect(anyActive(overview('running'))).toBe(true)
+    expect(anyActive(overview('pending'))).toBe(true)
+    expect(anyActive(overview('manual'))).toBe(false)
+    expect(anyActive(overview('scheduled'))).toBe(false)
+    expect(anyActive(overview('success'))).toBe(false)
+    expect(anyActive(null)).toBe(false)
   })
 })

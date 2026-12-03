@@ -100,6 +100,7 @@ interface MakeOpts {
   folders?: Record<string, string>
   picked?: string | null
   watching?: ReturnType<PipelineWatch['watching']>
+  load?: (repo: LinkedRepo, project: { id: number; path: string; name: string }) => Promise<GitlabRepoBlock>
 }
 
 const blockFor = (repo: LinkedRepo, project: { id: number; path: string; name: string }): GitlabRepoBlock => ({
@@ -144,7 +145,9 @@ async function make(o: MakeOpts = {}) {
     fetch: gitlab.fetchFn as never,
     now: () => now,
     links: { groups: async () => (o.groups ? o.groups() : []), folderOf: async (id: string) => o.folders?.[id] ?? null },
-    activity: { load: vi.fn(async (_api, _user, repo: LinkedRepo, project: { id: number; path: string; name: string }) => blockFor(repo, project)) },
+    activity: {
+      load: vi.fn(async (_api, _user, repo: LinkedRepo, project: { id: number; path: string; name: string }) => (o.load ? o.load(repo, project) : blockFor(repo, project)))
+    },
     watch,
     follows: {
       follow: vi.fn(async (folder: string, clone: string, project: string) => void followed.push({ folder, clone, project })),
@@ -584,4 +587,70 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     expect(hid).toEqual([{ folder: FOLDER, project: 'grupo/repo-1' }])
     await expect(service.hide('/otra', 'grupo/x')).rejects.toThrow('Esa carpeta no está en tus consolas')
   })
+
+  it('pipeline() no espera a una carga del resumen en curso', async () => {
+    let gate: (() => void) | null = null
+    let slow = false
+    const { service } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: {
+        routes: projectRoutes((u) => {
+          if (u.pathname === '/api/v4/projects/101/pipelines/5/jobs' || u.pathname === '/api/v4/projects/101/pipelines/5/bridges') return json([])
+          if (u.pathname === '/api/v4/projects/101/pipelines/5') return json({ id: 5, project_id: 101, ref: 'main', status: 'running' })
+          return null
+        })
+      },
+      groups: () => [group([repo('101')])],
+      load: async (r, p) => {
+        if (slow) await new Promise<void>((done) => (gate = done))
+        return blockFor(r, p)
+      }
+    })
+    await service.overview()
+    slow = true
+    const pending = service.overview({ fresh: true })
+    await vi.waitFor(() => expect(gate).not.toBeNull())
+    await expect(service.pipeline(101, 5)).resolves.toMatchObject({ stages: [] })
+    gate!()
+    await pending
+  })
+
+  it('un error pasajero no deja el proyecto marcado: la vuelta siguiente lo vuelve a pedir', async () => {
+    let fail = true
+    const { service, advance } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: (u) => (u.pathname === '/api/v4/projects/grupo%2Frepo-1' && fail ? json({}, 502) : projectRoutes()(u)) },
+      groups: () => [group([repo('grupo/repo-1', 'folder')])]
+    })
+    let o = await service.overview()
+    expect(o.status === 'ok' && o.groups[0]!.repos[0]!.error).toBe('No se pudo leer este proyecto')
+    fail = false
+    advance(6_000)
+    o = await service.overview()
+    expect(o.status === 'ok' && o.groups[0]!.repos[0]!.error).toBeNull()
+  })
+
+  it('un 404 se recuerda, pero Actualizar lo vuelve a intentar', async () => {
+    const { service, gitlab, advance } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: projectRoutes() },
+      groups: () => [group([repo('grupo/no-existe', 'folder')])]
+    })
+    await service.overview()
+    advance(6_000)
+    await service.overview()
+    const asked = (): number => gitlab.fetchFn.mock.calls.filter(([u]) => String(u).endsWith('/projects/grupo%2Fno-existe')).length
+    expect(asked()).toBe(1)
+    await service.overview({ fresh: true })
+    expect(asked()).toBe(2)
+  })
+
+  it('el bucle olvida un pipeline que GitLab ya no tiene', async () => {
+    const { service, watch } = await make({ items: { [PAT_KEY]: PAT }, gitlab: { routes: projectRoutes() } })
+    const p = { id: 5, projectId: 101, ref: 'master', status: 'running' as const, url: null, updatedAt: null, finishedAt: null, progress: null, failedJobs: [], security: null }
+    watch.observe([{ pipeline: p, repo: 'repo-1', label: '!3', failedJob: null }])
+    await service.watchTick()
+    expect(watch.watching()).toEqual([])
+  })
 })
+

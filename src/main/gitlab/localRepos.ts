@@ -25,7 +25,12 @@ export function gitlabProjectFromRemote(url: string, host = 'gitlab.com'): strin
     }
     if (!['ssh:', 'https:', 'http:'].includes(parsed.protocol) || parsed.hostname.toLowerCase() !== host) return null
     if (parsed.protocol !== 'ssh:' && (parsed.username || parsed.password)) return null
-    path = decodeURIComponent(parsed.pathname)
+    try {
+      path = decodeURIComponent(parsed.pathname)
+    } catch {
+      // Un %XX mal formado: no es la ruta de un proyecto.
+      return null
+    }
   }
   path = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/, '')
   const parts = path.split('/')

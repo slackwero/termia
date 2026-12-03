@@ -34,6 +34,12 @@ export const FINAL_STATUSES: readonly PipelineStatus[] = ['success', 'failed', '
 
 export const isFinal = (s: PipelineStatus): boolean => FINAL_STATUSES.includes(s)
 
+// Un pipeline en uno de estos estados avanza solo; uno en `manual` o
+// `scheduled` espera a alguien y no hace falta consultarlo seguido.
+export const ACTIVE_STATUSES: readonly PipelineStatus[] = ['created', 'waiting_for_resource', 'preparing', 'pending', 'running']
+
+export const isActive = (s: PipelineStatus): boolean => ACTIVE_STATUSES.includes(s)
+
 export type Severity = 'critical' | 'high' | 'medium' | 'low'
 
 export interface SecurityCounts {
@@ -49,6 +55,8 @@ export interface GitlabJob {
   stage: string
   status: PipelineStatus
   url: string | null
+  // un job que dispara un pipeline hijo: no tiene log propio
+  kind?: 'bridge'
 }
 
 export interface GitlabPipeline {
