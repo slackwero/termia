@@ -103,7 +103,10 @@ export function watchSetFor(
   return {
     root: s?.root ?? null,
     dirs: s ? visibleDirs(s).slice(0, MAX_WATCH_DIRS) : [],
-    files: editors.slice(0, MAX_WATCH_FILES).map((e) => ({ root: e.root, rel: e.rel, hash: hashOf(e.id) }))
+    files: editors
+      .filter((e) => !e.log)
+      .slice(0, MAX_WATCH_FILES)
+      .map((e) => ({ root: e.root, rel: e.rel, hash: hashOf(e.id) }))
   }
 }
 

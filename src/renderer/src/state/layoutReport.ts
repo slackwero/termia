@@ -26,7 +26,8 @@ export function layoutReportOf(
     }
     if (t.kind === 'editor') {
       const e = s.editors.find((x) => x.id === t.id)
-      if (e) tabs.push({ kind: 'editor', root: e.root, rel: e.rel, active: !s.settingsActive && s.activeEditorId === e.id })
+      // El log de un job no es un archivo: no se guarda para reabrir.
+      if (e && !e.log) tabs.push({ kind: 'editor', root: e.root, rel: e.rel, active: !s.settingsActive && s.activeEditorId === e.id })
       continue
     }
     const c = s.consoles.find((x) => x.id === t.id)

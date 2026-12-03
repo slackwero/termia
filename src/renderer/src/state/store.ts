@@ -43,6 +43,19 @@ export interface EditorTab {
   root: string
   rel: string
   dirty: boolean
+  // El log de un job de GitLab, de solo lectura: no es un archivo (root vacío,
+  // rel es el título) y no se guarda al cerrar TermIA.
+  log?: CiLog
+}
+
+export interface CiLog {
+  projectId: number
+  jobId: number
+  // null mientras baja
+  text: string | null
+  error: string | null
+  // el job en GitLab, si se conoce
+  url?: string | null
 }
 
 // Una pestaña de la tira: consola o editor.
@@ -285,7 +298,10 @@ function activeTabIndex(s: AppState): number {
 // git, o su carpeta fuera de un repo), o su carpeta mientras no se resuelve.
 // null si la consola todavía no informó su carpeta.
 export function panelRootOf(s: AppState): string | null {
-  if (s.activeEditorId !== null) return s.editors.find((e) => e.id === s.activeEditorId)?.root ?? null
+  if (s.activeEditorId !== null) {
+    const e = s.editors.find((x) => x.id === s.activeEditorId)
+    return e && !e.log ? e.root : null
+  }
   const c = s.activeId ? s.consoles.find((x) => x.id === s.activeId) : undefined
   return c?.project?.root ?? c?.cwd ?? null
 }
@@ -357,6 +373,43 @@ function missingNotice(missing: string, opened: string): string {
 async function lookupProcess(id: ConsoleId): Promise<void> {
   const name = await window.termia.pty.foregroundProcess(id).catch(() => null)
   appStore.dispatch(id, { type: 'process', name })
+}
+
+// Una explicación a la vez: la anterior se cancela aquí, sin depender del
+// proceso principal. `start` pide la explicación y devuelve su id.
+async function runExplain(consoleId: ConsoleId, commandLine: string, start: () => Promise<string>): Promise<void> {
+  if (!explainListening) {
+    explainListening = true
+    window.termia.explain.onEvent(applyExplainEvent)
+  }
+  if (state.explain?.status === 'running' && state.explain.requestId) {
+    window.termia.explain.cancel(state.explain.requestId)
+  }
+  const seq = ++explainSeq
+  earlyExplainEvents.clear()
+  setState({ explain: { consoleId, commandLine, requestId: null, status: 'running', text: '' } })
+  try {
+    const requestId = await start()
+    if (seq !== explainSeq || !state.explain) {
+      window.termia.explain.cancel(requestId)
+      return
+    }
+    const early = earlyExplainEvents.get(requestId)
+    earlyExplainEvents.clear()
+    const running = { ...state.explain, requestId }
+    if (early?.kind === 'done') setState({ explain: { ...running, status: 'done', text: early.text } })
+    else if (early?.kind === 'error') setState({ explain: { ...running, status: 'error', text: early.message } })
+    else setState({ explain: running })
+  } catch (err) {
+    if (seq !== explainSeq) return
+    setState({ explain: { consoleId, commandLine, requestId: null, status: 'error', text: ipcMessage(err) } })
+  }
+}
+
+// El mensaje de un error del proceso principal, sin el prefijo de Electron.
+function ipcMessage(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err)
+  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
 export const appStore = {
@@ -653,48 +706,24 @@ export const appStore = {
     const c = findConsole(id)
     if (!c || !canExplain(c) || !c.lastCommand) return
     const last = c.lastCommand
-    if (!explainListening) {
-      explainListening = true
-      window.termia.explain.onEvent(applyExplainEvent)
-    }
-    // Una explicación a la vez: la anterior se cancela aquí, sin depender del proceso principal.
-    if (state.explain?.status === 'running' && state.explain.requestId) {
-      window.termia.explain.cancel(state.explain.requestId)
-    }
-    const seq = ++explainSeq
-    earlyExplainEvents.clear()
-    const commandLine = last.commandLine ?? ''
-    setState({ explain: { consoleId: id, commandLine, requestId: null, status: 'running', text: '' } })
-    try {
-      const requestId = await window.termia.explain.start({
-        commandLine,
+    await runExplain(id, last.commandLine ?? '', () =>
+      window.termia.explain.start({
+        commandLine: last.commandLine ?? '',
         exitCode: last.exitCode,
         cwd: c.cwd,
         output: getLastOutput(id) ?? ''
       })
-      if (seq !== explainSeq || !state.explain) {
-        window.termia.explain.cancel(requestId)
-        return
-      }
-      const early = earlyExplainEvents.get(requestId)
-      earlyExplainEvents.clear()
-      const running = { ...state.explain, requestId }
-      if (early?.kind === 'done') setState({ explain: { ...running, status: 'done', text: early.text } })
-      else if (early?.kind === 'error') setState({ explain: { ...running, status: 'error', text: early.message } })
-      else setState({ explain: running })
-    } catch (err) {
-      if (seq !== explainSeq) return
-      const message = err instanceof Error ? err.message : String(err)
-      setState({
-        explain: {
-          consoleId: id,
-          commandLine,
-          requestId: null,
-          status: 'error',
-          text: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-        }
-      })
-    }
+    )
+  },
+
+  // Pide a Claude que explique un job de CI que falló, en el mismo panel, sobre
+  // la consola activa. `label` es lo que muestra el panel (job · repo).
+  async explainCiJob(projectId: number, jobId: number, label: string): Promise<void> {
+    const id = state.activeId
+    if (!id) return
+    // El panel se ve sobre la consola: si hay un editor o Configuración delante, la consola pasa al frente.
+    if (state.activeEditorId !== null || state.settingsActive) appStore.activate(id)
+    await runExplain(id, label, () => window.termia.gitlab.explainJob(projectId, jobId))
   },
 
   // Cierra el panel. Si la explicación sigue en curso, la cancela.
@@ -792,6 +821,30 @@ export const appStore = {
     // Nunca entre las fijadas: a la derecha de la activa, o después de ellas.
     tabOrder.splice(index === -1 ? tabOrder.length : Math.max(index + 1, pinnedCount(state)), 0, { kind: 'editor', id })
     setState({ editors: [...state.editors, { id, root, rel, dirty: false }], tabOrder, activeEditorId: id, settingsActive: false, ...reveal })
+    return id
+  },
+
+  // Abre el log de un job de GitLab en una pestaña de solo lectura, a la
+  // derecha de la activa, y lo baja. Si ya está abierto, activa su pestaña.
+  openCiLog(projectId: number, jobId: number, title: string, url: string | null = null): EditorId {
+    const existing = state.editors.find((e) => e.log?.projectId === projectId && e.log.jobId === jobId)
+    if (existing) {
+      setState({ activeEditorId: existing.id, settingsActive: false })
+      return existing.id
+    }
+    const id = `editor-${++editorSeq}`
+    const tabOrder = [...state.tabOrder]
+    const index = activeTabIndex(state)
+    tabOrder.splice(index === -1 ? tabOrder.length : Math.max(index + 1, pinnedCount(state)), 0, { kind: 'editor', id })
+    const log: CiLog = { projectId, jobId, text: null, error: null, url }
+    setState({ editors: [...state.editors, { id, root: '', rel: title, dirty: false, log }], tabOrder, activeEditorId: id, settingsActive: false })
+    const settle = (patch: Partial<CiLog>): void => {
+      setState({ editors: state.editors.map((e) => (e.id === id && e.log ? { ...e, log: { ...e.log, ...patch } } : e)) })
+    }
+    window.termia.gitlab.jobLog(projectId, jobId).then(
+      (text) => settle({ text }),
+      (err: unknown) => settle({ error: ipcMessage(err) })
+    )
     return id
   },
 

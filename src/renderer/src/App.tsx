@@ -26,6 +26,8 @@ let bootstrapped = false
 // El editor (CodeMirror) se carga al abrir el primer archivo: la ventana
 // arranca sin él y la consola no lo espera.
 const EditorView = lazy(() => import('./editor/EditorView').then((m) => ({ default: m.EditorView })))
+// El log de un job de GitLab: también con CodeMirror, así que también diferido.
+const CiLogView = lazy(() => import('./editor/CiLogView').then((m) => ({ default: m.CiLogView })))
 
 // Ir a una pestaña de editor con el teclado le da el foco, aunque estuviera en
 // el panel de herramientas. Se espera a que la pestaña se vea: un editor oculto
@@ -293,7 +295,7 @@ export function App(): React.JSX.Element {
                 {/* Uno por pestaña: si el editor no carga, cada una lo dice y las consolas siguen. */}
                 {editors.map((e) => (
                   <EditorBoundary key={e.id} id={e.id} active={e.id === activeEditorId}>
-                    <EditorView editor={e} active={e.id === activeEditorId} />
+                    {e.log ? <CiLogView editor={e} active={e.id === activeEditorId} /> : <EditorView editor={e} active={e.id === activeEditorId} />}
                   </EditorBoundary>
                 ))}
               </Suspense>

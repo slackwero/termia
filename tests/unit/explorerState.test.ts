@@ -198,3 +198,13 @@ describe('highlightedRel', () => {
     expect(resaltada(tree(), 'no-esta.txt')).toBeNull()
   })
 })
+
+describe('watchSetFor y los logs de jobs', () => {
+  it('no vigila las pestañas de log', () => {
+    const w = watchSetFor(null, [
+      { id: 'e1', root: '/p', rel: 'a.ts', dirty: false },
+      { id: 'e2', root: '', rel: 'test-unit · api', dirty: false, log: { projectId: 7, jobId: 9, text: null, error: null } }
+    ])
+    expect(w.files.map((f) => f.rel)).toEqual(['a.ts'])
+  })
+})

@@ -18,6 +18,19 @@ export function StatusBar(): React.JSX.Element {
   // Con Configuración activa, la barra va vacía.
   if (settingsActive) return <footer className="statusbar" data-testid="statusbar" />
 
+  // El log de un job: su título y que es de solo lectura (no hay nada que guardar).
+  if (editor?.log) {
+    return (
+      <footer className="statusbar" data-testid="statusbar">
+        <span className="statusbar__file" data-testid="statusbar-file">
+          {editor.rel}
+        </span>
+        <span className="statusbar__muted">solo lectura</span>
+        <span className="statusbar__spacer" />
+      </footer>
+    )
+  }
+
   // Con un editor activo: su archivo y el cursor, en vez de lo de la consola
   // (git, carpeta, último comando y Explicar).
   if (editor) {

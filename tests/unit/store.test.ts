@@ -36,6 +36,10 @@ function fakeTermia() {
     git: { status: vi.fn(async (_cwd: string): Promise<GitInfo | null> => null) },
     routes: { touchRecent: vi.fn(async () => ({ favorites: [], recents: [], colors: {} })) },
     layout: { get: vi.fn(async () => null), report: vi.fn() },
+    gitlab: {
+      jobLog: vi.fn(async (_p: number, _j: number) => 'línea 1\nlínea 2'),
+      explainJob: vi.fn(async (_p: number, _j: number) => 'req-job')
+    },
     config: { renderer: 'dom', home: '/home/u' }
   }
 }
@@ -1207,5 +1211,65 @@ describe('reabrir las consolas: la carpeta antes del primer prompt', () => {
     expect(lastReport().tabs[0]).toMatchObject({ cwd: '/b' })
     store.dispatch('id-1', { type: 'cwd', cwd: '/c' })
     expect(lastReport().tabs[0]).toMatchObject({ cwd: '/c' })
+  })
+})
+
+describe('el log de un job en una pestaña', () => {
+  const order = (store: Awaited<ReturnType<typeof loadStore>>) => store.getState().tabOrder.map((t) => (t.kind === 'settings' ? 'settings' : `${t.kind}:${t.id}`))
+
+  it('openCiLog abre una pestaña de solo lectura y baja el log', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const id = store.openCiLog(7, 9, 'test-unit · api-cambios')
+    expect(order(store)).toEqual(['console:id-1', `editor:${id}`])
+    expect(store.getState().activeEditorId).toBe(id)
+    await vi.waitFor(() => expect(store.getState().editors[0]!.log?.text).toBe('línea 1\nlínea 2'))
+    expect(store.getState().editors[0]).toMatchObject({ rel: 'test-unit · api-cambios', dirty: false, log: { projectId: 7, jobId: 9, error: null } })
+    expect(termia.gitlab.jobLog).toHaveBeenCalledWith(7, 9)
+  })
+
+  it('openCiLog no duplica la pestaña de un mismo job', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const id = store.openCiLog(7, 9, 'test-unit · api')
+    store.activate('id-1')
+    expect(store.openCiLog(7, 9, 'test-unit · api')).toBe(id)
+    expect(store.getState().editors).toHaveLength(1)
+    expect(store.getState().activeEditorId).toBe(id)
+  })
+
+  it('si el log no se puede bajar, la pestaña muestra el error', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    termia.gitlab.jobLog.mockRejectedValueOnce(new Error("Error invoking remote method 'gitlab:jobLog': Error: GitLab tardó demasiado en responder"))
+    store.openCiLog(7, 9, 'x')
+    await vi.waitFor(() => expect(store.getState().editors[0]!.log?.error).toBe('GitLab tardó demasiado en responder'))
+  })
+
+  it('cerrar el log activa la pestaña vecina', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    const id = store.openCiLog(7, 9, 'x')
+    store.closeEditor(id)
+    expect(store.getState().editors).toEqual([])
+    expect(store.getState().activeEditorId).toBeNull()
+    expect(store.getState().activeId).toBe('id-1')
+  })
+
+  it('panelRoot con un log activo es null', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    store.openCiLog(7, 9, 'x')
+    expect(store.panelRoot()).toBeNull()
+  })
+
+  it('explainCiJob usa el panel de Explicar sobre la consola activa', async () => {
+    const store = await loadStore()
+    await store.addConsole()
+    await store.explainCiJob(7, 9, 'test-unit · api-cambios !34')
+    expect(termia.gitlab.explainJob).toHaveBeenCalledWith(7, 9)
+    expect(store.getState().explain).toMatchObject({ consoleId: 'id-1', commandLine: 'test-unit · api-cambios !34', requestId: 'req-job', status: 'running' })
+    explainListener?.({ requestId: 'req-job', kind: 'done', text: 'Falló un test' })
+    expect(store.getState().explain).toMatchObject({ status: 'done', text: 'Falló un test' })
   })
 })

@@ -92,3 +92,22 @@ describe('layoutReportOf: colores', () => {
     expect(r.colors).toEqual({ '/b': '#8BD17C' })
   })
 })
+
+describe('layoutReportOf y los logs de jobs', () => {
+  it('ignora las pestañas de log', () => {
+    const r = layoutReportOf(
+      state({
+        consoles: [con('c1', { cwd: '/a' })],
+        editors: [{ id: 'e1', root: '', rel: 'test-unit · api', dirty: false, log: { projectId: 7, jobId: 9, text: null, error: null } }],
+        tabOrder: [
+          { kind: 'console', id: 'c1' },
+          { kind: 'editor', id: 'e1' }
+        ],
+        activeId: 'c1',
+        activeEditorId: 'e1'
+      }),
+      new Map()
+    )
+    expect(r.tabs.map((t) => t.kind)).toEqual(['console'])
+  })
+})
