@@ -118,7 +118,15 @@ describe('gitlabBranchSummary', () => {
         repos: [repo({ origin: 'claude', name: 'vecino', branchPipeline: pipe('failed') }), repo({ branchPipeline: pipe('success', { finishedAt: '2026-12-03T11:54:00Z' }) })]
       }
     ]
-    expect(gitlabBranchSummary(groups, 'c1', NOW)).toEqual({ glyph: '✓', tone: 'ok', mr: null, title: 'Pipeline de main: pasó hace 6 min', project: 'grupo/api-pagos' })
+    expect(gitlabBranchSummary(groups, 'c1', NOW)).toEqual({
+      glyph: '✓',
+      tone: 'ok',
+      mr: null,
+      title: 'Pipeline de main: pasó hace 6 min',
+      project: 'grupo/api-pagos',
+      // El clic lleva a este pipeline en la vista.
+      reveal: { pipeline: pipe('success', { finishedAt: '2026-12-03T11:54:00Z' }), repo: 'api-pagos', label: 'main' }
+    })
   })
 
   it('es null sin grupo, sin repo de la carpeta o sin pipeline de la rama', () => {
@@ -130,6 +138,13 @@ describe('gitlabBranchSummary', () => {
 
   it('lleva el MR de la rama y el progreso si corre', () => {
     const groups = [{ folder: '/u', consoleIds: ['c1'], repos: [repo({ branchMr: 43, branchPipeline: pipe('running', { progress: { done: 2, total: 5, stage: 'test' } }) })] }]
-    expect(gitlabBranchSummary(groups, 'c1', NOW)).toEqual({ glyph: '⟳', tone: 'run', mr: '!43', title: 'Pipeline de main: corriendo, 2/5 test · MR !43', project: 'grupo/api-pagos' })
+    expect(gitlabBranchSummary(groups, 'c1', NOW)).toEqual({
+      glyph: '⟳',
+      tone: 'run',
+      mr: '!43',
+      title: 'Pipeline de main: corriendo, 2/5 test · MR !43',
+      project: 'grupo/api-pagos',
+      reveal: { pipeline: pipe('running', { progress: { done: 2, total: 5, stage: 'test' } }), repo: 'api-pagos', label: '!43' }
+    })
   })
 })

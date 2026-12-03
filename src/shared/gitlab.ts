@@ -122,6 +122,16 @@ export interface GitlabRepoBlock {
   branchMr: number | null
 }
 
+// Un pipeline que se pidió mostrar en la vista (clic en un aviso o en la barra
+// de estado). Lleva lo necesario para dibujarlo aunque no sea una fila.
+export interface PipelineReveal {
+  pipeline: GitlabPipeline
+  // nombre corto del proyecto
+  repo: string
+  // `!34` o la rama
+  label: string
+}
+
 export interface GitlabConsoleGroup {
   folder: string
   consoleIds: string[]

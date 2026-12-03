@@ -1228,6 +1228,14 @@ describe('el log de un job en una pestaña', () => {
     expect(termia.gitlab.jobLog).toHaveBeenCalledWith(7, 9)
   })
 
+  it('el nombre de la pestaña: el del archivo, o el título entero de un log aunque traiga «/»', async () => {
+    const { editorTabName } = await import('../../src/renderer/src/state/store')
+    expect(editorTabName({ id: 'e1', root: '/r', rel: 'src/app.ts', dirty: false })).toBe('app.ts')
+    expect(
+      editorTabName({ id: 'e2', root: '', rel: 'deploy/prod · api-pagos', dirty: false, log: { projectId: 7, jobId: 9, text: null, error: null } })
+    ).toBe('deploy/prod · api-pagos')
+  })
+
   it('openCiLog no duplica la pestaña de un mismo job', async () => {
     const store = await loadStore()
     await store.addConsole()

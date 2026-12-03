@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { focusEditor } from '../editor/registry'
-import { appStore, type EditorTab } from '../state/store'
-import { FileIcon } from './tools/fileIcons'
+import { appStore, editorTabName, type EditorTab } from '../state/store'
+import { CiLogIcon, FileIcon } from './tools/fileIcons'
 
 // La pestaña de un archivo abierto en el editor: ícono y nombre del archivo,
 // la ruta relativa al proyecto al pasar el mouse y el color del proyecto, como
@@ -9,7 +9,7 @@ import { FileIcon } from './tools/fileIcons'
 // vuelve a verse al pasar el mouse.
 export function EditorTabLabel({ editor, active, color }: { editor: EditorTab; active: boolean; color: string }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
-  const name = editor.rel.split('/').pop() || editor.rel
+  const name = editorTabName(editor)
 
   // Si las pestañas no caben, la activa se trae a la vista.
   useEffect(() => {
@@ -37,7 +37,7 @@ export function EditorTabLabel({ editor, active, color }: { editor: EditorTab; a
         }}
       >
         <span className="tab__color" style={{ background: color }} aria-hidden="true" />
-        <FileIcon name={name} />
+        {editor.log ? <CiLogIcon /> : <FileIcon name={name} />}
         <span className="tab__file">{name}</span>
       </button>
       <button

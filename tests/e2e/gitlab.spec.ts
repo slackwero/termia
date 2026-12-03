@@ -35,9 +35,11 @@ interface World {
   traces: Record<string, string>
   jobInfo: Record<string, unknown>
   bridges: Record<string, unknown[]>
+  // hallazgos de seguridad por `ruta:iid` del pipeline
+  findings: Record<string, unknown[]>
 }
 
-const emptyWorld = (): World => ({ projects: [], open: {}, mrPipes: {}, mine: {}, byRef: {}, pipes: {}, jobs: {}, traces: {}, jobInfo: {}, bridges: {} })
+const emptyWorld = (): World => ({ projects: [], open: {}, mrPipes: {}, mine: {}, byRef: {}, pipes: {}, jobs: {}, traces: {}, jobInfo: {}, bridges: {}, findings: {} })
 
 // Un GitLab falso: emite tokens y solo acepta el último de acceso que emitió.
 async function fakeGitlab(
@@ -69,7 +71,11 @@ async function fakeGitlab(
       if (!pat && req.headers.authorization !== `Bearer ${current}`) return send(401, { message: '401 Unauthorized' })
       const p = url.pathname
       if (p === '/api/v4/user') return send(200, { username: opts.username ?? 'prueba' })
-      if (req.method === 'POST' && p === '/api/graphql') return send(200, { data: { project: { pipeline: null } } })
+      if (req.method === 'POST' && p === '/api/graphql') {
+        const vars = (JSON.parse(raw) as { variables: { path: string; iid: string } }).variables
+        const nodes = world.findings[`${vars.path}:${vars.iid}`]
+        return send(200, { data: { project: { pipeline: nodes ? { securityReportFindings: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } : null } } })
+      }
       let m = /^\/api\/v4\/projects\/([^/]+)$/.exec(p)
       if (m) {
         const key = decodeURIComponent(m[1]!)
@@ -361,12 +367,33 @@ async function openGitlab(win: Page) {
 
 async function recordNotifications(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ Notification }) => {
-    const g = globalThis as unknown as { __avisos: { title: string; body: string }[] }
+    const g = globalThis as unknown as { __avisos: { title: string; body: string }[]; __avisosVivos: unknown[] }
     g.__avisos = []
+    g.__avisosVivos = []
     Notification.prototype.show = function (this: { title: string; body: string }) {
       g.__avisos.push({ title: this.title, body: this.body })
+      g.__avisosVivos.push(this)
     }
   })
+}
+
+// Hace clic en el aviso número `i`, como si se tocara en el centro de notificaciones.
+async function clickNotification(app: ElectronApplication, i: number): Promise<void> {
+  await app.evaluate((_e, n) => {
+    const vivos = (globalThis as unknown as { __avisosVivos: Array<{ emit: (ev: string) => void }> }).__avisosVivos
+    vivos[n]!.emit('click')
+  }, i)
+}
+
+async function captureOpened(app: ElectronApplication): Promise<() => Promise<string[]>> {
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as unknown as { __opened: string[] }).__opened = opened
+    shell.openExternal = async (url: string) => {
+      opened.push(url)
+    }
+  })
+  return () => app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)
 }
 
 const notifications = (app: ElectronApplication): Promise<{ title: string; body: string }[]> =>
@@ -539,6 +566,104 @@ test('GitLab: una consola nueva en otro repo aparece al abrir la vista, sin espe
   await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('web')
   const view = await openGitlab(win)
   await expect(view.locator('[data-testid="gitlab-repo"][data-project="grupo/web"]')).toBeVisible({ timeout: 5000 })
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: la pestaña del log lleva el nombre entero del job, con «/», y su propio ícono', async () => {
+  const world = repoWorld()
+  world.mrPipes['1:5'] = [pipeOf(40, 'failed', 'refs/merge-requests/5/head', { finished_at: now() })]
+  world.pipes['1:40'] = pipeOf(40, 'failed', 'refs/merge-requests/5/head')
+  world.jobs['1:40'] = [{ id: 9, name: 'deploy/prod', stage: 'deploy', status: 'failed' }]
+  world.traces['1:9'] = 'falló el deploy\n'
+  const gitlab = await fakeGitlab({ world })
+  const { app, win } = await launchInRepo(gitlab.base)
+  const view = await openGitlab(win)
+  await view.locator('[data-testid="gitlab-job-failed"]').getByTestId('gitlab-view-log').click()
+  const tab = win.locator('[data-testid="tab"][data-active="true"]')
+  await expect(tab).toContainText('deploy/prod · api-pagos')
+  await expect(tab.locator('[data-icon="log"]')).toHaveCount(1)
+  await expect(win.locator('[data-testid="ci-log"][data-active="true"]')).toContainText('falló el deploy')
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: los hallazgos de seguridad se cuentan y cada uno abre GitLab', async () => {
+  const world = repoWorld()
+  world.mine[1] = [pipeOf(60, 'success', 'master', { finished_at: now() })]
+  world.pipes['1:60'] = pipeOf(60, 'success', 'master', { finished_at: now() })
+  world.findings['grupo/api-pagos:60'] = [
+    { title: 'Inyección SQL', severity: 'HIGH', scanner: { name: 'Semgrep' }, vulnerability: { webUrl: 'https://gitlab.com/grupo/api-pagos/-/security/vulnerabilities/3' } },
+    { title: 'Dependencia vieja', severity: 'LOW', vulnerability: null }
+  ]
+  const gitlab = await fakeGitlab({ world })
+  const { app, win } = await launchInRepo(gitlab.base)
+  const opened = await captureOpened(app)
+  const view = await openGitlab(win)
+  const security = view.getByTestId('gitlab-security')
+  await expect(security).toContainText('1 alta · 1 baja')
+  await security.click()
+  const findings = view.getByTestId('gitlab-finding')
+  await expect(findings).toHaveCount(2)
+  await findings.nth(0).click()
+  await findings.nth(1).click()
+  // El primero, a su vulnerabilidad; el segundo no tiene: a la pestaña de seguridad del pipeline.
+  await expect
+    .poll(opened)
+    .toEqual(['https://gitlab.com/grupo/api-pagos/-/security/vulnerabilities/3', 'https://gitlab.com/grupo/api-pagos/-/pipelines/60/security'])
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: el clic en el aviso de un pipeline que no es una fila lo muestra arriba, desplegado', async () => {
+  const world = repoWorld()
+  // La rama dev tiene el MR !5: su pipeline de rama no es una fila, va solo en la barra de estado.
+  world.byRef['1:dev'] = [pipeOf(31, 'running', 'dev')]
+  world.pipes['1:31'] = pipeOf(31, 'running', 'dev')
+  world.jobs['1:31'] = [{ id: 7, name: 'lint', stage: 'test', status: 'running' }]
+  const gitlab = await fakeGitlab({ world })
+  const { app, win } = await launchInRepo(gitlab.base)
+  await recordNotifications(app)
+  const view = await openGitlab(win)
+  await expect(view.locator('[data-testid="gitlab-mr"] [data-testid="gitlab-pipeline"]')).toHaveAttribute('data-status', 'running')
+  await expect(view.locator('[data-testid="gitlab-pipeline"][data-pipeline="31"]')).toHaveCount(0)
+
+  world.byRef['1:dev'] = [pipeOf(31, 'failed', 'dev', { finished_at: now() })]
+  world.pipes['1:31'] = pipeOf(31, 'failed', 'dev', { finished_at: now() })
+  world.jobs['1:31'] = [{ id: 7, name: 'lint', stage: 'test', status: 'failed' }]
+  await view.getByRole('button', { name: 'Actualizar' }).click()
+  await expect.poll(() => notifications(app)).toEqual([{ title: '✗ api-pagos: falló el pipeline de !5', body: 'lint · hace un momento' }])
+
+  // Con otra vista abierta, el clic en el aviso vuelve a GitLab con el pipeline desplegado.
+  await win.getByRole('button', { name: 'Historial' }).click()
+  await expect(view).toHaveCount(0)
+  await clickNotification(app, 0)
+  const revealed = view.getByTestId('gitlab-revealed')
+  await expect(revealed.locator('[data-testid="gitlab-pipeline"][data-pipeline="31"]')).toHaveAttribute('data-status', 'failed')
+  await expect(revealed.getByTestId('gitlab-pipeline-detail')).toContainText('lint')
+  await expect(revealed.getByTestId('gitlab-view-log').first()).toBeVisible()
+  await revealed.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(view.getByTestId('gitlab-revealed')).toHaveCount(0)
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: el clic en el pipeline de la barra de estado lo muestra desplegado en la vista', async () => {
+  const world = repoWorld()
+  world.pipes['1:30'] = pipeOf(30, 'success', 'dev', { finished_at: now() })
+  const gitlab = await fakeGitlab({ world })
+  const { app, win } = await launchInRepo(gitlab.base)
+  const status = win.getByTestId('statusbar-gitlab')
+  await expect(status).toContainText('✓')
+  await status.click()
+  const revealed = win.locator('[data-testid="view-gitlab"]').getByTestId('gitlab-revealed')
+  await expect(revealed).toContainText('api-pagos')
+  await expect(revealed.locator('[data-testid="gitlab-pipeline"][data-pipeline="30"]')).toBeVisible()
+  await expect(revealed.getByTestId('gitlab-pipeline-detail')).toContainText('Abrir en GitLab')
 
   gitlab.server.close()
   await closeApp(app)

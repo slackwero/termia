@@ -648,7 +648,13 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     expect(notices).toEqual([])
     status = 'failed'
     await service.watchTick()
-    expect(notices).toEqual([{ title: '✗ repo-1: falló el pipeline de !3', body: 'test-unit · hace un momento', projectId: 101, pipelineId: 5 }])
+    expect(notices).toEqual([
+      {
+        title: '✗ repo-1: falló el pipeline de !3',
+        body: 'test-unit · hace un momento',
+        reveal: { pipeline: expect.objectContaining({ id: 5, projectId: 101, ref: 'master', status: 'failed' }), repo: 'repo-1', label: '!3' }
+      }
+    ])
   })
 
   it('follow guarda el clon elegido en la carpeta de la consola', async () => {

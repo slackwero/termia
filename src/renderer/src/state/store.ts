@@ -48,6 +48,12 @@ export interface EditorTab {
   log?: CiLog
 }
 
+// El nombre de la pestaña: el del archivo, o el título entero de un log (el
+// nombre de un job puede traer «/»).
+export function editorTabName(editor: EditorTab): string {
+  return editor.log ? editor.rel : editor.rel.split('/').pop() || editor.rel
+}
+
 export interface CiLog {
   projectId: number
   jobId: number

@@ -302,7 +302,7 @@ void app.whenReady().then(async () => {
       notification.on('click', () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
         revealWindow(mainWindow)
-        mainWindow.webContents.send('gitlab:revealPipeline', { projectId: n.projectId, pipelineId: n.pipelineId })
+        mainWindow.webContents.send('gitlab:revealPipeline', n.reveal)
       })
       retainNotification(aliveNotifications, notification)
       notification.show()

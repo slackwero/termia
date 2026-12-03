@@ -1,4 +1,4 @@
-import { isFinal, type GitlabPipeline } from '../../shared/gitlab'
+import { isFinal, type GitlabPipeline, type PipelineReveal } from '../../shared/gitlab'
 
 const WINDOW_MS = 60_000
 const MAX_PER_WINDOW = 6
@@ -9,8 +9,8 @@ const WATCH_TTL_MS = 24 * 60 * 60_000
 export interface PipelineNotice {
   title: string
   body: string
-  projectId: number
-  pipelineId: number
+  // el pipeline terminado, para mostrarlo al hacerle clic al aviso
+  reveal: PipelineReveal
 }
 
 export interface WatchEntry {
@@ -82,8 +82,7 @@ export class PipelineWatch {
       this.show({
         title: `${verb[0]} ${w.repo}: ${verb[1]} el pipeline de ${w.label}`,
         body: e.failedJob ? `${e.failedJob} · hace un momento` : 'hace un momento',
-        projectId: w.projectId,
-        pipelineId: w.pipelineId
+        reveal: { pipeline: e.pipeline, repo: w.repo, label: w.label }
       })
     }
   }

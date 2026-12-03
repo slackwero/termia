@@ -60,3 +60,15 @@ export function FileIcon({ name, kind, open }: { name: string; kind?: DirEntry['
     </span>
   )
 }
+
+// El log de un job de GitLab: una consola con su prompt.
+export function CiLogIcon(): React.JSX.Element {
+  return (
+    <span className="ficon ficon--log" data-icon="log" aria-hidden="true">
+      <Stroke>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="m7 9 3 3-3 3M12 15h5" />
+      </Stroke>
+    </span>
+  )
+}

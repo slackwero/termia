@@ -3,7 +3,7 @@ import { cursorOf, subscribeCursor } from '../editor/registry'
 import { canExplain, formatDuration } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { EditorShortcuts } from './EditorShortcuts'
-import { refreshGitlab, retainGitlabPolling, useGitlabActivity } from '../state/gitlabActivity'
+import { refreshGitlab, retainGitlabPolling, setGitlabReveal, useGitlabActivity } from '../state/gitlabActivity'
 import { formatGitSummary, gitlabBranchSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
@@ -99,7 +99,11 @@ export function StatusBar(): React.JSX.Element {
                 data-testid="statusbar-gitlab"
                 title={pipeline.title}
                 aria-label={pipeline.title}
-                onClick={() => appStore.openView('gitlab')}
+                onClick={() => {
+                  // La vista GitLab con este pipeline desplegado.
+                  appStore.openView('gitlab')
+                  setGitlabReveal(pipeline.reveal)
+                }}
               >
                 {pipeline.glyph}
                 {pipeline.mr && <span className="statusbar__num"> {pipeline.mr}</span>}

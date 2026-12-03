@@ -52,9 +52,9 @@ export function PipelineRow({ pipeline: p, label, repoName }: { pipeline: Gitlab
     if (next) load()
   }
 
-  // El clic en un aviso despliega este pipeline y lo trae a la vista.
+  // El clic en un aviso o en la barra de estado despliega este pipeline y lo trae a la vista.
   useEffect(() => {
-    if (reveal && reveal.projectId === p.projectId && reveal.pipelineId === p.id) {
+    if (reveal && reveal.pipeline.projectId === p.projectId && reveal.pipeline.id === p.id) {
       setOpen(true)
       load()
       row.current?.scrollIntoView({ block: 'nearest' })

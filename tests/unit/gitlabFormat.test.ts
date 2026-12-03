@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anyActive, mergeLabel, orderGroups, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
+import { anyActive, mergeLabel, orderGroups, pipelineShown, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
 import type { GitlabConsoleGroup, GitlabPipeline, MergeState, PipelineStatus } from '../../src/shared/gitlab'
 
 const g = (folder: string, consoleIds: string[]): GitlabConsoleGroup => ({ folder, consoleIds, repos: [] })
@@ -115,5 +115,33 @@ describe('anyActive', () => {
     expect(anyActive(overview('scheduled'))).toBe(false)
     expect(anyActive(overview('success'))).toBe(false)
     expect(anyActive(null)).toBe(false)
+  })
+})
+
+describe('pipelineShown', () => {
+  const pl = (id: number, projectId = 7) => ({ id, projectId, ref: 'x', status: 'running' as const, url: null, updatedAt: null, finishedAt: null, progress: null, failedJobs: [], security: null })
+  const block = {
+    projectPath: 'g/p',
+    projectId: 7,
+    name: 'p',
+    origin: 'folder' as const,
+    clone: null,
+    branch: 'dev',
+    lastActive: 0,
+    missing: false,
+    deferred: false,
+    error: null,
+    mrs: [{ iid: 5, title: 't', source: 'dev', target: 'main', url: null, state: 'mergeable' as const, pipeline: pl(40) }],
+    pipelines: [pl(41)],
+    branchPipeline: pl(30),
+    branchMr: 5
+  }
+  const groups = [{ folder: '/u', consoleIds: ['c1'], repos: [block] }]
+
+  it('dice si un pipeline es una fila de la vista: de un MR o de la lista, no el de la barra de estado', () => {
+    expect(pipelineShown(groups, 7, 40)).toBe(true)
+    expect(pipelineShown(groups, 7, 41)).toBe(true)
+    expect(pipelineShown(groups, 7, 30)).toBe(false)
+    expect(pipelineShown(groups, 8, 40)).toBe(false)
   })
 })

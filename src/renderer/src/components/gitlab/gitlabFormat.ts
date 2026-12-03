@@ -99,6 +99,14 @@ export function progressText(p: GitlabPipeline, now: number): string {
   return Number.isFinite(t) ? relativeTime(t, now) : ''
 }
 
+// ¿El pipeline es una fila de la vista (de un MR o de la lista de un repo)? El
+// de la barra de estado puede no serlo: el de una rama con MR va solo en la barra.
+export function pipelineShown(groups: readonly GitlabConsoleGroup[], projectId: number, pipelineId: number): boolean {
+  return groups.some((g) =>
+    g.repos.some((r) => [...r.pipelines, ...r.mrs.map((m) => m.pipeline)].some((p) => p !== null && p.projectId === projectId && p.id === pipelineId))
+  )
+}
+
 // ¿Hay algún pipeline a la vista que avanza solo? Uno en `manual` espera a
 // alguien: no justifica consultar cada 15 s.
 export function anyActive(o: GitlabOverview | null): boolean {

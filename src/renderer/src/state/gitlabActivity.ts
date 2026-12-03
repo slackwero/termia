@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { GitlabOverview } from '../../../shared/gitlab'
+import type { GitlabOverview, PipelineReveal } from '../../../shared/gitlab'
 import { anyActive } from '../components/gitlab/gitlabFormat'
 import { startPolling } from './polling'
 
@@ -9,8 +9,8 @@ const IDLE_MS = 60_000
 interface ActivityState {
   overview: GitlabOverview | null
   refreshing: boolean
-  // El pipeline que pidió desplegar un aviso (clic en la notificación).
-  reveal: { projectId: number; pipelineId: number } | null
+  // El pipeline que se pidió mostrar desplegado: clic en un aviso o en la barra de estado.
+  reveal: PipelineReveal | null
   // Lo que respondió el último «Seguir repo de GitLab…» que no se pudo hacer.
   followMessage: string | null
 }

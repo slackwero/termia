@@ -1,7 +1,7 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
 import type { SearchRequest, SearchResult } from './search'
 import type { DirListing, FileRead, FileWrite, FilesChange, WatchSet } from './files'
-import type { GitlabConnectResult, GitlabOverview, PipelineDetail } from './gitlab'
+import type { GitlabConnectResult, GitlabOverview, PipelineDetail, PipelineReveal } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { MusicCommandRequest, MusicSeekRequest, MusicSnapshot } from './music'
@@ -128,7 +128,7 @@ export interface TermiaApi {
     follow(consoleId: string): Promise<{ ok: boolean; message?: string }>
     hide(folder: string, projectPath: string): Promise<void>
     // El clic en un aviso de pipeline.
-    onRevealPipeline(cb: (p: { projectId: number; pipelineId: number }) => void): Unsubscribe
+    onRevealPipeline(cb: (p: PipelineReveal) => void): Unsubscribe
   }
   files: {
     list(root: string, rel: string): Promise<DirListing>

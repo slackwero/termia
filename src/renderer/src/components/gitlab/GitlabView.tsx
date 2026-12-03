@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
-import { clearFollowMessage, refreshGitlab, retainGitlabPolling, setGitlabOverview, useGitlabActivity } from '../../state/gitlabActivity'
+import { clearFollowMessage, refreshGitlab, retainGitlabPolling, setGitlabOverview, setGitlabReveal, useGitlabActivity } from '../../state/gitlabActivity'
 import { cancelConnect, setConnectionError, setConnectionSink, startConnect, useGitlabConnection } from '../../state/gitlabConnection'
 import { useAppState } from '../../state/store'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ConsoleGroup } from './ConsoleGroup'
-import { orderGroups } from './gitlabFormat'
+import { orderGroups, pipelineShown } from './gitlabFormat'
+import { PipelineRow } from './PipelineRow'
 
 // GitLab: lo que se mueve en los repos de las consolas abiertas. Conecta con
 // OAuth en el navegador; cada carpeta de consola muestra sus repos (el de la
 // carpeta, los que tocó Claude y los seguidos a mano) con sus MRs y pipelines.
 export function GitlabView(): React.JSX.Element {
-  const { overview, refreshing, followMessage } = useGitlabActivity()
+  const { overview, refreshing, followMessage, reveal } = useGitlabActivity()
   const { connecting, error: connectError } = useGitlabConnection()
   const tabOrder = useAppState((s) => s.tabOrder)
   const activeId = useAppState((s) => s.activeId)
@@ -127,6 +128,20 @@ export function GitlabView(): React.JSX.Element {
               Cerrar
             </button>
           </p>
+        )}
+        {/* El pipeline de un aviso o de la barra de estado que no es una fila
+            (el de una rama con MR, o uno que otro más nuevo reemplazó): arriba. */}
+        {reveal && !pipelineShown(overview.groups, reveal.pipeline.projectId, reveal.pipeline.id) && (
+          <section className="gitlab__group gitlab__revealed" data-testid="gitlab-revealed" aria-label={`Pipeline de ${reveal.repo}`}>
+            <header className="gitlab__group-header">
+              <span className="gitlab__group-name">{reveal.repo}</span>
+              <span className="gitlab__spacer" />
+              <button className="gitlab__hide" aria-label="Cerrar" title="Cerrar" onClick={() => setGitlabReveal(null)}>
+                ×
+              </button>
+            </header>
+            <PipelineRow pipeline={reveal.pipeline} label={reveal.label} repoName={reveal.repo} />
+          </section>
         )}
         {groups.length === 0 ? (
           <p className="routes__empty" data-testid="gitlab-empty">

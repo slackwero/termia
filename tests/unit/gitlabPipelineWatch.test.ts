@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GitlabPipeline, PipelineStatus } from '../../src/shared/gitlab'
-import { PipelineWatch } from '../../src/main/gitlab/PipelineWatch'
+import { PipelineWatch, type PipelineNotice } from '../../src/main/gitlab/PipelineWatch'
 
 const p = (id: number, status: PipelineStatus): GitlabPipeline => ({
   id,
@@ -16,7 +16,7 @@ const p = (id: number, status: PipelineStatus): GitlabPipeline => ({
 })
 
 function make(now = () => 0) {
-  const shown: Array<{ title: string; body: string; projectId: number; pipelineId: number }> = []
+  const shown: PipelineNotice[] = []
   const watch = new PipelineWatch({ notify: (n) => shown.push(n), now })
   return { watch, shown }
 }
@@ -28,7 +28,10 @@ describe('PipelineWatch', () => {
     expect(watch.watching()).toEqual([{ projectId: 7, pipelineId: 1, repo: 'api-cambios', label: '!34' }])
     watch.observe([{ pipeline: p(1, 'failed'), repo: 'api-cambios', label: '!34', failedJob: 'test-unit' }])
     watch.observe([{ pipeline: p(1, 'failed'), repo: 'api-cambios', label: '!34', failedJob: 'test-unit' }])
-    expect(shown).toEqual([{ title: '✗ api-cambios: falló el pipeline de !34', body: 'test-unit · hace un momento', projectId: 7, pipelineId: 1 }])
+    // El aviso lleva el pipeline terminado, para mostrarlo al hacerle clic aunque no sea una fila.
+    expect(shown).toEqual([
+      { title: '✗ api-cambios: falló el pipeline de !34', body: 'test-unit · hace un momento', reveal: { pipeline: p(1, 'failed'), repo: 'api-cambios', label: '!34' } }
+    ])
     expect(watch.watching()).toEqual([])
   })
 
