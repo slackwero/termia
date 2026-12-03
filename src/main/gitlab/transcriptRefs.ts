@@ -1,5 +1,5 @@
-import { open, stat } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
+import { open, readdir, stat } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 // Los proyectos de GitLab que Claude Code tocó en una conversación. Se lee el
 // archivo de la conversación (~/.claude/projects/<carpeta>/<sesión>.jsonl, una
@@ -183,4 +183,36 @@ export class TranscriptTail {
   forget(file: string): void {
     this.offsets.delete(file)
   }
+}
+
+const MAX_SUBAGENTS = 50
+const SUBAGENT_FILE = /^agent-[A-Za-z0-9_-]+\.jsonl$/
+
+// Las conversaciones de los subagentes de una sesión. Claude Code (2.1.335) las
+// guarda aparte, en <carpeta>/<sesión>/subagents/agent-<id>.jsonl, con el mismo
+// formato. Solo las que cambiaron desde `since`: las 50 más recientes.
+export async function subagentTranscripts(sessionFile: string, since: number): Promise<string[]> {
+  if (!sessionFile.endsWith('.jsonl')) return []
+  const dir = join(dirname(sessionFile), basename(sessionFile, '.jsonl'), 'subagents')
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch {
+    return []
+  }
+  const found: Array<{ file: string; mtime: number }> = []
+  for (const name of names) {
+    if (!SUBAGENT_FILE.test(name)) continue
+    const file = join(dir, name)
+    try {
+      const st = await stat(file)
+      if (st.isFile() && st.mtimeMs >= since) found.push({ file, mtime: st.mtimeMs })
+    } catch {
+      // se borró entre la lista y el stat
+    }
+  }
+  return found
+    .sort((a, b) => b.mtime - a.mtime)
+    .slice(0, MAX_SUBAGENTS)
+    .map((f) => f.file)
 }

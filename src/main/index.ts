@@ -29,7 +29,7 @@ import { GitlabService } from './gitlab/GitlabService'
 import { LocalRepos } from './gitlab/localRepos'
 import { PipelineWatch } from './gitlab/PipelineWatch'
 import { RepoActivity } from './gitlab/RepoActivity'
-import { TranscriptTail } from './gitlab/transcriptRefs'
+import { subagentTranscripts, TranscriptTail } from './gitlab/transcriptRefs'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { mediaRemotePaths } from './music/adapterPaths'
@@ -331,6 +331,7 @@ void app.whenReady().then(async () => {
       sessions: () => lookupSessions(ptyManager.shellPids(), sessionFinder),
       repos: gitlabRepos,
       tail: new TranscriptTail(),
+      subagents: subagentTranscripts,
       follows: gitlabFollows,
       projectsDir: sessionFinder.projectsDir,
       home: homedir()

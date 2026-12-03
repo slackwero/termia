@@ -33,6 +33,8 @@ interface Deps {
   sessions: () => Promise<Map<string, ClaudeResume>>
   repos: Pick<LocalRepos, 'resolve'>
   tail: Pick<TranscriptTail, 'read' | 'forget'>
+  // las conversaciones de los subagentes de una sesión que cambiaron desde `since`
+  subagents: (sessionFile: string, since: number) => Promise<string[]>
   follows: Pick<FollowStore, 'followed' | 'hidden'>
   projectsDir: string
   home: string
@@ -46,8 +48,10 @@ export class ConsoleLinks {
   private readonly now: () => number
   // consoleId → conversaciones vistas en esta apertura (ruta → carpeta de la sesión)
   private readonly seen = new Map<string, Map<string, string>>()
-  // conversación → referencias acumuladas
+  // conversación → referencias acumuladas (las suyas y las de sus subagentes)
   private readonly refs = new Map<string, TranscriptRefs>()
+  // conversación → las de sus subagentes que ya se leyeron
+  private readonly subs = new Map<string, Set<string>>()
   // ruta local → raíz de su repo (o null): la raíz de una ruta casi nunca cambia,
   // así que cada ruta se resuelve una sola vez y después solo se refresca su raíz.
   private readonly roots = new Map<string, string | null>()
@@ -75,6 +79,8 @@ export class ConsoleLinks {
       if (!inUse.has(f)) {
         this.refs.delete(f)
         this.d.tail.forget(f)
+        for (const sub of this.subs.get(f) ?? []) this.d.tail.forget(sub)
+        this.subs.delete(f)
       }
     }
     for (const [f, cwd] of inUse) await this.update(f, cwd, since)
@@ -107,14 +113,19 @@ export class ConsoleLinks {
     return root
   }
 
+  // Lo nuevo de una conversación y de las de sus subagentes, que Claude Code
+  // guarda aparte: lo que hace un subagente también cuenta para la consola.
   private async update(file: string, sessionCwd: string, since: number): Promise<void> {
-    const lines = await this.d.tail.read(file)
-    const fresh = extractRefs(lines, { since, sessionCwd, home: this.d.home })
+    let known = this.subs.get(file)
+    if (!known) this.subs.set(file, (known = new Set()))
+    const subs = await this.d.subagents(file, since).catch(() => [])
+    for (const sub of subs) known.add(sub)
     const acc = this.refs.get(file) ?? { projects: new Map(), paths: new Map() }
-    for (const kind of ['projects', 'paths'] as const) {
-      for (const [k, t] of fresh[kind]) if ((acc[kind].get(k) ?? -Infinity) < t) acc[kind].set(k, t)
-      for (const [k, t] of acc[kind]) if (t < since) acc[kind].delete(k)
+    for (const f of [file, ...subs]) {
+      const fresh = extractRefs(await this.d.tail.read(f), { since, sessionCwd, home: this.d.home })
+      for (const kind of ['projects', 'paths'] as const) for (const [k, t] of fresh[kind]) if ((acc[kind].get(k) ?? -Infinity) < t) acc[kind].set(k, t)
     }
+    for (const kind of ['projects', 'paths'] as const) for (const [k, t] of acc[kind]) if (t < since) acc[kind].delete(k)
     this.refs.set(file, acc)
   }
 

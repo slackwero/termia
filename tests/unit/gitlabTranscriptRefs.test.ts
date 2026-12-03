@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { extractRefs, FIRST_READ_BYTES, TranscriptTail } from '../../src/main/gitlab/transcriptRefs'
+import { extractRefs, FIRST_READ_BYTES, subagentTranscripts, TranscriptTail } from '../../src/main/gitlab/transcriptRefs'
 
 // Líneas inventadas con la forma de las conversaciones de Claude Code 2.1.333.
 const T0 = Date.parse('2026-12-03T10:00:00.000Z')
@@ -211,3 +214,27 @@ describe('TranscriptTail', () => {
   })
 })
 
+
+describe('subagentTranscripts', () => {
+  it('da las conversaciones de los subagentes de una sesión que cambiaron desde `since`', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termia-subagentes-'))
+    try {
+      const sid = '00000000-0000-4000-8000-000000000000'
+      const main = join(dir, `${sid}.jsonl`)
+      writeFileSync(main, '')
+      const subs = join(dir, sid, 'subagents')
+      mkdirSync(subs, { recursive: true })
+      for (const f of ['agent-nuevo.jsonl', 'agent-viejo.jsonl', 'agent-nuevo.meta.json', 'otro.jsonl']) writeFileSync(join(subs, f), '')
+      const old = new Date(T0 - 13 * 60 * 60_000)
+      utimesSync(join(subs, 'agent-viejo.jsonl'), old, old)
+      const now = new Date(T0)
+      for (const f of ['agent-nuevo.jsonl', 'agent-nuevo.meta.json', 'otro.jsonl']) utimesSync(join(subs, f), now, now)
+      expect(await subagentTranscripts(main, T0 - 12 * 60 * 60_000)).toEqual([join(subs, 'agent-nuevo.jsonl')])
+      // Sin carpeta de subagentes, o con un archivo que no es de una sesión: nada.
+      expect(await subagentTranscripts(join(dir, 'otra.jsonl'), 0)).toEqual([])
+      expect(await subagentTranscripts(join(dir, 'nota.txt'), 0)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

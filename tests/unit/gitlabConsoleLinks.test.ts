@@ -33,6 +33,7 @@ function make(opts: {
   transcripts?: Record<string, string[]>
   followed?: Record<string, Array<{ clone: string; project: string }>>
   hidden?: Record<string, string[]>
+  subagents?: Record<string, string[]>
   now?: () => number
 }) {
   const forgotten: string[] = []
@@ -60,6 +61,7 @@ function make(opts: {
       followed: (folder: string) => opts.followed?.[folder] ?? [],
       hidden: (folder: string) => new Set(opts.hidden?.[folder] ?? [])
     },
+    subagents: async (f: string) => opts.subagents?.[f] ?? [],
     projectsDir: PROJECTS,
     home: '/u',
     now: opts.now ?? (() => T0)
@@ -121,6 +123,21 @@ describe('ConsoleLinks', () => {
     expect(pagos.clone).toBe('/u/vecinos/api-pagos')
     expect(pagos.branch).toBe('dev')
     expect(pagos.lastActive).toBe(T0 - HOUR)
+  })
+
+  it('suma lo que tocó un subagente de Claude, que va en su propia conversación', async () => {
+    const SUB = `${PROJECTS}/-u-centro/${SID}/subagents/agent-a1.jsonl`
+    const { links } = make({
+      consoles: () => new Map([['c1', '/u/centro']]),
+      sessions: () => claudeIn('c1'),
+      subagents: { [TRANSCRIPT]: [SUB] },
+      transcripts: { [SUB]: [toolLine('mcp__gitlab__get_pipeline', { project_id: 'grupo/api-cambios' }, T0 - HOUR)] }
+    })
+    const [g] = await links.groups()
+    expect(g!.repos.map((r) => [r.ref, r.origin])).toEqual([
+      ['grupo/centro-de-control', 'folder'],
+      ['grupo/api-cambios', 'claude']
+    ])
   })
 
   it('el repo de la carpeta va primero, luego los manuales y luego los de Claude', async () => {
@@ -194,6 +211,20 @@ describe('ConsoleLinks', () => {
     open = false
     expect(await links.groups()).toEqual([])
     expect(forgotten).toEqual([TRANSCRIPT])
+  })
+
+  it('al cerrar la consola también se olvidan las conversaciones de sus subagentes', async () => {
+    const SUB = `${PROJECTS}/-u-centro/${SID}/subagents/agent-a1.jsonl`
+    let open = true
+    const { links, forgotten } = make({
+      consoles: () => (open ? new Map([['c1', '/u/centro']]) : new Map()),
+      sessions: () => (open ? claudeIn('c1') : new Map()),
+      subagents: { [TRANSCRIPT]: [SUB] }
+    })
+    await links.groups()
+    open = false
+    await links.groups()
+    expect(forgotten.sort()).toEqual([SUB, TRANSCRIPT].sort())
   })
 
   it('una ruta local sin remote de gitlab.com no aparece', async () => {
