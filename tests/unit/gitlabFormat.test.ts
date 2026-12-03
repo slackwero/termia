@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anyActive, findPipeline, groupSummary, locatePipeline, mergeLabel, orderGroups, pipelineShown, progressText, repoSummary, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
+import { anyActive, findPipeline, groupSummary, locatePipelines, mergeLabel, orderGroups, pipelineShown, progressText, repoSummary, revealTarget, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
 import type { GitlabConsoleGroup, GitlabMrItem, GitlabPipeline, GitlabRepoBlock, MergeState, PipelineStatus } from '../../src/shared/gitlab'
 
 const g = (folder: string, consoleIds: string[]): GitlabConsoleGroup => ({ folder, consoleIds, repos: [] })
@@ -194,6 +194,14 @@ describe('resúmenes de lo plegado', () => {
     expect(groupSummary(grp([repo({}), repo({ deferred: true, pipelines: [pl(9, 'failed')] })]))).toBe('2 repos')
   })
 
+  it('groupSummary: ✓ solo si todos pasaron, y solo cuenta lo que se ve al desplegar', () => {
+    // Un cancelado o uno que espera un job manual no es «todo pasó».
+    expect(groupSummary(grp([repo({ pipelines: [pl(1, 'success'), pl(2, 'manual')] })]))).toBe('1 repo')
+    expect(groupSummary(grp([repo({ pipelines: [pl(1, 'canceled')] })]))).toBe('1 repo')
+    // El pipeline de la rama de un MR no es una fila: no cuenta.
+    expect(groupSummary(grp([repo({ mrs: [mrWith(pl(40, 'running'))], branchPipeline: pl(30, 'failed') })]))).toBe('1 repo · ⟳ 1 corriendo')
+  })
+
   it('repoSummary: sus MRs, sus pipelines y la seguridad en una línea', () => {
     const sec = { critical: 0, high: 0, medium: 1, low: 0 }
     const four = [pl(1, 'success'), pl(2, 'success'), pl(3, 'success'), pl(4, 'success')]
@@ -206,14 +214,28 @@ describe('resúmenes de lo plegado', () => {
     expect(repoSummary(repo({ error: 'No se pudo leer este proyecto' }))).toBe('No se pudo leer este proyecto')
   })
 
-  it('locatePipeline da la carpeta y el repo de una fila, y null para el de la barra de estado o un diferido', () => {
+  it('locatePipelines da cada carpeta y repo donde el pipeline es fila, y nada para el de la barra de estado o un diferido', () => {
     const groups = [
       grp([repo({ mrs: [mrWith(pl(40, 'running'))], branchPipeline: pl(30, 'success') })]),
-      grp([repo({ projectPath: 'g/b', deferred: true, pipelines: [pl(50, 'running')] })], '/u/b')
+      grp([repo({ projectPath: 'g/b', deferred: true, pipelines: [pl(50, 'running')] })], '/u/b'),
+      // El mismo repo en otra carpeta (lo tocó Claude desde otra consola).
+      grp([repo({ mrs: [mrWith(pl(40, 'running'))] })], '/u/c')
     ]
-    expect(locatePipeline(groups, 7, 40)).toEqual({ folder: '/u/a', projectPath: 'g/a' })
-    expect(locatePipeline(groups, 7, 30)).toBeNull()
-    expect(locatePipeline(groups, 7, 50)).toBeNull()
-    expect(locatePipeline(groups, 8, 40)).toBeNull()
+    expect(locatePipelines(groups, 7, 40)).toEqual([
+      { folder: '/u/a', projectPath: 'g/a' },
+      { folder: '/u/c', projectPath: 'g/a' }
+    ])
+    expect(locatePipelines(groups, 7, 30)).toEqual([])
+    expect(locatePipelines(groups, 7, 50)).toEqual([])
+    expect(locatePipelines(groups, 8, 40)).toEqual([])
+  })
+
+  it('revealTarget: si ya se ve en algún lugar no abre nada; si no, prefiere un grupo abierto y si no, el primero', () => {
+    const a = { folder: '/u/a', projectPath: 'g/x' }
+    const b = { folder: '/u/b', projectPath: 'g/x' }
+    expect(revealTarget([b, a], (f) => f === '/u/a', () => true)).toBeNull()
+    expect(revealTarget([b, a], (f) => f === '/u/a', (f) => f !== '/u/a')).toEqual(a)
+    expect(revealTarget([b, a], () => false, () => true)).toEqual(b)
+    expect(revealTarget([], () => true, () => true)).toBeNull()
   })
 })

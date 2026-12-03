@@ -5,7 +5,7 @@ import { useAppState } from '../../state/store'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ConsoleGroup } from './ConsoleGroup'
 import { isGroupOpen, isRepoOpen, setGroupOpen, setRepoOpen, useGitlabFolds } from '../../state/gitlabFolding'
-import { findPipeline, locatePipeline, orderGroups, pipelineShown } from './gitlabFormat'
+import { findPipeline, locatePipelines, orderGroups, pipelineShown, revealTarget } from './gitlabFormat'
 import { PipelineRow } from './PipelineRow'
 
 // GitLab: lo que se mueve en los repos de las consolas abiertas. Conecta con
@@ -35,16 +35,19 @@ export function GitlabView(): React.JSX.Element {
   }, [consoles])
 
   // Un aviso o la barra de estado apuntan a un pipeline que es fila de un grupo o
-  // un repo plegados: se abren (solo si lo estaban, para no fijar lo que ya iba
-  // abierto). La fila, al montarse, se despliega sola.
+  // un repo plegados: se abren (solo si en ningún lugar se ve ya, para no fijar
+  // lo que ya iba abierto). La fila, al montarse, se despliega sola.
   const folds = useGitlabFolds()
   useEffect(() => {
     if (!reveal || overview?.status !== 'ok') return
-    const at = locatePipeline(overview.groups, reveal.pipeline.projectId, reveal.pipeline.id)
+    const ordered = orderGroups(overview.groups, tabOrder, activeId)
+    const groupOpen = (folder: string): boolean => {
+      const g = ordered.find((x) => x.folder === folder)
+      return isGroupOpen(folds, folder, activeId !== null && g !== undefined && g.consoleIds.includes(activeId))
+    }
+    const at = revealTarget(locatePipelines(ordered, reveal.pipeline.projectId, reveal.pipeline.id), groupOpen, (f, p) => isRepoOpen(folds, f, p))
     if (!at) return
-    const group = overview.groups.find((g) => g.folder === at.folder)
-    const active = activeId !== null && group !== undefined && group.consoleIds.includes(activeId)
-    if (!isGroupOpen(folds, at.folder, active)) setGroupOpen(at.folder, true)
+    if (!groupOpen(at.folder)) setGroupOpen(at.folder, true)
     if (!isRepoOpen(folds, at.folder, at.projectPath)) setRepoOpen(at.folder, at.projectPath, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal, overview])

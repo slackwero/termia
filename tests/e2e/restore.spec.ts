@@ -227,6 +227,8 @@ test('tras una caída de la interfaz vuelven las consolas', async () => {
     await typeInConsole(win, 'cd ~/uno\n')
     await expect(win.locator(activeTab)).toContainText('uno')
     await clickMenu(app, 'new-console')
+    // Sin esperar a la consola nueva, el `cd` podía caer antes de que existiera.
+    await expect(win.locator(CONSOLE_TABS)).toHaveCount(2)
     await typeInConsole(win, 'cd ~/dos\n')
     await expect(win.locator(activeTab)).toContainText('dos')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer())

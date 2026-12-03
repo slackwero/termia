@@ -823,3 +823,28 @@ test('GitLab: el clic en un aviso abre el grupo y el repo plegados de su pipelin
   gitlab.server.close()
   await closeApp(app)
 })
+
+test('GitLab: un nombre de carpeta largo se corta en su línea, junto a su flecha', async () => {
+  const gitlab = await fakeGitlab({ world: repoWorld() })
+  const { app, win, home } = await launchInRepo(gitlab.base)
+  // Un clon del mismo repo en una carpeta de nombre largo.
+  const long = join(home, 'repos', 'un-nombre-de-carpeta-bastante-largo-para-la-barra-lateral')
+  mkdirSync(long, { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'dev', long])
+  execFileSync('git', ['-C', long, 'remote', 'add', 'origin', 'git@gitlab.com:grupo/api-pagos.git'])
+  await typeInConsole(win, `cd ${long}\n`)
+  await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('un-nombre-de-carpeta')
+  const view = await openGitlab(win)
+  const toggle = view.locator(`[data-testid="gitlab-group"][data-folder="${long}"]`).getByTestId('gitlab-group-toggle')
+  await expect(toggle).toBeVisible()
+  const chevron = await toggle.locator('.gitlab__chevron').boundingBox()
+  const name = await toggle.locator('.gitlab__group-name').boundingBox()
+  expect(chevron && name).toBeTruthy()
+  // En la misma línea: el centro de la flecha cae dentro del alto del nombre.
+  const mid = chevron!.y + chevron!.height / 2
+  expect(mid).toBeGreaterThanOrEqual(name!.y)
+  expect(mid).toBeLessThanOrEqual(name!.y + name!.height)
+
+  gitlab.server.close()
+  await closeApp(app)
+})

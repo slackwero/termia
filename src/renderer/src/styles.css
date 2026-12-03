@@ -1850,12 +1850,27 @@ button {
 }
 
 .gitlab__group-toggle {
-  flex-wrap: wrap;
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  min-width: 0;
   padding: 2px 0;
   font-size: 12px;
-  font-weight: 600;
   color: var(--text);
+}
+
+.gitlab__group-toggle .gitlab__group-header {
+  margin-bottom: 0;
+}
+
+.gitlab__group-count {
+  flex-shrink: 0;
+  font-weight: 400;
+}
+
+/* Bajo el nombre, alineado con él. */
+.gitlab__group-toggle .gitlab__summary {
+  padding-left: 32px;
 }
 
 .gitlab__repo-toggle {

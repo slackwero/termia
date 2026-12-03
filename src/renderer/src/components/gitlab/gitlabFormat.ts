@@ -118,17 +118,30 @@ export function findPipeline(groups: readonly GitlabConsoleGroup[], projectId: n
   return null
 }
 
-// Dónde está un pipeline que es fila de la vista: su carpeta y su repo. null si
-// no es una fila (el de la barra de estado, o uno de un repo diferido).
-export function locatePipeline(groups: readonly GitlabConsoleGroup[], projectId: number, pipelineId: number): { folder: string; projectPath: string } | null {
+// Dónde es fila un pipeline: cada carpeta y repo, en el orden de los grupos. El
+// mismo repo puede ir en varias carpetas. Nada para el de la barra de estado o
+// uno de un repo diferido.
+export function locatePipelines(groups: readonly GitlabConsoleGroup[], projectId: number, pipelineId: number): Array<{ folder: string; projectPath: string }> {
+  const out: Array<{ folder: string; projectPath: string }> = []
   for (const g of groups) {
     for (const r of g.repos) {
       if (r.deferred) continue
       const rows = [...r.pipelines, ...r.mrs.map((m) => m.pipeline)]
-      if (rows.some((p) => p !== null && p.projectId === projectId && p.id === pipelineId)) return { folder: g.folder, projectPath: r.projectPath }
+      if (rows.some((p) => p !== null && p.projectId === projectId && p.id === pipelineId)) out.push({ folder: g.folder, projectPath: r.projectPath })
     }
   }
-  return null
+  return out
+}
+
+// Qué abrir para mostrar un pipeline: nada si ya se ve en algún lugar (grupo y
+// repo abiertos); si no, el primero cuyo grupo ya está abierto, o el primero.
+export function revealTarget<T extends { folder: string; projectPath: string }>(
+  locations: readonly T[],
+  groupOpen: (folder: string) => boolean,
+  repoOpen: (folder: string, projectPath: string) => boolean
+): T | null {
+  if (locations.some((l) => groupOpen(l.folder) && repoOpen(l.folder, l.projectPath))) return null
+  return locations.find((l) => groupOpen(l.folder)) ?? locations[0] ?? null
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
@@ -143,17 +156,18 @@ function trouble(pipes: readonly GitlabPipeline[]): string[] {
   return parts
 }
 
-// El resumen de un grupo plegado: sus repos y, de sus pipelines, los que
-// fallaron y los que corren; ✓ si todos están bien.
+// El resumen de un grupo plegado: sus repos y, de los pipelines que se verían
+// al desplegarlo (los de sus MRs y sus listas), los que fallaron y los que
+// corren; ✓ solo si todos pasaron.
 export function groupSummary(g: GitlabConsoleGroup): string {
   const seen = new Map<string, GitlabPipeline>()
   for (const r of g.repos) {
     if (r.deferred) continue
-    for (const p of [...r.mrs.map((m) => m.pipeline), ...r.pipelines, r.branchPipeline]) if (p) seen.set(`${p.projectId}:${p.id}`, p)
+    for (const p of [...r.mrs.map((m) => m.pipeline), ...r.pipelines]) if (p) seen.set(`${p.projectId}:${p.id}`, p)
   }
   const pipes = [...seen.values()]
-  const issues = trouble(pipes)
-  return [plural(g.repos.length, 'repo', 'repos'), ...issues, ...(issues.length === 0 && pipes.length > 0 ? ['✓'] : [])].join(' · ')
+  const allPassed = pipes.length > 0 && pipes.every((p) => p.status === 'success')
+  return [plural(g.repos.length, 'repo', 'repos'), ...trouble(pipes), ...(allPassed ? ['✓'] : [])].join(' · ')
 }
 
 // El resumen de un repo plegado, en una línea: sus MRs con el estado de su

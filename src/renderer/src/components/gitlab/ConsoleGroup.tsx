@@ -26,18 +26,21 @@ export function ConsoleGroup({ group, active }: { group: GitlabConsoleGroup; act
       aria-label={`Consola en ${name}`}
     >
       <button
-        className="gitlab__group-header gitlab__group-toggle"
+        className="gitlab__group-toggle"
         data-testid="gitlab-group-toggle"
         aria-expanded={open}
         title={shortenHome(group.folder, home)}
         onClick={() => setGroupOpen(group.folder, !open)}
       >
-        <span className="gitlab__chevron" aria-hidden="true">
-          <Chevron open={open} size={11} />
+        {/* La flecha, el punto y el nombre en una línea: un nombre largo se corta con «…». */}
+        <span className="gitlab__group-header">
+          <span className="gitlab__chevron" aria-hidden="true">
+            <Chevron open={open} size={11} />
+          </span>
+          <span className="gitlab__dot" style={{ background: color }} aria-hidden="true" />
+          <span className="gitlab__group-name">{name}</span>
+          {group.consoleIds.length > 1 && <span className="gitlab__muted gitlab__group-count">({group.consoleIds.length} consolas)</span>}
         </span>
-        <span className="gitlab__dot" style={{ background: color }} aria-hidden="true" />
-        <span className="gitlab__group-name">{name}</span>
-        {group.consoleIds.length > 1 && <span className="gitlab__muted">({group.consoleIds.length} consolas)</span>}
         {!open && (
           <span className="gitlab__muted gitlab__summary" data-testid="gitlab-group-summary">
             {groupSummary(group)}
