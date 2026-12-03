@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { anyActive, findPipeline, mergeLabel, orderGroups, pipelineShown, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
-import type { GitlabConsoleGroup, GitlabPipeline, MergeState, PipelineStatus } from '../../src/shared/gitlab'
+import { anyActive, findPipeline, groupSummary, locatePipeline, mergeLabel, orderGroups, pipelineShown, progressText, repoSummary, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
+import type { GitlabConsoleGroup, GitlabMrItem, GitlabPipeline, GitlabRepoBlock, MergeState, PipelineStatus } from '../../src/shared/gitlab'
 
 const g = (folder: string, consoleIds: string[]): GitlabConsoleGroup => ({ folder, consoleIds, repos: [] })
 
@@ -149,5 +149,71 @@ describe('pipelineShown', () => {
     expect(findPipeline(groups, 7, 30)).toBe(block.branchPipeline)
     expect(findPipeline(groups, 7, 40)).toBe(block.mrs[0]!.pipeline)
     expect(findPipeline(groups, 7, 99)).toBeNull()
+  })
+})
+
+describe('resúmenes de lo plegado', () => {
+  const pl = (id: number, status: GitlabPipeline['status'], extra: Partial<GitlabPipeline> = {}): GitlabPipeline => ({
+    id,
+    projectId: 7,
+    ref: 'x',
+    status,
+    url: null,
+    updatedAt: null,
+    finishedAt: null,
+    progress: null,
+    failedJobs: [],
+    security: null,
+    ...extra
+  })
+  const mrWith = (pipeline: GitlabPipeline | null, iid = 5): GitlabMrItem => ({ iid, title: 't', source: 'dev', target: 'main', url: null, state: 'mergeable', pipeline })
+  const repo = (extra: Partial<GitlabRepoBlock>): GitlabRepoBlock => ({
+    projectPath: 'g/a',
+    projectId: 7,
+    name: 'a',
+    origin: 'folder',
+    clone: null,
+    branch: 'dev',
+    lastActive: 0,
+    missing: false,
+    deferred: false,
+    error: null,
+    mrs: [],
+    pipelines: [],
+    branchPipeline: null,
+    branchMr: null,
+    ...extra
+  })
+  const grp = (repos: GitlabRepoBlock[], folder = '/u/a'): GitlabConsoleGroup => ({ folder, consoleIds: ['c1'], repos })
+
+  it('groupSummary: repos, fallas y los que corren', () => {
+    expect(groupSummary(grp([repo({ mrs: [mrWith(pl(40, 'failed'))] }), repo({ pipelines: [pl(41, 'running')] }), repo({})]))).toBe('3 repos · ✗ 1 falló · ⟳ 1 corriendo')
+    expect(groupSummary(grp([repo({ pipelines: [pl(1, 'failed'), pl(2, 'failed')] })]))).toBe('1 repo · ✗ 2 fallaron')
+    expect(groupSummary(grp([repo({ pipelines: [pl(1, 'success')], branchPipeline: pl(1, 'success') }), repo({})]))).toBe('2 repos · ✓')
+    // Un diferido cuenta como repo, pero lo suyo no se mira.
+    expect(groupSummary(grp([repo({}), repo({ deferred: true, pipelines: [pl(9, 'failed')] })]))).toBe('2 repos')
+  })
+
+  it('repoSummary: sus MRs, sus pipelines y la seguridad en una línea', () => {
+    const sec = { critical: 0, high: 0, medium: 1, low: 0 }
+    const four = [pl(1, 'success'), pl(2, 'success'), pl(3, 'success'), pl(4, 'success')]
+    expect(repoSummary(repo({ mrs: [mrWith(pl(40, 'success', { security: sec }), 43)], pipelines: four }))).toBe('✓ !43 · 4 pipelines · 1 media')
+    expect(repoSummary(repo({ pipelines: [pl(1, 'failed')] }))).toBe('1 pipeline · ✗ 1 falló')
+    expect(repoSummary(repo({ pipelines: [pl(1, 'running'), pl(2, 'success')] }))).toBe('2 pipelines · ⟳ 1 corriendo')
+    expect(repoSummary(repo({ mrs: [mrWith(null, 7)] }))).toBe('!7')
+    expect(repoSummary(repo({}))).toBe('Nada en movimiento')
+    expect(repoSummary(repo({ missing: true }))).toBe('No se encontró el clon')
+    expect(repoSummary(repo({ error: 'No se pudo leer este proyecto' }))).toBe('No se pudo leer este proyecto')
+  })
+
+  it('locatePipeline da la carpeta y el repo de una fila, y null para el de la barra de estado o un diferido', () => {
+    const groups = [
+      grp([repo({ mrs: [mrWith(pl(40, 'running'))], branchPipeline: pl(30, 'success') })]),
+      grp([repo({ projectPath: 'g/b', deferred: true, pipelines: [pl(50, 'running')] })], '/u/b')
+    ]
+    expect(locatePipeline(groups, 7, 40)).toEqual({ folder: '/u/a', projectPath: 'g/a' })
+    expect(locatePipeline(groups, 7, 30)).toBeNull()
+    expect(locatePipeline(groups, 7, 50)).toBeNull()
+    expect(locatePipeline(groups, 8, 40)).toBeNull()
   })
 })
