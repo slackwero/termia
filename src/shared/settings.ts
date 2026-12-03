@@ -22,6 +22,7 @@ export interface Settings {
   reopenConsoles: boolean
   resumeClaude: boolean
   inlineSuggestions: boolean
+  pipelineNotices: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -41,7 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   trayIcon: true,
   reopenConsoles: true,
   resumeClaude: true,
-  inlineSuggestions: true
+  inlineSuggestions: true,
+  pipelineNotices: true
 }
 
 // Lo que ve la interfaz: los ajustes y el inicio de sesión, que no se guarda

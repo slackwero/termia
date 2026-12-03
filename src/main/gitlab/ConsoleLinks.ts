@@ -88,6 +88,14 @@ export class ConsoleLinks {
     return [...groups.values()]
   }
 
+  // La carpeta del grupo de una consola: la raíz de su repo, o su carpeta si no
+  // está en un repo. null si la consola ya no está abierta.
+  async folderOf(consoleId: string): Promise<string | null> {
+    const cwd = (await this.d.consoles()).get(consoleId)
+    if (cwd === undefined) return null
+    return (await this.d.repos.resolve(cwd))?.root ?? cwd
+  }
+
   private async update(file: string, sessionCwd: string, since: number): Promise<void> {
     const lines = await this.d.tail.read(file)
     const fresh = extractRefs(lines, { since, sessionCwd, home: this.d.home })

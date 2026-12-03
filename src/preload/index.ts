@@ -56,7 +56,13 @@ const api: TermiaApi = {
     overview: (opts) => ipcRenderer.invoke('gitlab:overview', opts),
     connect: () => ipcRenderer.invoke('gitlab:connect'),
     cancelConnect: () => ipcRenderer.send('gitlab:cancelConnect'),
-    disconnect: () => ipcRenderer.invoke('gitlab:disconnect')
+    disconnect: () => ipcRenderer.invoke('gitlab:disconnect'),
+    pipeline: (projectId, pipelineId) => ipcRenderer.invoke('gitlab:pipeline', projectId, pipelineId),
+    jobLog: (projectId, jobId) => ipcRenderer.invoke('gitlab:jobLog', projectId, jobId),
+    explainJob: (projectId, jobId) => ipcRenderer.invoke('gitlab:explainJob', projectId, jobId),
+    follow: (consoleId) => ipcRenderer.invoke('gitlab:follow', consoleId),
+    hide: (folder, projectPath) => ipcRenderer.invoke('gitlab:hide', folder, projectPath),
+    onRevealPipeline: (cb) => subscribe('gitlab:revealPipeline', cb)
   },
   ports: {
     list: () => ipcRenderer.invoke('ports:list'),

@@ -254,6 +254,13 @@ export async function fetchJobs(d: ApiDeps, projectId: number, pipelineId: numbe
     .filter((j): j is GitlabJob => j !== null)
 }
 
+export async function fetchJob(d: ApiDeps, projectId: number, jobId: number): Promise<GitlabJob & { ref: string }> {
+  const j = await get(d, `/projects/${projectId}/jobs/${jobId}`)
+  const job = isRecord(j) ? toJob(j) : null
+  if (!isRecord(j) || !job) throw new GitlabApiError(UNREADABLE)
+  return { ...job, ref: text(j.ref, 255) ?? '' }
+}
+
 export async function fetchBridges(d: ApiDeps, projectId: number, pipelineId: number): Promise<PipelineBridge[]> {
   const out: PipelineBridge[] = []
   for (const b of asList(await get(d, `/projects/${projectId}/pipelines/${pipelineId}/bridges?per_page=100`))) {

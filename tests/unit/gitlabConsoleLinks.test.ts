@@ -219,3 +219,12 @@ describe('ConsoleLinks', () => {
     expect(g!.repos.map((r) => r.ref)).toEqual(['grupo/centro-de-control', 'grupo/dos', 'grupo/uno'])
   })
 })
+
+describe('ConsoleLinks.folderOf', () => {
+  it('da la raíz del repo de la consola, su carpeta si no hay repo, o null si no existe', async () => {
+    const { links } = make({ consoles: () => new Map([['c1', '/u/centro/docs'], ['c2', '/u/suelta']]) })
+    expect(await links.folderOf('c1')).toBe('/u/centro')
+    expect(await links.folderOf('c2')).toBe('/u/suelta')
+    expect(await links.folderOf('c3')).toBeNull()
+  })
+})

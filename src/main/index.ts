@@ -23,7 +23,13 @@ import { PortsService } from './ports/PortsService'
 import { SystemService } from './system/SystemService'
 import { loadLocalConfig } from './config/localConfig'
 import { ClaudeSessions } from './claude/sessions'
+import { ConsoleLinks } from './gitlab/ConsoleLinks'
+import { FollowStore } from './gitlab/FollowStore'
 import { GitlabService } from './gitlab/GitlabService'
+import { LocalRepos } from './gitlab/localRepos'
+import { PipelineWatch } from './gitlab/PipelineWatch'
+import { RepoActivity } from './gitlab/RepoActivity'
+import { TranscriptTail } from './gitlab/transcriptRefs'
 import { GitStatusReader } from './git/GitStatusReader'
 import { ClaudeLimitsWatcher } from './limits/ClaudeLimitsWatcher'
 import { mediaRemotePaths } from './music/adapterPaths'
@@ -266,20 +272,6 @@ void app.whenReady().then(async () => {
       )
   )
   registerGitIpc(new GitStatusReader({ run: runCommand, env: () => toolEnv.env() }), isTrusted)
-  // GitLab global: el navegador se abre para autorizar y, al volver, TermIA pasa al frente.
-  registerGitlabIpc(
-    new GitlabService({
-      run: runCommand,
-      tools: toolEnv,
-      loadConfig: () => loadLocalConfig(app.getPath('userData')),
-      overrides: testOverrides(process.env, testHooks),
-      openExternal: (url) => void shell.openExternal(url),
-      focusApp: () => {
-        if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)
-      }
-    }),
-    isTrusted
-  )
   // Carpeta de trabajo vacía para `claude -p`: así no se cargan ajustes ni hooks de otro proyecto.
   const explainDir = join(app.getPath('userData'), 'explicar')
   mkdirSync(explainDir, { recursive: true })
@@ -294,6 +286,69 @@ void app.whenReady().then(async () => {
   })
   app.on('will-quit', () => explainer.disposeAll())
   registerExplainIpc(explainer, isTrusted)
+  // Los avisos vivos (de Claude y de pipelines): macOS los suelta si nadie los retiene.
+  const aliveNotifications = new Set<NotificationLike>()
+  // GitLab: lo que se mueve en los repos de las consolas abiertas. El navegador
+  // se abre para autorizar y, al volver, TermIA pasa al frente.
+  const gitlabRepos = new LocalRepos({ run: runCommand, env: () => toolEnv.env() })
+  const gitlabFollows = new FollowStore({ file: join(app.getPath('userData'), 'gitlab-seguimiento.json') })
+  await gitlabFollows.load()
+  const gitlabWatch = new PipelineWatch({
+    notify: (n) => {
+      // Los ajustes «Avisar cuando termina un pipeline», «Notificación de macOS» y «Sonido».
+      const prefs = settingsStore.current()
+      if (!prefs.notifications || !prefs.pipelineNotices) return
+      const notification = new Notification({ title: n.title, body: n.body, silent: !prefs.notificationSound })
+      notification.on('click', () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        revealWindow(mainWindow)
+        mainWindow.webContents.send('gitlab:revealPipeline', { projectId: n.projectId, pipelineId: n.pipelineId })
+      })
+      retainNotification(aliveNotifications, notification)
+      notification.show()
+    }
+  })
+  const gitlab = new GitlabService({
+    run: runCommand,
+    tools: toolEnv,
+    loadConfig: () => loadLocalConfig(app.getPath('userData')),
+    overrides: testOverrides(process.env, testHooks),
+    openExternal: (url) => void shell.openExternal(url),
+    focusApp: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) revealWindow(mainWindow)
+    },
+    links: new ConsoleLinks({
+      consoles: async () => {
+        const shells = ptyManager.shellPids()
+        const cwds = await lsofCwds(runCommand, [...shells.values()])
+        const out = new Map<string, string>()
+        for (const [id, pid] of shells) {
+          const cwd = cwds.get(pid)
+          if (cwd) out.set(id, cwd)
+        }
+        return out
+      },
+      sessions: () => lookupSessions(ptyManager.shellPids(), sessionFinder),
+      repos: gitlabRepos,
+      tail: new TranscriptTail(),
+      follows: gitlabFollows,
+      projectsDir: sessionFinder.projectsDir,
+      home: homedir()
+    }),
+    activity: new RepoActivity(),
+    watch: gitlabWatch,
+    follows: gitlabFollows,
+    repos: gitlabRepos,
+    explain: (r) => explainer.startJob(r),
+    pickFolder: async () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return null
+      const r = await dialog.showOpenDialog(mainWindow, { title: 'Seguir repo de GitLab', buttonLabel: 'Seguir', properties: ['openDirectory'] })
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    }
+  })
+  registerGitlabIpc(gitlab, isTrusted)
+  gitlab.startWatchLoop()
+  app.on('will-quit', () => gitlab.stopWatchLoop())
   registerSessionsIpc(new ClaudeSessions({ projectsDir: join(homedir(), '.claude', 'projects') }), isTrusted)
   // El ícono de la barra de menú se crea más abajo, cuando ya hay límites y ventana.
   let tray: AppTray | null = null
@@ -388,7 +443,6 @@ void app.whenReady().then(async () => {
   // Avisos de Claude Code: notificación de macOS con el sonido por omisión. Un
   // clic trae la ventana y activa esa consola; sin clic, TermIA no se adelanta.
   app.on('did-become-active', () => dockBadge.reapply())
-  const aliveNotifications = new Set<NotificationLike>()
   const claudeNotifier = new ClaudeNotifier({
     now: () => Date.now(),
     show: (n, onClick) => {

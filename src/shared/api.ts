@@ -1,7 +1,7 @@
 import type { ExplainEvent, ExplainRequest } from './explain'
 import type { SearchRequest, SearchResult } from './search'
 import type { DirListing, FileRead, FileWrite, FilesChange, WatchSet } from './files'
-import type { GitlabConnectResult, GitlabOverview } from './gitlab'
+import type { GitlabConnectResult, GitlabOverview, PipelineDetail } from './gitlab'
 import type { GitInfo } from './git'
 import type { LimitsSnapshot } from './limits'
 import type { MusicCommandRequest, MusicSeekRequest, MusicSnapshot } from './music'
@@ -113,10 +113,21 @@ export interface TermiaApi {
   pty: TermiaPtyApi
   git: { status(cwd: string, opts?: { fresh?: boolean }): Promise<GitInfo | null> }
   gitlab: {
-    overview(opts?: { fresh?: boolean }): Promise<GitlabOverview>
+    // `expand`: carpetas cuyos repos se cargan todos («y N repos más»).
+    overview(opts?: { fresh?: boolean; expand?: string[] }): Promise<GitlabOverview>
     connect(): Promise<GitlabConnectResult>
     cancelConnect(): void
     disconnect(): Promise<GitlabOverview>
+    pipeline(projectId: number, pipelineId: number): Promise<PipelineDetail>
+    // El final del log de un job, sin secretos ni colores.
+    jobLog(projectId: number, jobId: number): Promise<string>
+    // Pide a Claude que explique un job que falló; el resultado llega por explain.onEvent.
+    explainJob(projectId: number, jobId: number): Promise<string>
+    // Abre el selector de carpetas y sigue ese clon en la carpeta de la consola.
+    follow(consoleId: string): Promise<{ ok: boolean; message?: string }>
+    hide(folder: string, projectPath: string): Promise<void>
+    // El clic en un aviso de pipeline.
+    onRevealPipeline(cb: (p: { projectId: number; pipelineId: number }) => void): Unsubscribe
   }
   files: {
     list(root: string, rel: string): Promise<DirListing>

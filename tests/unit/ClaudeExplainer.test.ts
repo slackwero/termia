@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildExplainPrompt, ClaudeExplainer, CLAUDE_EXPLAIN_ARGS } from '../../src/main/claude/ClaudeExplainer'
+import { buildExplainPrompt, buildJobExplainPrompt, ClaudeExplainer, CLAUDE_EXPLAIN_ARGS } from '../../src/main/claude/ClaudeExplainer'
 import type { RunResult } from '../../src/main/exec/run'
 import type { ToolEnv } from '../../src/main/exec/toolEnv'
-import type { ExplainEvent, ExplainRequest } from '../../src/shared/explain'
+import type { ExplainEvent, ExplainRequest, JobExplainRequest } from '../../src/shared/explain'
 
 const req: ExplainRequest = {
   commandLine: 'npm test',
@@ -210,5 +210,37 @@ describe('ClaudeExplainer', () => {
     expect(signal!.aborted).toBe(true)
     await new Promise((r) => setTimeout(r, 20))
     expect(events).toHaveLength(0)
+  })
+})
+
+describe('buildJobExplainPrompt', () => {
+  const job: JobExplainRequest = { project: 'grupo/api-cambios', job: 'test-unit', stage: 'test', ref: 'intg', log: 'FAILED test_x\nexport TOKEN=glpat-abcdefghijklmnopqrst' }
+
+  it('lleva proyecto, job, etapa y rama, y oculta secretos', () => {
+    const p = buildJobExplainPrompt(job)
+    expect(p.startsWith('Un job de CI de GitLab falló. Explícame qué falló y cómo arreglarlo, en español, en texto plano, en menos de 12 líneas.')).toBe(true)
+    expect(p).toContain('Proyecto: grupo/api-cambios\n')
+    expect(p).toContain('Job: test-unit\n')
+    expect(p).toContain('Etapa: test\n')
+    expect(p).toContain('Rama: intg\n')
+    expect(p).toContain('FAILED test_x')
+    expect(p).not.toContain('glpat-abcdefghijklmnopqrst')
+  })
+
+  it('se queda con las últimas 12 000 letras del log', () => {
+    const p = buildJobExplainPrompt({ ...job, log: 'a'.repeat(30_000) + 'FINAL' })
+    const log = p.split('Log (solo el final):\n')[1] ?? ''
+    expect(log.length).toBe(12_000)
+    expect(log.endsWith('FINAL')).toBe(true)
+  })
+
+  it('startJob corre claude con la pregunta del job', async () => {
+    const { ex, run, events } = setup()
+    const id = await ex.startJob(job)
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0]).toEqual({ requestId: id, kind: 'done', text: 'Falló X' })
+    const input = (run.mock.calls[0]![2] as { input: string }).input
+    expect(input).toContain('Job: test-unit')
+    expect([...(run.mock.calls[0]![1] as string[])]).toEqual([...CLAUDE_EXPLAIN_ARGS])
   })
 })

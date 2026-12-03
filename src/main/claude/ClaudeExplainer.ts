@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ExplainEvent, ExplainRequest } from '../../shared/explain'
+import type { ExplainEvent, ExplainRequest, JobExplainRequest } from '../../shared/explain'
 import { redactPemBlocks, redactSecrets } from '../../shared/redact'
 import { cleanText } from '../../shared/sanitize'
 import type { runCommand } from '../exec/run'
@@ -25,15 +25,22 @@ const TIMEOUT_MS = 120_000
 
 // Arma la pregunta: todo lo que viene de afuera se limpia y pasa por
 // redactSecrets, y de la salida solo se conserva el final.
-export function buildExplainPrompt(r: ExplainRequest): string {
-  const commandLine = redactSecrets(cleanText(r.commandLine, 4000))
-  // Las claves PEM se ocultan antes de recortar, para que el corte no deje su cuerpo
-  // sin marca. Luego se recorta con margen (para no partir un secreto en el borde),
-  // se redacta y se recorta otra vez: la redacción trabaja sobre un texto acotado.
-  const tail = Array.from(redactPemBlocks(cleanText(r.output, Number.MAX_SAFE_INTEGER)))
+// El final de un texto de afuera, limpio y sin secretos. Las claves PEM se
+// ocultan antes de recortar, para que el corte no deje su cuerpo sin marca. Luego
+// se recorta con margen (para no partir un secreto en el borde), se redacta y se
+// recorta otra vez: la redacción trabaja sobre un texto acotado.
+function safeTail(text: string): string {
+  const tail = Array.from(redactPemBlocks(cleanText(text, Number.MAX_SAFE_INTEGER)))
     .slice(-(MAX_OUTPUT_CHARS + 4000))
     .join('')
-  const output = Array.from(redactSecrets(tail)).slice(-MAX_OUTPUT_CHARS).join('')
+  return Array.from(redactSecrets(tail)).slice(-MAX_OUTPUT_CHARS).join('')
+}
+
+// Arma la pregunta: todo lo que viene de afuera se limpia y pasa por
+// redactSecrets, y de la salida solo se conserva el final.
+export function buildExplainPrompt(r: ExplainRequest): string {
+  const commandLine = redactSecrets(cleanText(r.commandLine, 4000))
+  const output = safeTail(r.output)
   return [
     'Un comando de mi terminal falló. Explícame qué falló y cómo arreglarlo, en español, en texto plano, en menos de 12 líneas.',
     '',
@@ -43,6 +50,23 @@ export function buildExplainPrompt(r: ExplainRequest): string {
     '',
     'Salida (solo el final):',
     output.length > 0 ? output : '(sin salida disponible)'
+  ].join('\n')
+}
+
+// La misma pregunta para un job de CI de GitLab que falló.
+export function buildJobExplainPrompt(r: JobExplainRequest): string {
+  const field = (x: string): string => redactSecrets(cleanText(x, 300))
+  const log = safeTail(r.log)
+  return [
+    'Un job de CI de GitLab falló. Explícame qué falló y cómo arreglarlo, en español, en texto plano, en menos de 12 líneas.',
+    '',
+    `Proyecto: ${field(r.project)}`,
+    `Job: ${field(r.job)}`,
+    `Etapa: ${field(r.stage)}`,
+    `Rama: ${field(r.ref)}`,
+    '',
+    'Log (solo el final):',
+    log.length > 0 ? log : '(sin log disponible)'
   ].join('\n')
 }
 
@@ -63,11 +87,20 @@ export class ClaudeExplainer {
   // Devuelve el id de la petición y sigue en segundo plano: el resultado llega
   // por `emit`. Una petición nueva cancela la anterior, que no emite nada.
   async start(r: ExplainRequest): Promise<string> {
+    return this.launch(buildExplainPrompt(r))
+  }
+
+  // Lo mismo para un job de CI que falló: comparte el turno con `start`.
+  async startJob(r: JobExplainRequest): Promise<string> {
+    return this.launch(buildJobExplainPrompt(r))
+  }
+
+  private launch(prompt: string): string {
     this.cancelCurrent()
     const id = (this.d.newId ?? randomUUID)()
     const abort = new AbortController()
     this.current = { id, abort }
-    void this.execute(id, abort, r)
+    void this.execute(id, abort, prompt)
     return id
   }
 
@@ -84,7 +117,7 @@ export class ClaudeExplainer {
     this.current = null
   }
 
-  private async execute(id: string, abort: AbortController, r: ExplainRequest): Promise<void> {
+  private async execute(id: string, abort: AbortController, prompt: string): Promise<void> {
     const emitIfCurrent = (e: ExplainEvent): void => {
       if (abort.signal.aborted || this.current?.id !== id) return
       this.current = null
@@ -104,7 +137,7 @@ export class ClaudeExplainer {
       const res = await this.d.run(bin, [...CLAUDE_EXPLAIN_ARGS], {
         cwd: this.d.workDir,
         env: await this.d.tools.env(),
-        input: buildExplainPrompt(r),
+        input: prompt,
         timeoutMs: TIMEOUT_MS,
         signal: abort.signal
       })

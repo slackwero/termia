@@ -1,13 +1,52 @@
-import type { GitlabConnectResult, GitlabOverview } from '../../shared/gitlab'
+import type { JobExplainRequest } from '../../shared/explain'
+import {
+  isFinal,
+  type GitlabConnectResult,
+  type GitlabConsoleGroup,
+  type GitlabJob,
+  type GitlabOverview,
+  type GitlabPipeline,
+  type GitlabRepoBlock,
+  type PipelineDetail
+} from '../../shared/gitlab'
+import { redactPemBlocks, redactSecrets } from '../../shared/redact'
+import { cleanText } from '../../shared/sanitize'
 import { configErrorFor, type ConfigResult } from '../config/localConfig'
 import type { runCommand } from '../exec/run'
 import type { ToolEnv } from '../exec/toolEnv'
 import type { TestOverrides } from '../testOverrides'
-import { fetchMyMergeRequests, fetchUser, GitlabApiError, GitlabAuthError, type ApiAuth } from './api'
+import {
+  fetchBridges,
+  fetchFindings,
+  fetchJob,
+  fetchJobLogTail,
+  fetchJobs,
+  fetchPipeline,
+  fetchProject,
+  fetchUser,
+  GitlabApiError,
+  GitlabAuthError,
+  type ApiAuth,
+  type ApiDeps,
+  type RawPipeline
+} from './api'
+import type { ConsoleLinks, LinkedRepo } from './ConsoleLinks'
+import type { FollowStore } from './FollowStore'
+import type { LocalRepos } from './localRepos'
+import type { PipelineWatch, WatchEntry } from './PipelineWatch'
+import type { RepoActivity } from './RepoActivity'
 import { deleteSecret, OAUTH_ITEM, patItem, readSecret, saveSecret } from './keychain'
 import { authorizeUrl, exchangeCode, pkce, refreshTokens, revokeToken, waitForCallback } from './oauth'
 
-const CACHE_MS = 15_000
+// Corto: la interfaz consulta cada 15 s con algo corriendo, y cada repo ya tiene
+// su propio caché (ver RepoActivity). Esto solo junta pedidos casi simultáneos.
+const CACHE_MS = 5_000
+export const REPOS_PER_GROUP = 8
+export const LOG_TAIL_BYTES = 262_144
+const WATCH_MS = 15_000
+const WATCH_MAX = 20
+const PROJECT_MISS_MS = 10 * 60_000
+const UNREADABLE_PROJECT = 'No se pudo leer este proyecto'
 const EXPIRY_MARGIN_MS = 60_000
 const CALLBACK_TIMEOUT_MS = 5 * 60_000
 const DEFAULT_BASE = 'https://gitlab.com'
@@ -24,6 +63,57 @@ interface Deps {
   focusApp: () => void
   fetch?: typeof fetch
   now?: () => number
+  links: Pick<ConsoleLinks, 'groups' | 'folderOf'>
+  activity: Pick<RepoActivity, 'load'>
+  watch: Pick<PipelineWatch, 'observe' | 'watching'>
+  follows: Pick<FollowStore, 'follow' | 'hide' | 'hidden'>
+  repos: Pick<LocalRepos, 'resolve'>
+  explain: (r: JobExplainRequest) => Promise<string>
+  pickFolder: () => Promise<string | null>
+}
+
+type Project = { id: number; path: string; name: string }
+
+// El log de un job, listo para mostrar: sin marcas de sección de GitLab, sin
+// colores ni controles y sin secretos.
+export function cleanJobLog(raw: string): string {
+  const noSections = raw.replace(/section_(?:start|end):\d+:[A-Za-z0-9_.-]+(?:\[[^\]\n]*\])?\r?(?:\x1b\[0K)?/g, '')
+  return redactSecrets(redactPemBlocks(cleanText(noSections, Number.MAX_SAFE_INTEGER)))
+}
+
+function placeholder(r: LinkedRepo, path: string, project: Project | null, extra: Partial<GitlabRepoBlock>): GitlabRepoBlock {
+  return {
+    projectPath: path,
+    projectId: project?.id ?? null,
+    name: project?.name ?? path.split('/').pop() ?? path,
+    origin: r.origin,
+    clone: r.clone,
+    branch: r.branch,
+    lastActive: r.lastActive,
+    missing: false,
+    deferred: false,
+    error: null,
+    mrs: [],
+    pipelines: [],
+    branchPipeline: null,
+    branchMr: null,
+    ...extra
+  }
+}
+
+function plainPipeline(raw: RawPipeline): GitlabPipeline {
+  return {
+    id: raw.id,
+    projectId: raw.projectId,
+    ref: raw.ref,
+    status: raw.status,
+    url: raw.url,
+    updatedAt: raw.updatedAt,
+    finishedAt: raw.finishedAt,
+    progress: null,
+    failedJobs: [],
+    security: null
+  }
 }
 
 type Auth = (ApiAuth & { via: 'oauth' | 'pat' }) | 'none' | 'rejected'
@@ -34,7 +124,7 @@ function messageOf(e: unknown): string {
   return 'No se pudo conectar con GitLab'
 }
 
-// GitLab global: tus merge requests abiertos en gitlab.com. Conecta con OAuth
+// GitLab: lo que se mueve en los repos de las consolas abiertas. Conecta con OAuth
 // (PKCE y vuelta a 127.0.0.1); el token de acceso vive en memoria y el refresh
 // token en el Llavero. Sin OAuth, sirve de respaldo un token personal guardado
 // con termia-secreto.
@@ -51,6 +141,18 @@ export class GitlabService {
   // Cargar, terminar de conectar y desconectar van en fila: así Desconectar nunca
   // llega en medio de una renovación que después guardaría un token nuevo.
   private queue: Promise<unknown> = Promise.resolve()
+  // Carpetas cuyos repos se cargan todos (se desplegó «y N repos más»).
+  private readonly expanded = new Set<string>()
+  // Proyectos resueltos (por número y por ruta) y los que no se pudieron leer.
+  private readonly projects = new Map<string, Project>()
+  private readonly projectMisses = new Map<string, number>()
+  // Lo que la interfaz puede pedir: los proyectos y carpetas del último resumen,
+  // más los proyectos hijos de los pipelines desplegados.
+  private allowed = new Map<number, string | null>()
+  private readonly downstream = new Set<number>()
+  private folders = new Set<string>()
+  private watchTimer: ReturnType<typeof setInterval> | null = null
+  private ticking = false
 
   constructor(private readonly d: Deps) {
     this.now = d.now ?? Date.now
@@ -84,8 +186,15 @@ export class GitlabService {
 
   // `fresh` salta el caché de 15 s (el botón Actualizar). Dos pedidos a la vez
   // comparten la misma carga: una renovación doble gastaría el refresh token.
-  overview(opts: { fresh?: boolean } = {}): Promise<GitlabOverview> {
-    if (!opts.fresh && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
+  overview(opts: { fresh?: boolean; expand?: readonly string[] } = {}): Promise<GitlabOverview> {
+    let grew = false
+    for (const f of opts.expand ?? []) {
+      if (this.expanded.has(f)) continue
+      this.expanded.add(f)
+      grew = true
+    }
+    const fresh = opts.fresh === true || grew
+    if (!fresh && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
     if (this.inflight) return this.inflight
     const p = this.serial(() => this.loadAndCache()).finally(() => {
       if (this.inflight === p) this.inflight = null
@@ -129,11 +238,200 @@ export class GitlabService {
     }
   }
 
+  private apiFor(auth: ApiAuth): ApiDeps {
+    return { fetch: this.fetch, apiBase: `${this.base}/api/v4`, auth }
+  }
+
   private async list(auth: ApiAuth & { via: 'oauth' | 'pat' }, canConnect: boolean): Promise<GitlabOverview> {
-    const api = { fetch: this.fetch, apiBase: `${this.base}/api/v4`, auth }
+    const api = this.apiFor(auth)
     this.user ??= await fetchUser(api)
-    const mrs = await fetchMyMergeRequests(api)
-    return { status: 'ok', user: this.user, via: auth.via, canConnect, mrs }
+    const user = this.user
+    const linked = await this.d.links.groups()
+    const groups: GitlabConsoleGroup[] = []
+    const allowed = new Map<number, string | null>()
+    const entries: WatchEntry[] = []
+    for (const g of linked) {
+      const hidden = this.d.follows.hidden(g.folder)
+      const seen = new Set<string>()
+      const repos: GitlabRepoBlock[] = []
+      let loaded = 0
+      for (const r of g.repos) {
+        if (r.missing) {
+          if (seen.has(r.ref)) continue
+          seen.add(r.ref)
+          repos.push(placeholder(r, r.ref, null, { missing: true }))
+          continue
+        }
+        const project = await this.project(api, r.ref)
+        if (!project) {
+          // Lo que tocó Claude y no se puede leer no se muestra: no es del usuario.
+          if (r.origin !== 'claude' && !seen.has(r.ref)) repos.push(placeholder(r, r.ref, null, { error: UNREADABLE_PROJECT }))
+          seen.add(r.ref)
+          continue
+        }
+        if (seen.has(project.path) || (r.origin === 'claude' && hidden.has(project.path))) continue
+        seen.add(project.path)
+        allowed.set(project.id, project.path)
+        if (loaded >= REPOS_PER_GROUP && !this.expanded.has(g.folder)) {
+          repos.push(placeholder(r, project.path, project, { deferred: true }))
+          continue
+        }
+        loaded++
+        const block = await this.d.activity.load(api, user, r, project)
+        repos.push(block)
+        const failed = (p: GitlabPipeline): string | null => p.failedJobs[0]?.name ?? null
+        for (const m of block.mrs) if (m.pipeline) entries.push({ pipeline: m.pipeline, repo: block.name, label: `!${m.iid}`, failedJob: failed(m.pipeline) })
+        for (const p of block.pipelines) entries.push({ pipeline: p, repo: block.name, label: p.ref, failedJob: failed(p) })
+        const bp = block.branchPipeline
+        if (bp) entries.push({ pipeline: bp, repo: block.name, label: block.branchMr ? `!${block.branchMr}` : bp.ref, failedJob: failed(bp) })
+      }
+      groups.push({ folder: g.folder, consoleIds: g.consoleIds, repos })
+    }
+    this.allowed = allowed
+    this.folders = new Set(groups.map((g) => g.folder))
+    this.d.watch.observe(entries)
+    return { status: 'ok', user, via: auth.via, canConnect, groups }
+  }
+
+  // Un proyecto por número o por ruta, con caché. null si GitLab no lo deja leer
+  // (y no se vuelve a pedir por 10 minutos). Un 401 se deja pasar.
+  private async project(api: ApiDeps, ref: string): Promise<Project | null> {
+    const known = this.projects.get(ref)
+    if (known) return known
+    const miss = this.projectMisses.get(ref)
+    if (miss !== undefined && this.now() < miss) return null
+    try {
+      const p = await fetchProject(api, ref)
+      for (const k of [ref, String(p.id), p.path]) this.projects.set(k, p)
+      while (this.projects.size > 1500) this.projects.delete(this.projects.keys().next().value!)
+      return p
+    } catch (e) {
+      if (e instanceof GitlabAuthError) throw e
+      this.projectMisses.set(ref, this.now() + PROJECT_MISS_MS)
+      while (this.projectMisses.size > 500) this.projectMisses.delete(this.projectMisses.keys().next().value!)
+      return null
+    }
+  }
+
+  // La ruta de un proyecto que la interfaz puede pedir, o un error.
+  private allowedPath(projectId: number): string | null {
+    if (this.allowed.has(projectId)) return this.allowed.get(projectId) ?? null
+    if (this.downstream.has(projectId)) return null
+    throw new GitlabApiError('Ese proyecto no está en tus consolas')
+  }
+
+  // Corre una consulta con el token vigente; ante un 401, renueva una vez y reintenta.
+  private async withApi<T>(job: (api: ApiDeps) => Promise<T>): Promise<T> {
+    const get = async (force: boolean): Promise<ApiDeps> => {
+      const { config } = await this.d.loadConfig()
+      const auth = await this.serial(() => this.auth(config.gitlab.appId, config.gitlab.secret, force))
+      if (auth === 'none' || auth === 'rejected') throw new GitlabApiError('No hay conexión con GitLab')
+      return this.apiFor(auth)
+    }
+    try {
+      return await job(await get(false))
+    } catch (e) {
+      if (!(e instanceof GitlabAuthError)) throw e
+      return job(await get(true))
+    }
+  }
+
+  // Las etapas y jobs de un pipeline, sus bridges y sus hallazgos de seguridad.
+  async pipeline(projectId: number, pipelineId: number): Promise<PipelineDetail> {
+    const path = this.allowedPath(projectId)
+    return this.withApi(async (api) => {
+      const [jobs, bridges, raw] = await Promise.all([fetchJobs(api, projectId, pipelineId), fetchBridges(api, projectId, pipelineId), fetchPipeline(api, projectId, pipelineId)])
+      const stages: PipelineDetail['stages'] = []
+      for (const j of [...jobs].sort((a, b) => a.id - b.id)) {
+        let st = stages.find((s) => s.name === j.stage)
+        if (!st) stages.push((st = { name: j.stage, jobs: [] as GitlabJob[] }))
+        st.jobs.push(j)
+      }
+      for (const b of bridges) {
+        if (!b.downstream) continue
+        this.downstream.add(b.downstream.projectId)
+        while (this.downstream.size > 500) this.downstream.delete(this.downstream.values().next().value!)
+      }
+      const findings = path && isFinal(raw.status) && raw.iid !== null ? await fetchFindings(api, path, raw.iid) : null
+      return { stages, bridges, findings }
+    })
+  }
+
+  // El final del log de un job, sin secretos ni colores.
+  async jobLog(projectId: number, jobId: number): Promise<string> {
+    this.allowedPath(projectId)
+    return cleanJobLog(await this.withApi((api) => fetchJobLogTail(api, projectId, jobId, LOG_TAIL_BYTES)))
+  }
+
+  // Le pide a Claude que explique un job que falló. Devuelve el id de la explicación.
+  async explainJob(projectId: number, jobId: number): Promise<string> {
+    const path = this.allowedPath(projectId)
+    const { job, log } = await this.withApi(async (api) => ({
+      job: await fetchJob(api, projectId, jobId),
+      log: await fetchJobLogTail(api, projectId, jobId, LOG_TAIL_BYTES)
+    }))
+    return this.d.explain({ project: path ?? String(projectId), job: job.name, stage: job.stage, ref: job.ref, log: cleanJobLog(log) })
+  }
+
+  // Seguir un clon local en la carpeta de una consola: el selector de carpetas
+  // se abre aquí, así que la ruta nunca viene de la interfaz.
+  async follow(consoleId: string): Promise<{ ok: boolean; message?: string }> {
+    const folder = await this.d.links.folderOf(consoleId)
+    if (!folder) return { ok: false, message: 'Esa consola ya no está abierta' }
+    const dir = await this.d.pickFolder()
+    if (!dir) return { ok: false }
+    const repo = await this.d.repos.resolve(dir)
+    if (!repo?.project) return { ok: false, message: 'Esa carpeta no es un clon de un repo de gitlab.com' }
+    await this.d.follows.follow(folder, repo.root, repo.project)
+    this.cache = null
+    return { ok: true }
+  }
+
+  async hide(folder: string, projectPath: string): Promise<void> {
+    if (!this.folders.has(folder)) throw new GitlabApiError('Esa carpeta no está en tus consolas')
+    await this.d.follows.hide(folder, projectPath)
+    this.cache = null
+  }
+
+  // Una vuelta de vigilancia: pide el estado de los pipelines que se vieron sin
+  // terminar, para avisar aunque la ventana esté oculta.
+  async watchTick(): Promise<void> {
+    const list = this.d.watch.watching().slice(0, WATCH_MAX)
+    if (list.length === 0) return
+    try {
+      await this.withApi(async (api) => {
+        const entries: WatchEntry[] = []
+        for (const w of list) {
+          let raw: RawPipeline
+          try {
+            raw = await fetchPipeline(api, w.projectId, w.pipelineId)
+          } catch (e) {
+            if (e instanceof GitlabAuthError) throw e
+            continue
+          }
+          let failedJob: string | null = null
+          if (raw.status === 'failed') failedJob = (await fetchJobs(api, w.projectId, w.pipelineId).catch(() => [])).find((j) => j.status === 'failed')?.name ?? null
+          entries.push({ pipeline: plainPipeline(raw), repo: w.repo, label: w.label, failedJob })
+        }
+        this.d.watch.observe(entries)
+      })
+    } catch {
+      // Sin conexión o GitLab caído: se intenta en la próxima vuelta.
+    }
+  }
+
+  startWatchLoop(intervalMs = WATCH_MS): void {
+    this.stopWatchLoop()
+    this.watchTimer = setInterval(() => {
+      if (this.ticking) return
+      this.ticking = true
+      void this.watchTick().finally(() => (this.ticking = false))
+    }, intervalMs)
+  }
+
+  stopWatchLoop(): void {
+    if (this.watchTimer) clearInterval(this.watchTimer)
+    this.watchTimer = null
   }
 
   // El token con que se habla con GitLab: el de acceso en memoria si sigue

@@ -26,6 +26,9 @@ import {
   asContainerName,
   asServiceAction,
   asFreshOptions,
+  asGitlabId,
+  asOverviewOptions,
+  asProjectPath,
   asConsoleId,
   asDimension,
   asExplainRequest,
@@ -139,7 +142,12 @@ export function registerGitIpc(reader: GitStatusReader, isTrusted: SenderCheck):
 }
 
 export function registerGitlabIpc(gitlab: GitlabService, isTrusted: SenderCheck): void {
-  handleChannel(isTrusted, 'gitlab:overview', (opts) => gitlab.overview(asFreshOptions(opts)))
+  handleChannel(isTrusted, 'gitlab:overview', (opts) => gitlab.overview(asOverviewOptions(opts)))
+  handleChannel(isTrusted, 'gitlab:pipeline', (projectId, pipelineId) => gitlab.pipeline(asGitlabId(projectId), asGitlabId(pipelineId)))
+  handleChannel(isTrusted, 'gitlab:jobLog', (projectId, jobId) => gitlab.jobLog(asGitlabId(projectId), asGitlabId(jobId)))
+  handleChannel(isTrusted, 'gitlab:explainJob', (projectId, jobId) => gitlab.explainJob(asGitlabId(projectId), asGitlabId(jobId)))
+  handleChannel(isTrusted, 'gitlab:follow', (consoleId) => gitlab.follow(asConsoleId(consoleId)))
+  handleChannel(isTrusted, 'gitlab:hide', (folder, project) => gitlab.hide(asAbsolutePath(folder), asProjectPath(project)))
   handleChannel(isTrusted, 'gitlab:connect', () => gitlab.connect())
   onChannel(isTrusted, 'gitlab:cancelConnect', () => gitlab.cancelConnect())
   handleChannel(isTrusted, 'gitlab:disconnect', () => gitlab.disconnect())

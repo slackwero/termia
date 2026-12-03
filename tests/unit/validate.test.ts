@@ -11,6 +11,9 @@ import {
   asSearchRequest,
   asWatchSet,
   asFreshOptions,
+  asGitlabId,
+  asOverviewOptions,
+  asProjectPath,
   asClaudeNotice,
   asConsoleId,
   asDimension,
@@ -294,5 +297,26 @@ describe('asLayoutReport', () => {
       { tabs: [], colors: { '/p': '#000000' } }
     ]
     for (const x of bad) expect(() => asLayoutReport(x)).toThrow(InvalidInputError)
+  })
+})
+
+describe('validadores de GitLab', () => {
+  it('asOverviewOptions acepta fresh y expand con rutas absolutas', () => {
+    expect(asOverviewOptions(undefined)).toEqual({})
+    expect(asOverviewOptions({ fresh: true, expand: ['/u/centro'] })).toEqual({ fresh: true, expand: ['/u/centro'] })
+    expect(() => asOverviewOptions({ expand: ['relativa'] })).toThrow()
+    expect(() => asOverviewOptions({ expand: '/u' })).toThrow()
+    expect(() => asOverviewOptions({ expand: Array(51).fill('/u') })).toThrow()
+    expect(() => asOverviewOptions({ fresh: 'sí' })).toThrow()
+  })
+
+  it('asGitlabId acepta solo enteros positivos', () => {
+    expect(asGitlabId(7)).toBe(7)
+    for (const bad of [0, -1, 1.5, '7', Number.MAX_SAFE_INTEGER + 1]) expect(() => asGitlabId(bad)).toThrow()
+  })
+
+  it('asProjectPath acepta rutas de proyecto', () => {
+    expect(asProjectPath('grupo/sub/api')).toBe('grupo/sub/api')
+    for (const bad of ['solo', 'g/../x', 'g/con espacio', 3, 'g/' + 'a'.repeat(300)]) expect(() => asProjectPath(bad)).toThrow()
   })
 })

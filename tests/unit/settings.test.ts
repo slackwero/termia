@@ -59,3 +59,11 @@ describe('sugerencias en línea', () => {
     expect(isValidSetting('inlineSuggestions', false)).toBe(true)
   })
 })
+
+describe('avisos de pipelines', () => {
+  it('vienen encendidos y solo aceptan sí o no', () => {
+    expect(DEFAULT_SETTINGS.pipelineNotices).toBe(true)
+    expect(isValidSetting('pipelineNotices', 'sí')).toBe(false)
+    expect(isValidSetting('pipelineNotices', false)).toBe(true)
+  })
+})

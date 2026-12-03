@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   fetchBridges,
   fetchFindings,
+  fetchJob,
   fetchJobLogTail,
   fetchJobs,
   fetchMergedMrs,
@@ -271,5 +272,13 @@ describe('fetchUser', () => {
 
   it('una respuesta sin usuario es un error fijo', async () => {
     await expect(fetchUser(make(() => json({})).d)).rejects.toThrow('GitLab devolvió una respuesta que no se entiende')
+  })
+})
+
+describe('fetchJob', () => {
+  it('trae el job con su rama', async () => {
+    const { d, fetchFn } = make(() => json({ id: 5, name: 'test-unit', stage: 'test', status: 'failed', ref: 'intg', web_url: 'https://gitlab.com/g/p/-/jobs/5' }))
+    expect(await fetchJob(d, 7, 5)).toEqual({ id: 5, name: 'test-unit', stage: 'test', status: 'failed', url: 'https://gitlab.com/g/p/-/jobs/5', ref: 'intg' })
+    expect(fetchFn.mock.calls[0]![0]).toBe('https://gitlab.com/api/v4/projects/7/jobs/5')
   })
 })

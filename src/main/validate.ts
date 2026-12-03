@@ -134,6 +134,31 @@ export function asFreshOptions(x: unknown): { fresh?: boolean } {
   return fresh === undefined ? {} : { fresh }
 }
 
+// Las opciones del resumen de GitLab: `fresh` y las carpetas a desplegar.
+export function asOverviewOptions(x: unknown): { fresh?: boolean; expand?: string[] } {
+  if (x === undefined) return {}
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('opciones inválidas')
+  const r = x as Record<string, unknown>
+  const out: { fresh?: boolean; expand?: string[] } = asFreshOptions({ fresh: r.fresh })
+  if (r.expand !== undefined) {
+    if (!Array.isArray(r.expand) || r.expand.length > 50 || !r.expand.every(isAbsolutePathText)) throw new InvalidInputError('opciones inválidas')
+    out.expand = r.expand as string[]
+  }
+  return out
+}
+
+export function asGitlabId(x: unknown): number {
+  if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < 1) throw new InvalidInputError('identificador inválido')
+  return x
+}
+
+export function asProjectPath(x: unknown): string {
+  if (typeof x !== 'string' || x.length > 255 || !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(x) || x.split('/').includes('..')) {
+    throw new InvalidInputError('proyecto inválido')
+  }
+  return x
+}
+
 export function asPtyInput(x: unknown): string {
   if (typeof x !== 'string' || x.length > MAX_PTY_INPUT) throw new InvalidInputError('entrada inválida')
   return x
