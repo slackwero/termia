@@ -114,7 +114,8 @@ export interface TermiaApi {
   git: { status(cwd: string, opts?: { fresh?: boolean }): Promise<GitInfo | null> }
   gitlab: {
     // `expand`: carpetas cuyos repos se cargan todos («y N repos más»).
-    overview(opts?: { fresh?: boolean; expand?: string[] }): Promise<GitlabOverview>
+    // `regroup`: vuelve a mirar las consolas sin pedirle a GitLab datos frescos.
+    overview(opts?: { fresh?: boolean; expand?: string[]; regroup?: boolean }): Promise<GitlabOverview>
     connect(): Promise<GitlabConnectResult>
     cancelConnect(): void
     disconnect(): Promise<GitlabOverview>

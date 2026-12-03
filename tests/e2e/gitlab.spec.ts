@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { createServer as createHttpServer, type Server } from 'node:http'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
-import { closeApp, launchApp, typeInConsole } from './helpers'
+import { clickMenu, closeApp, launchApp, typeInConsole } from './helpers'
 
 const FAKE_SECURITY = resolve(__dirname, 'fixtures/fake-security.sh')
 
@@ -518,6 +518,27 @@ test('GitLab: un pipeline que falla por un hijo muestra el bridge, y el job del 
   const childJob = child.locator('[data-testid="gitlab-job-failed"]').filter({ hasText: 'deploy-k8s' })
   await expect(childJob.getByTestId('gitlab-view-log')).toBeVisible()
   await expect(childJob.getByTestId('gitlab-explain-job')).toBeVisible()
+
+  gitlab.server.close()
+  await closeApp(app)
+})
+
+test('GitLab: una consola nueva en otro repo aparece al abrir la vista, sin esperar', async () => {
+  const world = repoWorld()
+  world.projects.push({ id: 3, path_with_namespace: 'grupo/web', name: 'web' })
+  const gitlab = await fakeGitlab({ world })
+  const { app, win, home } = await launchInRepo(gitlab.base)
+  // La barra de estado ya consulta GitLab por la primera consola.
+  await expect(win.getByTestId('statusbar-gitlab')).toBeVisible()
+  const web = join(home, 'repos', 'web')
+  mkdirSync(web, { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', web])
+  execFileSync('git', ['-C', web, 'remote', 'add', 'origin', 'git@gitlab.com:grupo/web.git'])
+  await clickMenu(app, 'new-console')
+  await typeInConsole(win, `cd ${web}\n`)
+  await expect(win.locator('[data-testid="tab"][data-active="true"]')).toContainText('web')
+  const view = await openGitlab(win)
+  await expect(view.locator('[data-testid="gitlab-repo"][data-project="grupo/web"]')).toBeVisible({ timeout: 5000 })
 
   gitlab.server.close()
   await closeApp(app)

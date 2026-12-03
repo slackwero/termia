@@ -652,5 +652,38 @@ describe('GitlabService: lo que se mueve en tus consolas', () => {
     await service.watchTick()
     expect(watch.watching()).toEqual([])
   })
+
+  it('regroup salta el caché del resumen, pero no le pide a los repos datos frescos', async () => {
+    let groups = [group([repo('101')])]
+    const { service } = await make({ items: { [PAT_KEY]: PAT }, gitlab: { routes: projectRoutes() }, groups: () => groups })
+    await service.overview()
+    groups = [group([repo('101'), repo('102')])]
+    // Dentro de los 5 s del caché, sin regroup sigue lo viejo.
+    let o = await service.overview()
+    expect(o.status === 'ok' && o.groups[0]!.repos).toHaveLength(1)
+    o = await service.overview({ regroup: true })
+    expect(o.status === 'ok' && o.groups[0]!.repos).toHaveLength(2)
+  })
+
+  it('regroup con una carga en curso espera y hace otra', async () => {
+    let groups = [group([repo('101')])]
+    let calls = 0
+    const { service } = await make({
+      items: { [PAT_KEY]: PAT },
+      gitlab: { routes: projectRoutes() },
+      groups: () => {
+        calls++
+        return groups
+      }
+    })
+    const first = service.overview()
+    // La primera carga ya leyó las consolas cuando aparece la nueva.
+    await vi.waitFor(() => expect(calls).toBe(1))
+    groups = [group([repo('101'), repo('102')])]
+    const second = service.overview({ regroup: true })
+    await first
+    const o = await second
+    expect(o.status === 'ok' && o.groups[0]!.repos).toHaveLength(2)
+  })
 })
 

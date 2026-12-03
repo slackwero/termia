@@ -30,7 +30,7 @@ function set(next: Partial<ActivityState>): void {
   for (const l of listeners) l()
 }
 
-export function refreshGitlab(opts: { fresh?: boolean; expand?: string[] } = {}): void {
+export function refreshGitlab(opts: { fresh?: boolean; expand?: string[]; regroup?: boolean } = {}): void {
   const mine = ++seq
   lastLoad = Date.now()
   if (opts.fresh || opts.expand) set({ refreshing: true })

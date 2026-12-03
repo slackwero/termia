@@ -304,6 +304,8 @@ describe('validadores de GitLab', () => {
   it('asOverviewOptions acepta fresh y expand con rutas absolutas', () => {
     expect(asOverviewOptions(undefined)).toEqual({})
     expect(asOverviewOptions({ fresh: true, expand: ['/u/centro'] })).toEqual({ fresh: true, expand: ['/u/centro'] })
+    expect(asOverviewOptions({ regroup: true })).toEqual({ regroup: true })
+    expect(() => asOverviewOptions({ regroup: 1 })).toThrow()
     expect(() => asOverviewOptions({ expand: ['relativa'] })).toThrow()
     expect(() => asOverviewOptions({ expand: '/u' })).toThrow()
     expect(() => asOverviewOptions({ expand: Array(51).fill('/u') })).toThrow()

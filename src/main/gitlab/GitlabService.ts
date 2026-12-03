@@ -200,7 +200,10 @@ export class GitlabService {
   // la misma carga. Solo el token va en fila (una renovación doble gastaría el
   // refresh token): la carga en sí corre fuera, para que desplegar un pipeline,
   // ver un log o Explicar no la esperen.
-  overview(opts: { fresh?: boolean; expand?: readonly string[] } = {}): Promise<GitlabOverview> {
+  // `regroup` (al abrir la vista o cambiar las consolas) salta el caché corto del
+  // resumen para ver consolas nuevas o un `cd`, sin pedirle a los repos datos
+  // frescos; `fresh` además vuelve a pedir todo a GitLab.
+  overview(opts: { fresh?: boolean; expand?: readonly string[]; regroup?: boolean } = {}): Promise<GitlabOverview> {
     let grew = false
     for (const f of opts.expand ?? []) {
       if (this.expanded.has(f)) continue
@@ -208,8 +211,13 @@ export class GitlabService {
       grew = true
     }
     const fresh = opts.fresh === true || grew
-    if (!fresh && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
-    if (this.inflight) return this.inflight
+    const bypass = fresh || opts.regroup === true
+    if (!bypass && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
+    if (this.inflight) {
+      if (!bypass) return this.inflight
+      // Esa carga pudo leer las consolas antes del cambio: se espera y se hace otra.
+      return this.inflight.catch(() => undefined).then(() => this.overview({ fresh, regroup: true }))
+    }
     const p = this.loadAndCache(fresh).finally(() => {
       if (this.inflight === p) this.inflight = null
     })

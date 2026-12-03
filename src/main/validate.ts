@@ -135,11 +135,15 @@ export function asFreshOptions(x: unknown): { fresh?: boolean } {
 }
 
 // Las opciones del resumen de GitLab: `fresh` y las carpetas a desplegar.
-export function asOverviewOptions(x: unknown): { fresh?: boolean; expand?: string[] } {
+export function asOverviewOptions(x: unknown): { fresh?: boolean; expand?: string[]; regroup?: boolean } {
   if (x === undefined) return {}
   if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new InvalidInputError('opciones inválidas')
   const r = x as Record<string, unknown>
-  const out: { fresh?: boolean; expand?: string[] } = asFreshOptions({ fresh: r.fresh })
+  const out: { fresh?: boolean; expand?: string[]; regroup?: boolean } = asFreshOptions({ fresh: r.fresh })
+  if (r.regroup !== undefined) {
+    if (typeof r.regroup !== 'boolean') throw new InvalidInputError('opciones inválidas')
+    out.regroup = r.regroup
+  }
   if (r.expand !== undefined) {
     if (!Array.isArray(r.expand) || r.expand.length > 50 || !r.expand.every(isAbsolutePathText)) throw new InvalidInputError('opciones inválidas')
     out.expand = r.expand as string[]

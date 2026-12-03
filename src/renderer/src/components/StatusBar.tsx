@@ -3,7 +3,7 @@ import { cursorOf, subscribeCursor } from '../editor/registry'
 import { canExplain, formatDuration } from '../state/consoleState'
 import { appStore, useAppState } from '../state/store'
 import { EditorShortcuts } from './EditorShortcuts'
-import { retainGitlabPolling, useGitlabActivity } from '../state/gitlabActivity'
+import { refreshGitlab, retainGitlabPolling, useGitlabActivity } from '../state/gitlabActivity'
 import { formatGitSummary, gitlabBranchSummary, shortenHome } from './statusBarFormat'
 
 export function StatusBar(): React.JSX.Element {
@@ -19,6 +19,11 @@ export function StatusBar(): React.JSX.Element {
   const inRepo = c?.git != null
   const gitlab = useGitlabActivity().overview
   useEffect(() => (inRepo ? retainGitlabPolling() : undefined), [inRepo])
+  // Otra consola u otro repo en la consola activa: se vuelve a mirar sin esperar la vuelta.
+  const gitRoot = c?.git?.root ?? null
+  useEffect(() => {
+    if (gitRoot !== null) refreshGitlab({ regroup: true })
+  }, [gitRoot, c?.id])
   const pipeline = inRepo && gitlab?.status === 'ok' ? gitlabBranchSummary(gitlab.groups, c?.id ?? null, Date.now()) : null
 
   // Con Configuración activa, la barra va vacía.

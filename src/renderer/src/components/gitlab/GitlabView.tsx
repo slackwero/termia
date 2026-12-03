@@ -25,6 +25,13 @@ export function GitlabView(): React.JSX.Element {
     }
   }, [])
 
+  // Al abrir la vista, y cada vez que cambian las consolas (una nueva, una que
+  // se cierra o un cd a otro repo), se vuelven a mirar sin esperar la vuelta.
+  const consoles = useAppState((s) => s.consoles.map((c) => `${c.id}:${c.git?.root ?? c.cwd ?? ''}`).join('|'))
+  useEffect(() => {
+    refreshGitlab({ regroup: true })
+  }, [consoles])
+
   const disconnect = (): void => {
     setAsking(false)
     window.termia.gitlab
