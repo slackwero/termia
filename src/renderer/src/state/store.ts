@@ -989,6 +989,11 @@ export const appStore = {
     setState({ sidebarVisible: !state.sidebarVisible })
   },
 
+  // Muestra una vista sin alternar (un aviso, la barra de estado o un menú la piden).
+  openView(v: SidebarView): void {
+    setState({ sidebarVisible: true, sidebarView: v })
+  },
+
   // Un segundo clic en la vista que ya se ve oculta la barra, como en VS Code.
   showView(v: SidebarView): void {
     if (state.sidebarVisible && state.sidebarView === v) setState({ sidebarVisible: false })

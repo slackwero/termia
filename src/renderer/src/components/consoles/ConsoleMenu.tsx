@@ -1,5 +1,6 @@
 import { COLOR_NAMES, PALETTE } from '../../../../shared/palette'
 import type { ConsoleState } from '../../state/consoleState'
+import { followRepo } from '../../state/gitlabActivity'
 import { appStore, useAppState } from '../../state/store'
 import { ContextMenu } from '../ContextMenu'
 
@@ -18,6 +19,7 @@ interface ConsoleMenuProps {
 
 // Menú de una consola (⋮ de su fila en Consolas, o clic derecho en la fila o en
 // su pestaña): fijar, copiar la rama o la carpeta, abrir la carpeta en el Finder,
+// seguir un repo de GitLab en la carpeta de la consola,
 // renombrar, cerrar y, si está en un proyecto, el color del proyecto.
 export function ConsoleMenu({ console: c, name, x, y, onClose, onRename, anchor }: ConsoleMenuProps): React.JSX.Element {
   const root = c.project?.root ?? null
@@ -48,6 +50,17 @@ export function ConsoleMenu({ console: c, name, x, y, onClose, onRename, anchor 
         onClick={run(() => window.termia.pty.openFolder(c.id))}
       >
         Abrir en Finder
+      </button>
+      <button
+        role="menuitem"
+        className="route-menu__item"
+        disabled={c.phase === 'exited'}
+        onClick={run(() => {
+          appStore.openView('gitlab')
+          void followRepo(c.id)
+        })}
+      >
+        Seguir repo de GitLab…
       </button>
       <div className="route-menu__separator" role="separator" />
       <button role="menuitem" className="route-menu__item" onClick={run(onRename)}>

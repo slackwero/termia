@@ -1,73 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GitlabMr, GitlabOverview } from '../../../../shared/gitlab'
-import { relativeTime } from '../../../../shared/time'
+import { useEffect, useState } from 'react'
+import { clearFollowMessage, refreshGitlab, retainGitlabPolling, setGitlabOverview, useGitlabActivity } from '../../state/gitlabActivity'
 import { cancelConnect, setConnectionError, setConnectionSink, startConnect, useGitlabConnection } from '../../state/gitlabConnection'
-import { startPolling } from '../../state/polling'
+import { useAppState } from '../../state/store'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { ConsoleGroup } from './ConsoleGroup'
+import { orderGroups } from './gitlabFormat'
 
-const REFRESH_MS = 60_000
-
-function MrRow({ mr }: { mr: GitlabMr }): React.JSX.Element {
-  const when = mr.updatedAt ? relativeTime(Date.parse(mr.updatedAt), Date.now()) : null
-  return (
-    <li>
-      <button
-        className="gitlab__mr"
-        data-testid="gitlab-mr"
-        disabled={!mr.url}
-        onClick={() => mr.url && window.termia.openExternal(mr.url)}
-      >
-        <span className="gitlab__mr-title">{mr.title}</span>
-        <span className="gitlab__mr-meta">
-          <span className="gitlab__muted">{mr.reference}</span>
-          {when && <span className="gitlab__muted gitlab__when">{when}</span>}
-          {mr.draft && <span className="gitlab__badge">Borrador</span>}
-          {mr.conflicts && <span className="gitlab__badge gitlab__badge--warn">Con conflictos</span>}
-        </span>
-      </button>
-    </li>
-  )
-}
-
-// GitLab global: no depende del repo de la consola. Conecta con OAuth en el
-// navegador y muestra tus merge requests abiertos.
+// GitLab: lo que se mueve en los repos de las consolas abiertas. Conecta con
+// OAuth en el navegador; cada carpeta de consola muestra sus repos (el de la
+// carpeta, los que tocó Claude y los seguidos a mano) con sus MRs y pipelines.
 export function GitlabView(): React.JSX.Element {
-  const [overview, setOverview] = useState<GitlabOverview | null>(null)
+  const { overview, refreshing, followMessage } = useGitlabActivity()
   const { connecting, error: connectError } = useGitlabConnection()
-  const [refreshing, setRefreshing] = useState(false)
+  const tabOrder = useAppState((s) => s.tabOrder)
+  const activeId = useAppState((s) => s.activeId)
   const [asking, setAsking] = useState(false)
-  const alive = useRef(true)
-
-  const load = useCallback((fresh = false): void => {
-    if (fresh) setRefreshing(true)
-    window.termia.gitlab
-      .overview({ fresh })
-      .then((o) => alive.current && setOverview(o))
-      .catch(
-        () =>
-          alive.current &&
-          setOverview({ status: 'error', user: null, via: null, canConnect: false, message: 'No se pudo consultar GitLab' })
-      )
-      .finally(() => alive.current && setRefreshing(false))
-  }, [])
 
   useEffect(() => {
-    alive.current = true
-    setConnectionSink((o) => alive.current && setOverview(o))
-    const stop = startPolling(() => load(), REFRESH_MS)
+    setConnectionSink(setGitlabOverview)
+    const release = retainGitlabPolling()
     return () => {
-      alive.current = false
       setConnectionSink(null)
-      stop()
+      release()
     }
-  }, [load])
+  }, [])
 
   const disconnect = (): void => {
     setAsking(false)
     window.termia.gitlab
       .disconnect()
-      .then((o) => alive.current && setOverview(o))
-      .catch(() => alive.current && setConnectionError('No se pudo desconectar'))
+      .then(setGitlabOverview)
+      .catch(() => setConnectionError('No se pudo desconectar'))
   }
 
   const user = overview?.status === 'ok' || overview?.status === 'error' ? overview.user : null
@@ -117,7 +80,7 @@ export function GitlabView(): React.JSX.Element {
           connectBlock(
             overview.status === 'rejected'
               ? 'GitLab ya no acepta la conexión guardada. Vuelve a conectar.'
-              : 'Conecta TermIA con tu cuenta de gitlab.com para ver tus merge requests.'
+              : 'Conecta TermIA con tu cuenta de gitlab.com para ver lo que se mueve en los repos de tus consolas.'
           )
         ) : (
           <p className="routes__empty">
@@ -137,23 +100,38 @@ export function GitlabView(): React.JSX.Element {
       </>
     )
   } else {
+    const groups = orderGroups(
+      overview.groups.filter((g) => g.repos.length > 0),
+      tabOrder,
+      activeId
+    )
     body = (
       <>
-        <h3 className="ports__heading">Mis merge requests abiertos ({overview.mrs.length})</h3>
         {overview.via === 'pat' && (
           <>
             <p className="routes__empty">Conectado con un token personal.</p>
             {overview.canConnect && connectBlock(null, 'Conectar con OAuth')}
           </>
         )}
-        {overview.mrs.length === 0 ? (
-          <p className="routes__empty">No tienes merge requests abiertos.</p>
+        {followMessage && (
+          <p className="routes__empty system__error" role="alert" data-testid="gitlab-follow-error">
+            {followMessage}{' '}
+            <button className="gitlab__link" onClick={clearFollowMessage}>
+              Cerrar
+            </button>
+          </p>
+        )}
+        {groups.length === 0 ? (
+          <p className="routes__empty" data-testid="gitlab-empty">
+            Ninguna consola abierta trabaja con un repo de GitLab. Abre una consola en un repo, o usa ⋮ › Seguir repo de GitLab… en Consolas.
+          </p>
         ) : (
-          <ul className="gitlab__list">
-            {overview.mrs.map((mr) => (
-              <MrRow key={mr.reference} mr={mr} />
+          <>
+            <h3 className="ports__heading">En tus consolas</h3>
+            {groups.map((g) => (
+              <ConsoleGroup key={g.folder} group={g} />
             ))}
-          </ul>
+          </>
         )}
       </>
     )
@@ -164,7 +142,7 @@ export function GitlabView(): React.JSX.Element {
       <header className="routes__header">
         <h2 className="section-title">GITLAB</h2>
         {canRefresh && (
-          <button className="button button--small" disabled={refreshing} onClick={() => load(true)}>
+          <button className="button button--small" disabled={refreshing} onClick={() => refreshGitlab({ fresh: true })}>
             Actualizar
           </button>
         )}

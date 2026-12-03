@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { mergeLabel, orderGroups, progressText, securityLine, statusIcon } from '../../src/renderer/src/components/gitlab/gitlabFormat'
+import type { GitlabConsoleGroup, GitlabPipeline, MergeState, PipelineStatus } from '../../src/shared/gitlab'
+
+const g = (folder: string, consoleIds: string[]): GitlabConsoleGroup => ({ folder, consoleIds, repos: [] })
+
+describe('orderGroups', () => {
+  it('pone primero el de la consola activa y luego por pestañas', () => {
+    const groups = [g('/a', ['c3']), g('/b', ['c1']), g('/c', ['c2', 'c4'])]
+    const tabs = [
+      { kind: 'console' as const, id: 'c1' },
+      { kind: 'editor' as const, id: 'e1' },
+      { kind: 'console' as const, id: 'c2' },
+      { kind: 'console' as const, id: 'c3' },
+      { kind: 'console' as const, id: 'c4' }
+    ]
+    expect(orderGroups(groups, tabs, 'c3').map((x) => x.folder)).toEqual(['/a', '/b', '/c'])
+    expect(orderGroups(groups, tabs, 'c4').map((x) => x.folder)).toEqual(['/c', '/b', '/a'])
+    expect(orderGroups(groups, tabs, null).map((x) => x.folder)).toEqual(['/b', '/c', '/a'])
+  })
+
+  it('un grupo sin pestaña conocida va al final', () => {
+    expect(orderGroups([g('/x', ['zz']), g('/b', ['c1'])], [{ kind: 'console', id: 'c1' }], null).map((x) => x.folder)).toEqual(['/b', '/x'])
+  })
+})
+
+describe('statusIcon', () => {
+  it.each<[PipelineStatus, string, string]>([
+    ['success', '✓', 'ok'],
+    ['failed', '✗', 'fail'],
+    ['running', '⟳', 'run'],
+    ['pending', '⟳', 'run'],
+    ['created', '⟳', 'run'],
+    ['preparing', '⟳', 'run'],
+    ['waiting_for_resource', '⟳', 'run'],
+    ['canceled', '■', 'muted'],
+    ['skipped', '»', 'muted'],
+    ['manual', '▶', 'muted'],
+    ['scheduled', '▶', 'muted'],
+    ['unknown', '?', 'muted']
+  ])('%s', (s, glyph, tone) => {
+    expect(statusIcon(s)).toEqual({ glyph, tone })
+  })
+})
+
+describe('mergeLabel', () => {
+  it.each<[MergeState, string]>([
+    ['mergeable', 'listo para merge'],
+    ['conflict', 'con conflictos'],
+    ['draft', 'borrador'],
+    ['approvals', 'faltan aprobaciones'],
+    ['discussions', 'discusiones abiertas'],
+    ['pipeline-running', 'pipeline en curso'],
+    ['pipeline-failed', 'pipeline falló'],
+    ['checking', 'revisando'],
+    ['other', '']
+  ])('%s', (s, label) => {
+    expect(mergeLabel(s)).toBe(label)
+  })
+})
+
+describe('securityLine', () => {
+  it('usa singular y plural y omite ceros', () => {
+    expect(securityLine({ critical: 1, high: 2, medium: 0, low: 0 })).toBe('1 crítica · 2 altas')
+    expect(securityLine({ critical: 2, high: 1, medium: 1, low: 3 })).toBe('2 críticas · 1 alta · 1 media · 3 bajas')
+    expect(securityLine({ critical: 0, high: 0, medium: 2, low: 1 })).toBe('2 medias · 1 baja')
+    expect(securityLine({ critical: 0, high: 0, medium: 0, low: 0 })).toBeNull()
+  })
+})
+
+describe('progressText', () => {
+  const base: GitlabPipeline = {
+    id: 1,
+    projectId: 7,
+    ref: 'main',
+    status: 'running',
+    url: null,
+    updatedAt: null,
+    finishedAt: null,
+    progress: { done: 3, total: 5, stage: 'build' },
+    failedJobs: [],
+    security: null
+  }
+  const NOW = Date.parse('2026-12-03T12:00:00Z')
+
+  it('sin terminar: jobs hechos de cuántos y la etapa', () => {
+    expect(progressText(base, NOW)).toBe('3/5 build')
+    expect(progressText({ ...base, progress: { done: 0, total: 2, stage: null } }, NOW)).toBe('0/2')
+    expect(progressText({ ...base, status: 'pending', progress: null }, NOW)).toBe('pendiente')
+  })
+
+  it('terminado: hace cuánto', () => {
+    expect(progressText({ ...base, status: 'success', progress: null, finishedAt: '2026-12-03T11:54:00Z' }, NOW)).toBe('hace 6 min')
+    expect(progressText({ ...base, status: 'failed', progress: null, finishedAt: null, updatedAt: '2026-12-03T11:59:30Z' }, NOW)).toBe('hace un momento')
+    expect(progressText({ ...base, status: 'canceled', progress: null }, NOW)).toBe('')
+  })
+})

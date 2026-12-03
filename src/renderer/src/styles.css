@@ -1772,8 +1772,98 @@ button {
 
 .gitlab__list {
   margin: 0;
-  padding: 0 16px;
+  padding: 0;
   list-style: none;
+}
+
+.gitlab__group {
+  margin: 0 16px 14px;
+}
+
+.gitlab__group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.gitlab__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.gitlab__group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitlab__repo {
+  padding: 6px 0 6px 14px;
+  border-left: 1px solid var(--border);
+}
+
+.gitlab__repo-header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.gitlab__repo-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.gitlab__repo-branch {
+  white-space: nowrap;
+}
+
+.gitlab__spacer {
+  flex: 1;
+}
+
+.gitlab__hide {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gitlab__hide:hover,
+.gitlab__hide:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.gitlab__nothing {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.gitlab__mr-item {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.gitlab__mr-item:last-child {
+  border-bottom: 0;
 }
 
 .gitlab__mr {
@@ -1781,9 +1871,8 @@ button {
   flex-direction: column;
   gap: 2px;
   width: 100%;
-  padding: 6px 0;
+  padding: 2px 0;
   border: 0;
-  border-bottom: 1px solid var(--border);
   background: none;
   font: inherit;
   font-size: 12px;
@@ -1834,6 +1923,203 @@ button {
 
 .gitlab__badge--warn {
   color: var(--claude);
+}
+
+.gitlab__badge--ok {
+  color: var(--ok);
+}
+
+.gitlab__badge--fail {
+  color: var(--fail);
+}
+
+.gitlab__pipeline-wrap {
+  min-width: 0;
+}
+
+.gitlab__pipeline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gitlab__pipeline:hover .gitlab__pipeline-label,
+.gitlab__pipeline:focus-visible .gitlab__pipeline-label {
+  text-decoration: underline;
+}
+
+.gitlab__pipeline-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gitlab__icon {
+  flex-shrink: 0;
+  width: 12px;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.gitlab__icon--ok {
+  color: var(--ok);
+}
+
+.gitlab__icon--fail {
+  color: var(--fail);
+}
+
+.gitlab__icon--run {
+  color: var(--claude);
+}
+
+.gitlab__icon--muted {
+  color: var(--muted);
+}
+
+.gitlab__job-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0 2px 18px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.gitlab__job-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gitlab__security {
+  display: block;
+  padding: 2px 0 2px 18px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--fail);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gitlab__security:hover,
+.gitlab__security:focus-visible {
+  text-decoration: underline;
+}
+
+.gitlab__findings {
+  margin: 2px 0 4px 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.gitlab__finding {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 2px 0;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.gitlab__finding-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gitlab__sev {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.gitlab__sev--critical,
+.gitlab__sev--high {
+  color: var(--fail);
+}
+
+.gitlab__sev--medium {
+  color: var(--claude);
+}
+
+.gitlab__sev--low {
+  color: var(--muted);
+}
+
+.gitlab__detail {
+  margin: 2px 0 4px 18px;
+}
+
+.gitlab__stage {
+  margin-bottom: 4px;
+}
+
+.gitlab__stage-name {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: lowercase;
+}
+
+.gitlab__jobs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gitlab__job {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 1px 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.gitlab__child {
+  margin-left: 4px;
+}
+
+.gitlab__link,
+.gitlab__more,
+.gitlab__follow {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gitlab__link:hover,
+.gitlab__more:hover,
+.gitlab__follow:hover,
+.gitlab__link:focus-visible,
+.gitlab__more:focus-visible,
+.gitlab__follow:focus-visible {
+  text-decoration: underline;
+}
+
+.gitlab__more {
+  display: block;
+  margin-left: 14px;
+}
+
+.gitlab__follow {
+  display: block;
+  margin-top: 4px;
 }
 
 .gitlab__footer {
