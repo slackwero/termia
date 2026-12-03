@@ -196,21 +196,21 @@ export class GitlabService {
     const fresh = opts.fresh === true || grew
     if (!fresh && this.cache && this.now() < this.cache.until) return Promise.resolve(this.cache.value)
     if (this.inflight) return this.inflight
-    const p = this.serial(() => this.loadAndCache()).finally(() => {
+    const p = this.serial(() => this.loadAndCache(fresh)).finally(() => {
       if (this.inflight === p) this.inflight = null
     })
     this.inflight = p
     return p
   }
 
-  private async loadAndCache(): Promise<GitlabOverview> {
-    const value = await this.load()
+  private async loadAndCache(fresh = false): Promise<GitlabOverview> {
+    const value = await this.load(fresh)
     // Desconectado o rechazado no se guarda: al conectar, el próximo pedido lo ve.
     this.cache = value.status === 'ok' || value.status === 'error' ? { until: this.now() + CACHE_MS, value } : null
     return value
   }
 
-  private async load(): Promise<GitlabOverview> {
+  private async load(fresh = false): Promise<GitlabOverview> {
     const { config, error } = await this.d.loadConfig()
     const canConnect = config.gitlab.appId !== null
     const configError = configErrorFor(error, 'gitlab')
@@ -222,7 +222,7 @@ export class GitlabService {
         if (auth === 'rejected') return { status: 'rejected', canConnect, configError }
         via = auth.via
         try {
-          return await this.list(auth, canConnect)
+          return await this.list(auth, canConnect, fresh)
         } catch (e) {
           if (!(e instanceof GitlabAuthError)) throw e
           // Un 401 con OAuth: se renueva una vez y se reintenta. Con token personal, no hay arreglo.
@@ -242,7 +242,7 @@ export class GitlabService {
     return { fetch: this.fetch, apiBase: `${this.base}/api/v4`, auth }
   }
 
-  private async list(auth: ApiAuth & { via: 'oauth' | 'pat' }, canConnect: boolean): Promise<GitlabOverview> {
+  private async list(auth: ApiAuth & { via: 'oauth' | 'pat' }, canConnect: boolean, fresh = false): Promise<GitlabOverview> {
     const api = this.apiFor(auth)
     this.user ??= await fetchUser(api)
     const user = this.user
@@ -277,7 +277,7 @@ export class GitlabService {
           continue
         }
         loaded++
-        const block = await this.d.activity.load(api, user, r, project)
+        const block = await this.d.activity.load(api, user, r, project, { fresh })
         repos.push(block)
         const failed = (p: GitlabPipeline): string | null => p.failedJobs[0]?.name ?? null
         for (const m of block.mrs) if (m.pipeline) entries.push({ pipeline: m.pipeline, repo: block.name, label: `!${m.iid}`, failedJob: failed(m.pipeline) })

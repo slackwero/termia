@@ -49,7 +49,14 @@ export class RepoActivity {
     this.now = d.now ?? Date.now
   }
 
-  async load(api: ApiDeps, user: string, repo: LinkedRepo, project: { id: number; path: string; name: string }): Promise<GitlabRepoBlock> {
+  // `fresh` (el botón Actualizar) no reusa los datos lentos.
+  async load(
+    api: ApiDeps,
+    user: string,
+    repo: LinkedRepo,
+    project: { id: number; path: string; name: string },
+    opts: { fresh?: boolean } = {}
+  ): Promise<GitlabRepoBlock> {
     const base: GitlabRepoBlock = {
       projectPath: project.path,
       projectId: project.id,
@@ -67,7 +74,7 @@ export class RepoActivity {
       branchMr: null
     }
     try {
-      const s = await this.slowData(api, user, repo, project.id)
+      const s = await this.slowData(api, user, repo, project.id, opts.fresh === true)
       const mine = s.open.filter((m) => m.author === user || m.assignees.includes(user) || (repo.branch !== null && m.source === repo.branch))
       const mrs: GitlabMrItem[] = []
       const mrPipeIds = new Set<number>()
@@ -97,11 +104,11 @@ export class RepoActivity {
     }
   }
 
-  private async slowData(api: ApiDeps, user: string, repo: LinkedRepo, projectId: number): Promise<Slow> {
+  private async slowData(api: ApiDeps, user: string, repo: LinkedRepo, projectId: number, fresh: boolean): Promise<Slow> {
     const k = `${projectId}\u0000${repo.branch ?? ''}`
     const now = this.now()
     const cached = this.slow.get(k)
-    if (cached && now < cached.until) return cached
+    if (cached && now < cached.until && !fresh) return cached
     const since = new Date(now - RECENT_MS).toISOString()
     const [open, merged, mine, branchPipes] = await Promise.all([
       fetchOpenMrs(api, projectId),

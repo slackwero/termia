@@ -206,4 +206,17 @@ describe('RepoActivity', () => {
     await activity.load(api, 'yo', REPO, PROJECT)
     expect(lists()).toBe(2)
   })
+
+  it('con fresh (Actualizar) no reusa los datos lentos ni espera 12 s', async () => {
+    const now = T0
+    const { api, calls } = world({ mine: [pipe(1, 'running', 'a')], pipes: { 1: pipe(1, 'failed', 'a') }, jobs: { 1: [] } })
+    const activity = new RepoActivity({ now: () => now })
+    await activity.load(api, 'yo', REPO, PROJECT)
+    const block = await activity.load(api, 'yo', REPO, PROJECT, { fresh: true })
+    expect(calls.filter((c) => c.startsWith('/api/v4/projects/7/merge_requests?state=opened'))).toHaveLength(2)
+    expect(block.pipelines[0]!.status).toBe('running')
+    // La lista fresca todavía dice «running»: el pipeline se vuelve a pedir igual.
+    expect(calls.filter((c) => c === '/api/v4/projects/7/pipelines/1')).toHaveLength(0)
+  })
 })
+

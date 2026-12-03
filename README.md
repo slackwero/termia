@@ -221,7 +221,26 @@ El comando `listar` debe imprimir una regla por línea, con el formato `ON|OFF <
 
 ## GitLab
 
-La vista es global: no depende del repo de la consola. Muestra **tus merge requests abiertos** en gitlab.com, los más recientes primero, con su proyecto, hace cuánto se actualizaron y las marcas **Borrador** y **Con conflictos**. Un clic abre el MR en el navegador. Se actualiza al abrir la vista y cada 60 s mientras la ventana tiene el foco; **Actualizar** salta el caché de 15 s.
+La vista GitLab muestra **lo que se mueve en los repos de tus consolas abiertas**, no una lista global: si no estás trabajando en un repo, no aparece.
+
+- **Un grupo por carpeta de consola abierta.** Si varias consolas comparten carpeta, van juntas. El grupo de la consola activa va primero.
+- **Qué repos van con cada consola:**
+  - **el de su carpeta**, si su remote es de gitlab.com;
+  - **los que tocó Claude Code en esa consola** en las últimas 12 horas. TermIA lee en local la conversación de la sesión de Claude que corre en esa consola (`~/.claude/projects/…`) y saca solo las referencias: proyectos de las herramientas de GitLab, archivos leídos o editados, y carpetas de `cd` y `git -C`. Nada del contenido sale de tu Mac ni se guarda;
+  - **los que sigues a mano**, con «+ Seguir otro repo…» en la vista o «Seguir repo de GitLab…» en el ⋮ de Consolas. La × deja de seguir un repo, incluido uno que tocó Claude, en esa carpeta. Lo que haces a mano se guarda en `gitlab-seguimiento.json`.
+- **De cada repo:**
+  - tus MRs abiertos (de los que eres autor o asignado) y el MR de la rama de tu clon, con su estado según GitLab («listo para merge», «faltan aprobaciones», «con conflictos»…);
+  - el último pipeline de cada MR;
+  - tus pipelines de las últimas 24 horas, incluido el que corre en la rama destino al aceptar un MR.
+- **Cada pipeline** muestra su estado, cuántos jobs van y en qué etapa, o hace cuánto terminó. Al desplegarlo se ven sus etapas, sus jobs y sus pipelines hijos.
+- **Un job que falló** trae dos botones:
+  - **Ver log** abre el final del log en una pestaña de solo lectura, sin colores ni secretos;
+  - **Explicar** se lo pasa a Claude Code, como «Explicar el último error».
+- **Hallazgos de seguridad** del pipeline, por severidad, cuando GitLab los da (necesita GitLab Ultimate).
+- **Barra de estado:** junto a la rama, el estado del último pipeline de esa rama y su MR. Un clic abre la vista.
+- **Aviso al terminar un pipeline** que TermIA vio corriendo: «pasó», «falló» o «se canceló». Se apaga en Configuración › GitLab.
+- Se consulta cada 15 s si algo corre y cada 60 s si no, solo con la ventana al frente. Para los avisos, TermIA vigila además los pipelines que vio corriendo, aunque la ventana esté oculta. **Actualizar** trae todo de nuevo.
+- Hay como máximo 8 repos por consola; el resto queda en «y N repos más».
 
 **Conectar con OAuth.** TermIA usa una aplicación OAuth registrada en tu cuenta de gitlab.com. Créala una vez en **Preferencias › Applications** (`https://gitlab.com/-/user_settings/applications`):
 
