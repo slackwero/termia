@@ -130,7 +130,7 @@ function userShell(): string {
 const suggestionsOffFile = (): string => join(app.getPath('userData'), 'sugerencias-apagadas')
 
 // Un único entorno para todos los programas externos (PATH de la shell de login).
-const toolEnv =createToolEnv({ shell: userShell(), baseEnv: process.env, home: homedir() })
+const toolEnv = createToolEnv({ shell: userShell(), baseEnv: process.env, home: homedir() })
 
 const ptyManager = new PtyManager({
   spawn: (file, args, opts) => pty.spawn(file, args, opts),

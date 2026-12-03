@@ -373,8 +373,10 @@ builtin unset TERMIA_SUGERENCIAS_APAGADAS
 # la línea se está cerrando (Enter).
 typeset -g __termia_sug_ultimo= __termia_sug_corrio= __termia_sug_off=
 typeset -g __termia_sug_texto= __termia_sug_buffer= __termia_sug_cache= __termia_sug_calculado= __termia_sug_cerrando=
+# Si una búsqueda incremental (Ctrl-R) está en curso.
+typeset -g __termia_sug_buscando=
 typeset +x __termia_sug_ultimo __termia_sug_corrio __termia_sug_off __termia_sug_texto __termia_sug_buffer \
-  __termia_sug_cache __termia_sug_calculado __termia_sug_cerrando
+  __termia_sug_cache __termia_sug_calculado __termia_sug_cerrando __termia_sug_buscando
 
 __termia_sug_preexec() {
   emulate -L zsh
@@ -430,7 +432,19 @@ __termia_sug_redibujar() {
   emulate -L zsh
   setopt no_xtrace
   local REPLY nuevo=
-  if [[ -z $__termia_sug_off && -z $__termia_sug_cerrando && $CONTEXT == start ]] &&
+  # Otro widget usa lo que rodea la línea: un minibuffer (replace-string,
+  # execute-named-command) pone PREDISPLAY, y narrow-to-region su POSTDISPLAY.
+  # No se muestra nada y no se toca lo suyo.
+  if [[ -n $PREDISPLAY || ( -n $POSTDISPLAY && $POSTDISPLAY != "$__termia_sug_texto" ) ]]; then
+    if [[ -n $__termia_sug_texto && $POSTDISPLAY == "$__termia_sug_texto" ]]; then
+      __termia_sug_mostrar ''
+    elif [[ -n $__termia_sug_texto ]]; then
+      region_highlight=("${(@)region_highlight:#*memo=termia-sug*}")
+      __termia_sug_texto=
+    fi
+    return 0
+  fi
+  if [[ -z $__termia_sug_off && -z $__termia_sug_cerrando && -z $__termia_sug_buscando && $CONTEXT == start ]] &&
      (( HISTNO == HISTCMD && CURSOR == ${#BUFFER} )); then
     # Lo escrito no cambió: no se recalcula.
     if [[ -z $__termia_sug_calculado || $BUFFER != "$__termia_sug_buffer" ]]; then
@@ -450,14 +464,27 @@ __termia_sug_fin() {
   __termia_sug_mostrar ''
 }
 
-# Ctrl-C corta la línea sin pasar por zle-line-finish, y la línea queda en la
-# pantalla tal cual, con el texto tenue. Como solo se muestra con el cursor al
-# final de lo escrito, borrar desde el cursor hasta el final de la pantalla
-# quita justo el texto tenue. Después, Ctrl-C sigue como siempre (128 + señal).
+# Quita el texto tenue y redibuja la línea ya, sin él: antes de que una tecla o
+# Ctrl-C la corten (si no, queda en la pantalla tal cual, con el texto tenue).
+__termia_sug_quitar() {
+  emulate -L zsh
+  setopt no_xtrace
+  __termia_sug_mostrar ''
+  zle -R
+}
+
+# Ctrl-C corta la línea sin pasar por zle-line-finish: con texto tenue a la
+# vista, quedaría en la pantalla. En el prompt principal, el trap lo quita y
+# corta la línea como lo hace zle (send-break). No puede devolver 128 + señal
+# ahí: con un TRAPINT que lo hace, zsh se salta el primer gancho del prompt
+# siguiente, que suele ser el de TermIA. La única diferencia con zsh sin trap:
+# después de un Ctrl-C en el prompt, $? queda en 1 y no en 130. En lo demás
+# (PS2, vared, un comando en curso), Ctrl-C hace exactamente lo de siempre.
 __termia_sug_trapint() {
-  if [[ -n ${__termia_sug_texto-} ]]; then
-    __termia_sug_texto=
-    print -rn -- $'\e[J'
+  if [[ ${CONTEXT-} == start ]] && zle; then
+    [[ -n ${__termia_sug_texto-} ]] && zle __termia_sug_quitar
+    zle send-break
+    return 0
   fi
   return $(( 128 + $1 ))
 }
@@ -503,6 +530,25 @@ __termia_sug_limpia() {
   zle "${WIDGET#__termia_sug_limpia_}" -- "$@"
 }
 
+# Ctrl-G (send-break) corta la línea sin redibujarla: el texto tenue se quita
+# antes. Si la tecla hace otra cosa, el texto tenue vuelve en el redibujo.
+__termia_sug_corta() {
+  zle __termia_sug_quitar
+  zle "${WIDGET#__termia_sug_corta_}" -- "$@"
+}
+
+# La búsqueda incremental (Ctrl-R) dibuja la línea a su manera: mientras dura,
+# no hay texto tenue.
+__termia_sug_busca() {
+  local ret
+  __termia_sug_buscando=1
+  __termia_sug_mostrar ''
+  zle ".$WIDGET" -- "$@"
+  ret=$?
+  __termia_sug_buscando=
+  return ret
+}
+
 # Engancha el texto tenue y las teclas. Solo una vez, y no si otro plugin de
 # sugerencias ya dibuja su propio texto tenue.
 __termia_sug_activar() {
@@ -516,6 +562,7 @@ __termia_sug_activar() {
   __termia_sug_activo() { : }
 
   autoload -Uz add-zle-hook-widget
+  zle -N __termia_sug_quitar
   add-zle-hook-widget line-init __termia_sug_inicio
   add-zle-hook-widget line-pre-redraw __termia_sug_redibujar
   add-zle-hook-widget line-finish __termia_sug_fin
@@ -531,13 +578,24 @@ __termia_sug_activar() {
   # tenía undefined-key; una atada a un texto (bindkey -s) no se envuelve.
   for linea in "${(@f)$(builtin bindkey -M main -L)}"; do
     w=(${(z)linea})
-    [[ ${w[1]-} == bindkey && ${w[2]-} == \"*\" && -n ${w[3]-} ]] && tenia[${(Q)w[2]}]=${w[3]}
+    [[ ${w[1]-} == bindkey ]] || continue
+    if [[ ${w[2]-} == \"*\" && -n ${w[3]-} ]]; then
+      tenia[${(Q)w[2]}]=${w[3]}
+    elif [[ ${w[2]-} == -s && ${w[3]-} == \"*\" ]]; then
+      tenia[${(Q)w[3]}]=-s
+    fi
   done
-  for seq tipo in '^I' acepta '^[[C' acepta '^[OC' acepta '^[[F' acepta '^[OF' acepta '^M' limpia '^J' limpia; do
+  for seq tipo in '^I' acepta '^[[C' acepta '^[OC' acepta '^[[F' acepta '^[OF' acepta '^M' limpia '^J' limpia '^G' corta; do
     orig=${tenia[$seq]-undefined-key}
     [[ $orig == __termia_sug_* ]] && continue
     (( ${+widgets[$orig]} )) || continue
     zle -N "__termia_sug_${tipo}_$orig" "__termia_sug_$tipo"
     builtin bindkey -M main "$seq" "__termia_sug_${tipo}_$orig"
+  done
+  # Las búsquedas incrementales de zsh, por nombre: así valen con cualquier
+  # tecla. Una que el usuario ya redefinió queda como está.
+  for orig in history-incremental-search-backward history-incremental-search-forward \
+              history-incremental-pattern-search-backward history-incremental-pattern-search-forward; do
+    [[ ${widgets[$orig]-} == builtin ]] && zle -N "$orig" __termia_sug_busca
   done
 }

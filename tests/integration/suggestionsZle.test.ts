@@ -121,6 +121,72 @@ describe('sugerencias en línea: lo que se ve', () => {
     expect(filas.join('\n')).not.toContain('⟦')
   })
 
+  it.each([
+    ['con texto tenue', true],
+    ['sin texto tenue', false]
+  ])('Ctrl-C en el prompt (%s) no se salta ningún gancho del prompt', async (_nombre, conTenue) => {
+    // Sin una función precmd(), como casi todos: el primer gancho es el de TermIA.
+    const home = makeFixtureHome({
+      '.zshrc': "PS1='fixture> '\nautoload -Uz add-zsh-hook\nmi_precmd() { print -r -- GANCHO-PROPIO }\nadd-zsh-hook precmd mi_precmd\n"
+    })
+    const sh = await abrir(home)
+    if (conTenue) {
+      await correr(sh, 'echo abcdef')
+      sh.write('echo abc')
+      await verLinea(sh, 'fixture> echo abc⟦def⟧')
+    } else {
+      sh.write('echo abc')
+      await verLinea(sh, 'fixture> echo abc')
+    }
+    const m = sh.mark()
+    sh.write('\x03')
+    await sh.waitFor(new RegExp(`${PROMPT.source}[^]*GANCHO-PROPIO[^]*fixture> `), m)
+    expect(await correr(sh, 'print -r -- "rc=$?"')).toContain('rc=')
+  })
+
+  it('Ctrl-G con texto tenue a la vista no lo deja en la pantalla', async () => {
+    const sh = await abrir(makeFixtureHome())
+    await correr(sh, 'echo abcdef')
+    sh.write('echo abc')
+    await verLinea(sh, 'fixture> echo abc⟦def⟧')
+    const m = sh.mark()
+    sh.write('\x07')
+    await sh.waitFor(new RegExp(`${PROMPT.source}[^]*fixture> `), m)
+    await calma(sh, 0)
+    const filas = await verPantalla(sh)
+    expect(filas).toContain('fixture> echo abc')
+    expect(filas.join('\n')).not.toContain('⟦')
+  })
+
+  it('Ctrl-R no muestra el texto tenue mientras busca', async () => {
+    const sh = await abrir(makeFixtureHome())
+    await correr(sh, 'echo abcdef')
+    sh.write('echo abc')
+    await verLinea(sh, 'fixture> echo abc⟦def⟧')
+    const m = sh.mark()
+    sh.write('\x12')
+    await sh.waitFor(/bck-i-search/, m)
+    await calma(sh, 0)
+    const filas = await verPantalla(sh)
+    expect(filas.filter((f) => f === 'fixture> echo abcdef')).toHaveLength(1)
+    expect(filas).toContain('fixture> echo abc')
+    expect(filas.join('\n')).not.toContain('⟦')
+  })
+
+  it('un minibuffer (replace-string) no muestra texto tenue', async () => {
+    const home = makeFixtureHome({
+      '.zshrc': "PS1='fixture> '\nautoload -Uz replace-string\nzle -N replace-string\nbindkey '^Xr' replace-string\n"
+    })
+    const sh = await abrir(home)
+    await correr(sh, 'echo abcdef')
+    sh.write('\x18r')
+    await verLinea(sh, 'Replace:')
+    sh.write('ech')
+    await verLinea(sh, 'Replace: ech')
+    await calma(sh, 0)
+    expect(await lineaActual(sh)).toBe('Replace: ech')
+  })
+
   it('Ctrl-C sigue cortando lo que corre la propia shell', async () => {
     const sh = await abrir(makeFixtureHome())
     const m = sh.mark()
@@ -261,6 +327,12 @@ describe('sugerencias en línea: convivencia', () => {
     const m = sh.mark()
     sh.write('echo abc\x03')
     await sh.waitFor(/TRAP-PROPIO/, m)
+  })
+
+  it('una tecla atada a un texto (bindkey -s) sigue escribiendo ese texto', async () => {
+    const sh = await abrir(makeFixtureHome({ '.zshrc': "PS1='fixture> '\nbindkey -s '^I' 'hola'\n" }))
+    sh.write('echo \t')
+    await verLinea(sh, 'fixture> echo hola')
   })
 
   it('si ya hay un plugin de sugerencias, las de TermIA no se activan', async () => {
