@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { deriveLang } from '../../shared/locale'
+import { deriveLang, FALLBACK_LANG } from '../../shared/locale'
 import { writeNonceFile } from './nonceFile'
 
 export interface ShellEnvOptions {
@@ -11,7 +12,11 @@ export interface ShellEnvOptions {
   // Identifica las marcas de esta consola: una salida ajena no lo conoce. No
   // viaja en el entorno: se deja en un archivo de un solo uso (ver nonceFile.ts).
   nonce?: string
+  // ¿Está instalado este idioma («es_CL.UTF-8»)? Por omisión, en /usr/share/locale.
+  localeExists?: (name: string) => boolean
 }
+
+const localeInstalled = (name: string): boolean => existsSync(join('/usr/share/locale', name))
 
 export interface ShellLaunch {
   file: string
@@ -31,7 +36,14 @@ export function buildShellEnv(o: ShellEnvOptions): ShellLaunch {
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
   env.TERM_PROGRAM = 'TermIA'
-  if (!env.LANG) env.LANG = deriveLang(o.systemLocale)
+  if (!env.LANG) {
+    env.LANG = deriveLang(o.systemLocale)
+    // macOS no trae todos los idiomas (es_CL.UTF-8, por ejemplo). Con uno que no
+    // existe, la shell queda en «C» y zsh mide mal las eñes y tildes: el cursor
+    // se corre. Solo LC_CTYPE pasa a uno instalado; fechas, números e idioma
+    // quedan como estaban.
+    if (!env.LC_ALL && !env.LC_CTYPE && !(o.localeExists ?? localeInstalled)(env.LANG)) env.LC_CTYPE = FALLBACK_LANG
+  }
   if (basename(o.shell) === 'zsh') {
     env.TERMIA_USER_ZDOTDIR = env.ZDOTDIR ?? o.home
     env.ZDOTDIR = o.integrationDir

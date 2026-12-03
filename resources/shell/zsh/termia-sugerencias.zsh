@@ -347,3 +347,197 @@ __termia_sug_para() {
   REPLY=${__termia_sug_lineas[(R)${(b)pre}?*]}
   return 0
 }
+
+# ── El texto tenue y las teclas ─────────────────────────────────────────────
+#
+# El texto tenue es POSTDISPLAY, pintado con fg=8 (el brightBlack del tema) por
+# una entrada de region_highlight marcada con memo=termia-sug. Se calcula antes
+# de cada redibujo (zle-line-pre-redraw), solo en el prompt principal, sin
+# recorrer el historial y con el cursor al final.
+#
+# Tab, → y Fin se envuelven: con texto tenue a la vista lo ponen en la línea
+# (nunca la ejecutan); sin él, llaman al widget que tenían antes, sea cual sea.
+# Enter también se envuelve, para borrar el texto tenue antes del último
+# redibujo de la línea.
+
+# El archivo de marca que apaga las sugerencias (lo deja TermIA cuando se
+# apagan en Configuración). Su ruta llega en el entorno y pasa a una variable de
+# la shell sin exportar: los programas de la consola no la ven.
+typeset -g __termia_sug_apagadas=${TERMIA_SUGERENCIAS_APAGADAS-${__termia_sug_apagadas-}}
+typeset +x __termia_sug_apagadas
+builtin unset TERMIA_SUGERENCIAS_APAGADAS
+
+# El último comando que corrió en esta consola, tal como se escribió (de
+# preexec), si corrió uno desde el prompt anterior, si las sugerencias están
+# apagadas, el texto tenue a la vista, el cálculo guardado para lo escrito y si
+# la línea se está cerrando (Enter).
+typeset -g __termia_sug_ultimo= __termia_sug_corrio= __termia_sug_off=
+typeset -g __termia_sug_texto= __termia_sug_buffer= __termia_sug_cache= __termia_sug_calculado= __termia_sug_cerrando=
+typeset +x __termia_sug_ultimo __termia_sug_corrio __termia_sug_off __termia_sug_texto __termia_sug_buffer \
+  __termia_sug_cache __termia_sug_calculado __termia_sug_cerrando
+
+__termia_sug_preexec() {
+  emulate -L zsh
+  setopt no_xtrace
+  __termia_sug_ultimo=$1
+  __termia_sug_corrio=1
+}
+
+# Antes de cada prompt: revisa el archivo de marca, aprende lo nuevo del
+# historial y calcula la sugerencia del prompt vacío. Tras un Enter vacío no
+# corrió nada: se conserva la anterior.
+__termia_sug_precmd() {
+  emulate -L zsh
+  setopt no_xtrace
+  local REPLY
+  if [[ -n $__termia_sug_apagadas && -e $__termia_sug_apagadas ]]; then
+    __termia_sug_off=1
+    __termia_sug_corrio=
+    __termia_sug_proxima=
+    return 0
+  fi
+  __termia_sug_off=
+  __termia_sug_leer_historial
+  if [[ -n $__termia_sug_corrio ]]; then
+    __termia_sug_corrio=
+    __termia_sug_siguiente "$__termia_sug_ultimo" "${__termia_codigo-0}"
+    __termia_sug_proxima=$REPLY
+  fi
+}
+
+# Muestra $1 como texto tenue después de lo escrito (vacío: lo quita).
+__termia_sug_mostrar() {
+  emulate -L zsh
+  setopt no_xtrace
+  region_highlight=("${(@)region_highlight:#*memo=termia-sug*}")
+  POSTDISPLAY=$1
+  __termia_sug_texto=$1
+  [[ -n $1 ]] && region_highlight+=("${#BUFFER} $(( ${#BUFFER} + ${#1} )) fg=8,memo=termia-sug")
+  return 0
+}
+
+# zle-line-pre-redraw no corre antes del primer dibujo de la línea: el texto
+# tenue del prompt vacío se pone aquí.
+__termia_sug_inicio() {
+  emulate -L zsh
+  setopt no_xtrace
+  __termia_sug_cerrando=
+  __termia_sug_calculado=
+  __termia_sug_redibujar
+}
+
+__termia_sug_redibujar() {
+  emulate -L zsh
+  setopt no_xtrace
+  local REPLY nuevo=
+  if [[ -z $__termia_sug_off && -z $__termia_sug_cerrando && $CONTEXT == start ]] &&
+     (( HISTNO == HISTCMD && CURSOR == ${#BUFFER} )); then
+    # Lo escrito no cambió: no se recalcula.
+    if [[ -z $__termia_sug_calculado || $BUFFER != "$__termia_sug_buffer" ]]; then
+      __termia_sug_para "$BUFFER"
+      __termia_sug_buffer=$BUFFER
+      __termia_sug_cache=${REPLY:${#BUFFER}}
+      __termia_sug_calculado=1
+    fi
+    nuevo=$__termia_sug_cache
+  fi
+  [[ $nuevo == "$__termia_sug_texto" && $POSTDISPLAY == "$nuevo" ]] || __termia_sug_mostrar "$nuevo"
+}
+
+__termia_sug_fin() {
+  emulate -L zsh
+  setopt no_xtrace
+  __termia_sug_mostrar ''
+}
+
+# Ctrl-C corta la línea sin pasar por zle-line-finish, y la línea queda en la
+# pantalla tal cual, con el texto tenue. Como solo se muestra con el cursor al
+# final de lo escrito, borrar desde el cursor hasta el final de la pantalla
+# quita justo el texto tenue. Después, Ctrl-C sigue como siempre (128 + señal).
+__termia_sug_trapint() {
+  if [[ -n ${__termia_sug_texto-} ]]; then
+    __termia_sug_texto=
+    print -rn -- $'\e[J'
+  fi
+  return $(( 128 + $1 ))
+}
+
+# ¿El usuario ya atrapa Ctrl-C? Un trap de texto (trap '…' INT) no se ve desde
+# una subshell: se lista en un archivo de su carpeta temporal privada.
+__termia_sug_hay_trapint() {
+  emulate -L zsh
+  setopt no_xtrace
+  local archivo t
+  (( ${+functions[TRAPINT]} )) && return 0
+  # Sin una carpeta temporal propia no se puede saber: se supone que sí.
+  [[ -n ${TMPDIR-} && -d $TMPDIR && -O $TMPDIR ]] || return 0
+  archivo=${TMPDIR%/}/termia-traps.$$
+  { builtin trap >| $archivo } 2>/dev/null || return 0
+  t=$(<$archivo)
+  { zmodload -F zsh/files b:zf_rm 2>/dev/null && zf_rm -f -- $archivo } || command rm -f -- $archivo
+  [[ $'\n'$t == *$'\n'trap\ --\ *\ INT* ]]
+}
+
+# Si hay texto tenue a la vista, lo pone en la línea con el cursor al final.
+__termia_sug_aceptar() {
+  emulate -L zsh
+  setopt no_xtrace
+  [[ -n $__termia_sug_texto && $POSTDISPLAY == "$__termia_sug_texto" ]] || return 1
+  BUFFER+=$__termia_sug_texto
+  CURSOR=${#BUFFER}
+  __termia_sug_mostrar ''
+  return 0
+}
+
+# Los envoltorios. Cada uno se registra como __termia_sug_<tipo>_<widget que
+# tenía la tecla>, y de ahí saca a quién llamar. Sin emulate: el widget del
+# usuario corre con sus propias opciones.
+__termia_sug_acepta() {
+  __termia_sug_aceptar && return 0
+  zle "${WIDGET#__termia_sug_acepta_}" -- "$@"
+}
+
+__termia_sug_limpia() {
+  __termia_sug_cerrando=1
+  __termia_sug_mostrar ''
+  zle "${WIDGET#__termia_sug_limpia_}" -- "$@"
+}
+
+# Engancha el texto tenue y las teclas. Solo una vez, y no si otro plugin de
+# sugerencias ya dibuja su propio texto tenue.
+__termia_sug_activar() {
+  emulate -L zsh
+  setopt no_xtrace
+  local linea seq tipo orig
+  local -a w
+  local -A tenia
+  (( ${+functions[__termia_sug_activo]} )) && return 0
+  (( ${+widgets[autosuggest-accept]} || ${+functions[_zsh_autosuggest_start]} )) && return 0
+  __termia_sug_activo() { : }
+
+  autoload -Uz add-zle-hook-widget
+  add-zle-hook-widget line-init __termia_sug_inicio
+  add-zle-hook-widget line-pre-redraw __termia_sug_redibujar
+  add-zle-hook-widget line-finish __termia_sug_fin
+  precmd_functions+=(__termia_sug_precmd)
+  preexec_functions+=(__termia_sug_preexec)
+  # emulate -L también deja los traps locales a la función: este tiene que quedar.
+  if ! __termia_sug_hay_trapint; then
+    setopt no_local_traps
+    functions[TRAPINT]=$functions[__termia_sug_trapint]
+  fi
+
+  # Lo que tenía cada tecla, con una sola subshell. Una tecla sin nada atado
+  # tenía undefined-key; una atada a un texto (bindkey -s) no se envuelve.
+  for linea in "${(@f)$(builtin bindkey -M main -L)}"; do
+    w=(${(z)linea})
+    [[ ${w[1]-} == bindkey && ${w[2]-} == \"*\" && -n ${w[3]-} ]] && tenia[${(Q)w[2]}]=${w[3]}
+  done
+  for seq tipo in '^I' acepta '^[[C' acepta '^[OC' acepta '^[[F' acepta '^[OF' acepta '^M' limpia '^J' limpia; do
+    orig=${tenia[$seq]-undefined-key}
+    [[ $orig == __termia_sug_* ]] && continue
+    (( ${+widgets[$orig]} )) || continue
+    zle -N "__termia_sug_${tipo}_$orig" "__termia_sug_$tipo"
+    builtin bindkey -M main "$seq" "__termia_sug_${tipo}_$orig"
+  done
+}

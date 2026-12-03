@@ -43,6 +43,20 @@ describe('buildShellEnv', () => {
   it('sin nonce no crea ningún archivo', () => {
     expect(buildShellEnv(o).env.TERMIA_NONCE_FILE).toBeUndefined()
   })
+  it('si el idioma del sistema no está instalado, solo LC_CTYPE usa uno que sí, para que zsh mida bien las eñes', () => {
+    const { env } = buildShellEnv({ ...o, localeExists: (n) => n === 'en_US.UTF-8' })
+    expect(env.LANG).toBe('es_CL.UTF-8')
+    expect(env.LC_CTYPE).toBe('en_US.UTF-8')
+  })
+  it('con el idioma del sistema instalado no agrega LC_CTYPE', () => {
+    expect(buildShellEnv({ ...o, localeExists: () => true }).env.LC_CTYPE).toBeUndefined()
+  })
+  it('no toca LC_CTYPE si el entorno ya trae LANG, LC_CTYPE o LC_ALL', () => {
+    const nunca = (): boolean => false
+    expect(buildShellEnv({ ...o, baseEnv: { LANG: 'es_CL.UTF-8' }, localeExists: nunca }).env.LC_CTYPE).toBeUndefined()
+    expect(buildShellEnv({ ...o, baseEnv: { LC_CTYPE: 'UTF-8' }, localeExists: nunca }).env.LC_CTYPE).toBe('UTF-8')
+    expect(buildShellEnv({ ...o, baseEnv: { LC_ALL: 'C' }, localeExists: nunca }).env.LC_CTYPE).toBeUndefined()
+  })
   it('no pisa un LANG existente', () => {
     expect(buildShellEnv({ ...o, baseEnv: { LANG: 'fr_FR.UTF-8' } }).env.LANG).toBe('fr_FR.UTF-8')
   })

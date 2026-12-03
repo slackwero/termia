@@ -15,6 +15,9 @@ typeset -g __termia_nonce=${__termia_nonce-}
 # Con setopt allexport del usuario, el typeset de arriba la exportaría.
 typeset +x __termia_nonce
 typeset -ga precmd_functions preexec_functions
+# El código de salida del último comando, para las sugerencias en línea.
+typeset -g __termia_codigo=${__termia_codigo-0}
+typeset +x __termia_codigo
 
 __termia_osc() {
   builtin printf '\e]%s\a' "$1"
@@ -58,6 +61,7 @@ __termia_escape() {
 __termia_precmd() {
   local ret=$?
   emulate -L zsh
+  __termia_codigo=$ret
   if [[ -n $__termia_ran ]]; then
     __termia_osc "133;D;$ret;$__termia_nonce"
     __termia_ran=
@@ -93,3 +97,9 @@ __termia_preexec() {
 # hooks del usuario. El preexec va al final.
 precmd_functions=(__termia_precmd $precmd_functions)
 preexec_functions+=(__termia_preexec)
+
+# El texto tenue de las sugerencias se dibuja con zle: solo en una consola
+# interactiva con editor de línea. Sus ganchos van después de los de arriba.
+if [[ -o interactive && -o zle ]]; then
+  __termia_sug_activar
+fi
