@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, Menu, Notification, shell, type BrowserWindow, type WebContents } from 'electron'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, watch as fsWatch } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, watch as fsWatch, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir, networkInterfaces, userInfo } from 'node:os'
 import { join, sep } from 'node:path'
@@ -125,8 +125,12 @@ function userShell(): string {
   return '/bin/zsh'
 }
 
+// El archivo de marca que apaga las sugerencias en línea de las consolas (ver
+// resources/shell/zsh/termia-sugerencias.zsh): existe solo con el ajuste apagado.
+const suggestionsOffFile = (): string => join(app.getPath('userData'), 'sugerencias-apagadas')
+
 // Un único entorno para todos los programas externos (PATH de la shell de login).
-const toolEnv = createToolEnv({ shell: userShell(), baseEnv: process.env, home: homedir() })
+const toolEnv =createToolEnv({ shell: userShell(), baseEnv: process.env, home: homedir() })
 
 const ptyManager = new PtyManager({
   spawn: (file, args, opts) => pty.spawn(file, args, opts),
@@ -144,7 +148,8 @@ const ptyManager = new PtyManager({
       }),
       systemLocale: app.getSystemLocale(),
       home: homedir(),
-      nonce
+      nonce,
+      suggestionsOffFile: suggestionsOffFile()
     }),
   // La carpeta ya llega resuelta por el IPC (resolveCwd, asíncrona).
   resolveCwd: (cwd) => cwd ?? homedir()
@@ -483,7 +488,17 @@ void app.whenReady().then(async () => {
   mainEffects = {
     setTray,
     setDockBadge: (on) => dockBadge.setEnabled(on),
-    setMusic: (m) => music.setEnabled(m)
+    setMusic: (m) => music.setEnabled(m),
+    // Sin el archivo, zsh muestra las sugerencias; con él, no. Síncrono: al
+    // arrancar queda listo antes de que se abra la primera consola.
+    setSuggestions: (on) => {
+      try {
+        if (on) rmSync(suggestionsOffFile(), { force: true })
+        else writeFileSync(suggestionsOffFile(), '')
+      } catch (err) {
+        console.error('[sugerencias] no se pudo cambiar el archivo de marca:', err)
+      }
+    }
   }
   applyMainSettings(settingsStore.current(), null, mainEffects)
   appliedSettings = settingsStore.current()

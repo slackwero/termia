@@ -6,6 +6,8 @@ export interface MainEffects {
   setTray(on: boolean): void
   setDockBadge(on: boolean): void
   setMusic(m: { spotify: boolean; youtube: boolean }): void
+  // Las sugerencias en línea de las consolas (el archivo de marca que lee zsh).
+  setSuggestions(on: boolean): void
 }
 
 function music(s: Settings): { spotify: boolean; youtube: boolean } {
@@ -20,4 +22,5 @@ export function applyMainSettings(s: Settings, prev: Settings | null, fx: MainEf
   const now = music(s)
   const before = prev ? music(prev) : null
   if (!before || before.spotify !== now.spotify || before.youtube !== now.youtube) fx.setMusic(now)
+  if (!prev || prev.inlineSuggestions !== s.inlineSuggestions) fx.setSuggestions(s.inlineSuggestions)
 }

@@ -51,3 +51,11 @@ describe('reabrir las consolas y retomar Claude', () => {
     expect(isValidSetting('resumeClaude', false)).toBe(true)
   })
 })
+
+describe('sugerencias en línea', () => {
+  it('vienen encendidas y solo aceptan sí o no', () => {
+    expect(DEFAULT_SETTINGS.inlineSuggestions).toBe(true)
+    expect(isValidSetting('inlineSuggestions', 1)).toBe(false)
+    expect(isValidSetting('inlineSuggestions', false)).toBe(true)
+  })
+})

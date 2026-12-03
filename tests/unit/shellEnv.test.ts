@@ -57,6 +57,15 @@ describe('buildShellEnv', () => {
     expect(buildShellEnv({ ...o, baseEnv: { LC_CTYPE: 'UTF-8' }, localeExists: nunca }).env.LC_CTYPE).toBe('UTF-8')
     expect(buildShellEnv({ ...o, baseEnv: { LC_ALL: 'C' }, localeExists: nunca }).env.LC_CTYPE).toBeUndefined()
   })
+  it('le pasa a zsh la ruta del archivo que apaga las sugerencias en línea', () => {
+    expect(buildShellEnv({ ...o, suggestionsOffFile: '/d/sugerencias-apagadas' }).env.TERMIA_SUGERENCIAS_APAGADAS).toBe(
+      '/d/sugerencias-apagadas'
+    )
+    expect(buildShellEnv(o).env.TERMIA_SUGERENCIAS_APAGADAS).toBeUndefined()
+    expect(
+      buildShellEnv({ ...o, shell: '/bin/bash', suggestionsOffFile: '/d/sugerencias-apagadas' }).env.TERMIA_SUGERENCIAS_APAGADAS
+    ).toBeUndefined()
+  })
   it('no pisa un LANG existente', () => {
     expect(buildShellEnv({ ...o, baseEnv: { LANG: 'fr_FR.UTF-8' } }).env.LANG).toBe('fr_FR.UTF-8')
   })

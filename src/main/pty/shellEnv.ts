@@ -14,6 +14,10 @@ export interface ShellEnvOptions {
   nonce?: string
   // ¿Está instalado este idioma («es_CL.UTF-8»)? Por omisión, en /usr/share/locale.
   localeExists?: (name: string) => boolean
+  // El archivo de marca que apaga las sugerencias en línea: si existe, zsh no
+  // las muestra. Lo revisa en cada prompt, así el ajuste llega también a las
+  // consolas abiertas.
+  suggestionsOffFile?: string
 }
 
 const localeInstalled = (name: string): boolean => existsSync(join('/usr/share/locale', name))
@@ -48,6 +52,7 @@ export function buildShellEnv(o: ShellEnvOptions): ShellLaunch {
     env.TERMIA_USER_ZDOTDIR = env.ZDOTDIR ?? o.home
     env.ZDOTDIR = o.integrationDir
     if (o.nonce) env.TERMIA_NONCE_FILE = writeNonceFile(o.nonce)
+    if (o.suggestionsOffFile) env.TERMIA_SUGERENCIAS_APAGADAS = o.suggestionsOffFile
   }
   return { file: o.shell, args: ['-l'], env }
 }

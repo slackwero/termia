@@ -243,6 +243,12 @@ export function SettingsView(): React.JSX.Element {
           <NumberRow s={s} k="fontSize" label="Tamaño de letra" hint="En todas las consolas, también las abiertas." />
           <NumberRow s={s} k="lineHeight" label="Interlineado" hint="El espacio entre las líneas de las consolas." />
           <SwitchRow s={s} k="cursorBlink" label="Cursor que parpadea" />
+          <SwitchRow
+            s={s}
+            k="inlineSuggestions"
+            label="Sugerencias en línea"
+            hint="El resto probable del comando, en texto tenue. Tab o → lo aceptan."
+          />
           <NumberRow
             s={s}
             k="scrollback"
