@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test'
 import { extractFile } from '@electron/asar'
 import { FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
 import { mediaRemotePaths } from '../../src/main/music/adapterPaths'
 
 // Por defecto, la app de npm run dist. TERMIA_RELEASE_DIR permite revisar otra salida.
@@ -53,4 +54,22 @@ test('la app instalable trae el adaptador del Ahora suena, que pasa su prueba, y
   const plist = readFileSync(resolve(APP, 'Contents/Info.plist'), 'utf8')
   expect(plist).toContain('<key>NSAppleEventsUsageDescription</key>')
   expect(plist).toContain('TermIA muestra lo que suena en Spotify y lo controla desde la barra superior.')
+})
+
+// Los binarios que se compilan en la Mac (los de node-pty) guardaban en su
+// información de depuración la ruta donde se armaron, con el usuario de macOS y
+// la carpeta del proyecto. La app que se reparte no puede llevar esa ruta.
+test('la app instalable no guarda rutas de la Mac donde se compiló', () => {
+  const casa = homedir()
+  const conRuta: string[] = []
+  const recorrer = (dir: string): void => {
+    // withFileTypes no sigue los enlaces simbólicos: cada archivo se lee una vez.
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const ruta = join(dir, entry.name)
+      if (entry.isDirectory()) recorrer(ruta)
+      else if (entry.isFile() && readFileSync(ruta).includes(casa)) conRuta.push(relative(APP, ruta))
+    }
+  }
+  recorrer(APP)
+  expect(conRuta).toEqual([])
 })

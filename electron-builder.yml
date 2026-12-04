@@ -20,6 +20,9 @@ extraResources:
   # perl lo carga como archivo normal, así que va fuera del asar.
   - from: resources/mediaremote
     to: mediaremote
+# Quita de los binarios de node-pty la ruta de la Mac donde se compilaron
+# (usuario de macOS y carpeta del proyecto) antes de copiarlos a la app.
+beforePack: scripts/quitar-rutas-de-compilacion.cjs
 # node-pty es nativo y lanza spawn-helper: tiene que quedar fuera del asar.
 asarUnpack:
   - node_modules/node-pty/**
