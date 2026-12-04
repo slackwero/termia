@@ -31,3 +31,5 @@ release-*/
 
 # Configuración local de la herramienta de diseño
 .impeccable/
+PRODUCT.md
+DESIGN.md

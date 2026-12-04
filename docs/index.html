@@ -179,12 +179,14 @@ kbd {
 .ico { width: 16px; height: 16px; flex: none; }
 
 /* Portada */
-.hero { position: relative; padding-top: clamp(56px, 9vw, 112px); overflow: clip; }
-.hero::before {
-  content: ""; position: absolute; inset: 0 0 auto 0; height: 900px; pointer-events: none;
-  background: radial-gradient(60% 55% at 50% 62%, rgba(79, 209, 197, .085), transparent 70%);
-}
+.hero { position: relative; padding-top: clamp(48px, 7vw, 96px); overflow: clip; }
 .hero-text { position: relative; max-width: 1000px; margin-inline: auto; text-align: center; }
+.hero-mark {
+  display: inline-flex; align-items: center; gap: .3em; margin-bottom: clamp(26px, 3.2vw, 42px);
+  font-weight: 600; font-size: clamp(3rem, 6vw, 5.25rem); line-height: 1; letter-spacing: -.01em; color: var(--text);
+}
+.hero-mark img { width: 1.18em; height: 1.18em; }
+.hero-mark b { color: var(--accent); font-weight: 600; }
 .hero h1 {
   font-size: clamp(2.5rem, 5.6vw, 4.6rem);
   line-height: 1.02;
@@ -475,12 +477,12 @@ kbd {
 .install-sec > .wrap > h2 { font-size: clamp(2.1rem, 4.2vw, 3.3rem); line-height: 1.05; letter-spacing: -.035em; }
 .install-sec .intro { margin-top: 18px; max-width: 42em; color: var(--text-2); }
 .reqs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; padding: 0; list-style: none; }
-.reqs li { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); font-size: 14px; }
+.reqs li { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 17px; color: var(--text-2); font-size: 14px; line-height: 1.4; }
 .reqs li svg { width: 15px; height: 15px; color: var(--accent); }
 .reqs li.opt { border-style: dashed; color: var(--muted); }
 .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 40px; }
 .way { padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2); }
-.way.main-way { grid-column: 1 / -1; border-color: rgba(79, 209, 197, .45); background: linear-gradient(180deg, rgba(79, 209, 197, .06), rgba(79, 209, 197, 0) 70%), var(--bg-2); }
+.way.main-way { grid-column: 1 / -1; padding: 0 0 12px; border: 0; background: none; }
 .way h3 { display: flex; align-items: center; gap: 12px; font-size: 20px; letter-spacing: -.015em; }
 .way h3 .tag { height: 22px; padding: 0 9px; border-radius: 999px; background: rgba(79, 209, 197, .14); color: var(--accent); font-size: 12px; font-weight: 500; line-height: 22px; letter-spacing: 0; }
 .way p, .way li { color: var(--text-2); font-size: 15.5px; }
@@ -507,6 +509,71 @@ kbd {
 .foot nav { display: grid; grid-template-columns: repeat(2, auto); gap: 10px 36px; }
 .foot nav a { color: var(--text-2); text-decoration: none; }
 .foot nav a:hover { color: var(--text); text-decoration: underline; }
+
+/* La red: un axón nace bajo el recorrido y baja con el scroll sobre una red de
+   fondo. Va detrás del contenido; sin JS o con «Reducir movimiento» todo se ve
+   desde el inicio. */
+main { position: relative; }
+main > section > .wrap { position: relative; z-index: 1; }
+.neural { position: absolute; left: 0; top: 0; width: 100%; z-index: 0; pointer-events: none; }
+.neural svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.trunk { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.trunk-halo { fill: none; stroke: var(--accent); stroke-width: 11; opacity: .07; stroke-linecap: round; stroke-linejoin: round; }
+.dend { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .85; transition: stroke-dashoffset 1.2s var(--ease); }
+.term-dot { opacity: 0; transition: opacity .5s ease .6s; }
+.soma.on .term-dot { opacity: 1; }
+.soma-ring { fill: var(--bg); stroke-width: 2; transform-box: fill-box; transform-origin: center; transform: scale(.4); opacity: .35; transition: transform .6s cubic-bezier(.34, 1.56, .64, 1), opacity .4s ease; }
+.soma.on .soma-ring { transform: scale(1); opacity: 1; }
+.soma-core { transform-box: fill-box; transform-origin: center; transform: scale(0); transition: transform .5s cubic-bezier(.34, 1.56, .64, 1) .1s; }
+.soma.on .soma-core { transform: scale(1); }
+.soma.spark .soma-core { filter: url(#n-glow); }
+.ripple { fill: none; stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.ripple.rip { animation: rip 1.2s ease-out; }
+@keyframes rip { from { transform: scale(1); opacity: .8; } to { transform: scale(6); opacity: 0; } }
+.head-halo { fill: var(--accent); opacity: .22; }
+.head-core, .pulse { fill: #e2fcf8; }
+.mesh { fill: none; stroke: #7fa7a3; stroke-width: 1; opacity: .085; }
+.nd { fill: var(--faint); opacity: .55; }
+.flick { fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: 0; animation: flick 1.1s ease-out forwards; }
+@keyframes flick { 25% { opacity: .55; } 100% { opacity: 0; } }
+.trace { fill: none; stroke: #bff5ef; stroke-width: 2.4; stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.65, 0, .35, 1), opacity .6s ease .9s; }
+.net-instant .neural *, .net-instant .rv, .net-instant .um, .net-measure .rv, .net-measure .um { transition: none !important; animation: none !important; }
+.net-measure .rv { transform: none !important; filter: none !important; }
+
+/* Cada función aparece cuando la señal llega a su neurona: el texto entra al
+   disparar, y su pantalla se destapa desde donde la toca la dendrita. */
+.net-on .rv { opacity: 0; transform: translateY(22px); filter: blur(5px); transition: opacity .8s ease var(--d, 0ms), transform 1.1s var(--ease) var(--d, 0ms), filter .9s ease var(--d, 0ms); }
+.net-on .fired .rv { opacity: 1; transform: none; filter: none; }
+.net-on .um { clip-path: inset(-80px -80px 100% -80px); transition: clip-path 1.2s var(--ease) var(--d, 250ms); }
+.net-on .um.from-left { clip-path: inset(-80px 100% -80px -80px); }
+.net-on .fired .um { clip-path: inset(-80px -80px -80px -80px); }
+.net-on .um.done { clip-path: none; transition: none; }
+
+/* La llegada: antes, solo «$ ▍»; al tocar la señal, el comando se escribe y Copiar se enciende */
+.install .caret { display: none; width: 8px; height: 1.15em; margin-right: 1px; vertical-align: -3px; background: var(--accent); }
+.install.armed .caret { display: inline-block; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#sink { margin-top: 24px; padding: 8px 8px 8px 22px; }
+#sink pre { display: flex; font-size: 15px; padding: 14px 0; }
+#sink .caret { align-self: center; }
+#sink pre::before { content: "$"; margin-right: 1ch; }
+#sink .nw { white-space: nowrap; }
+.install .cmdtxt { display: block; min-width: 0; }
+.main-way .fine { margin-top: 18px; }
+.install.armed .cmdtxt { clip-path: inset(0 100% 0 0); }
+.install.typing .cmdtxt { animation: type 1.5s steps(56, end) forwards; }
+@keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.install .copy { position: relative; }
+.install.armed .copy, .install.typing .copy { opacity: .4; }
+.install.typed .copy { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; animation: bump .6s cubic-bezier(.34, 1.56, .64, 1); }
+.install.typed .copy:hover { background: #6fe0d5; border-color: #6fe0d5; }
+.install.typed .copy[data-copied] { color: var(--accent-ink); }
+@keyframes bump { 40% { transform: scale(1.1); } }
+.install.typed .copy::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--accent); border-radius: 12px; pointer-events: none; animation: ring 1.2s ease-out .1s both; }
+@keyframes ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.4); } }
+.install.arrive { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); transition: border-color .5s ease, box-shadow .5s ease; }
+.install.typed.arrive { animation: breathe 2.8s ease-in-out 1.8s infinite; }
+@keyframes breathe { 50% { border-color: rgba(79, 209, 197, .4); box-shadow: 0 0 0 1px rgba(79, 209, 197, .25); } }
 
 /* Pantallas más angostas */
 @media (max-width: 1240px) {
@@ -535,6 +602,9 @@ kbd {
   .win[data-scene="musica"] .limits { display: none; }
   .mbar { width: 56px; }
   .player { grid-template-columns: auto minmax(0, 1fr); }
+  .cap { min-height: 4.8em; }
+  #sink { padding-left: 16px; }
+  #sink pre { font-size: 13px; }
   .count { display: none; }
   .chapters button span { display: none; }
   .term { font-size: 12px; padding: 14px; }
@@ -551,6 +621,7 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .install.typed .copy, .install.typed .copy::after, .install.typed.arrive { animation: none; }
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
 </style>
@@ -599,9 +670,11 @@ kbd {
 </header>
 
 <main id="contenido">
+<div class="neural" id="neural" aria-hidden="true"></div>
 <section class="hero">
   <div class="wrap">
     <div class="hero-text">
+      <div class="hero-mark" role="img" aria-label="TermIA"><img src="img/logo.png" alt="" width="96" height="96"><span>Term<b>IA</b></span></div>
       <h1>Todo tu trabajo de dev,<br><span class="soft">en una sola terminal.</span></h1>
       <p class="lede">TermIA junta tus consolas, tu editor, git, Claude Code, tus pipelines de GitLab y lo que suena en Spotify en una ventana, para que dejes de saltar entre apps.</p>
       <div class="install">
@@ -729,7 +802,7 @@ kbd {
   </div>
 </section>
 
-<section class="feature" id="claude">
+<section class="feature" id="claude" data-neuron="#f2b366">
   <div class="wrap row">
     <div class="copytext">
       <h2>Sabe en qué anda Claude, en cada consola.</h2>
@@ -762,7 +835,7 @@ kbd {
   </div>
 </section>
 
-<section class="feature">
+<section class="feature" data-neuron="#f5876b">
   <div class="wrap row flip">
     <div class="copytext">
       <h2>Explica el último error.</h2>
@@ -787,7 +860,7 @@ kbd {
   </div>
 </section>
 
-<section class="feature">
+<section class="feature" data-neuron="#6fd59a">
   <div class="wrap row">
     <div class="copytext">
       <h2>Sugerencias que aprenden de tu historial.</h2>
@@ -808,7 +881,7 @@ kbd {
   </div>
 </section>
 
-<section class="feature">
+<section class="feature" data-neuron="#f0937a">
   <div class="wrap">
     <div class="wide-head">
       <div class="copytext"><h2>Lo que se mueve en los repos de tus consolas.</h2></div>
@@ -817,11 +890,11 @@ kbd {
         <p class="fine">Se conecta con OAuth y pide solo <code>read_api</code>. El token vive en memoria, y el de renovación, en el Llavero de macOS.</p>
       </div>
     </div>
-    <figure class="shot"><img src="capturas/gitlab.png" width="1440" height="880" loading="lazy" alt="TermIA con la vista GitLab abierta: los merge requests y pipelines de los repos de cada consola, un job fallido con los botones Ver log y Explicar, y hallazgos de seguridad."></figure>
+    <figure class="shot"><picture><source media="(max-width: 720px)" srcset="capturas/gitlab-movil.png" width="440" height="860"><img src="capturas/gitlab.png" width="1440" height="880" loading="lazy" alt="TermIA con la vista GitLab abierta: los merge requests y pipelines de los repos de cada consola, un job fallido con los botones Ver log y Explicar, y hallazgos de seguridad."></picture></figure>
   </div>
 </section>
 
-<section class="feature">
+<section class="feature" data-neuron="#7aa2f7">
   <div class="wrap row flip">
     <div class="copytext">
       <h2>Editor y búsqueda, junto a tus consolas.</h2>
@@ -832,7 +905,7 @@ kbd {
   </div>
 </section>
 
-<section class="feature">
+<section class="feature" data-neuron="#e8d26b">
   <div class="wrap row">
     <div class="copytext">
       <h2>Vuelve como la dejaste.</h2>
@@ -843,7 +916,7 @@ kbd {
   </div>
 </section>
 
-<section class="feature">
+<section class="feature" data-neuron="#c792ea">
   <div class="wrap">
     <div class="copytext"><h2>Y además.</h2></div>
     <div class="extras">
@@ -875,7 +948,7 @@ kbd {
   </div>
 </section>
 
-<section class="band" id="privacidad">
+<section class="band" id="privacidad" data-neuron="#4fd1c5">
   <div class="wrap row">
     <div class="copytext">
       <h2>Nada sale de tu Mac sin que lo pidas.</h2>
@@ -890,7 +963,7 @@ kbd {
   </div>
 </section>
 
-<section class="install-sec" id="instalar">
+<section class="install-sec" id="instalar" data-neuron="#4fd1c5">
   <div class="wrap">
     <h2>Instalar TermIA.</h2>
     <p class="intro">TermIA no está firmada con un Developer ID de Apple. Por eso la forma más simple es el comando: baja el último release, comprueba su suma SHA-256 y la copia a Aplicaciones, sin que macOS pregunte al abrirla.</p>
@@ -898,14 +971,15 @@ kbd {
       <li><svg aria-hidden="true"><use href="#i-chip"/></svg>Mac con Apple Silicon (M1 o más nueva)</li>
       <li><svg aria-hidden="true"><use href="#i-mac"/></svg>macOS 13 (Ventura) o más nuevo</li>
       <li><svg aria-hidden="true"><use href="#i-prompt"/></svg>zsh, la shell de macOS</li>
+      <li><svg aria-hidden="true"><use href="#i-branch"/></svg>git, de las Command Line Tools de Xcode</li>
       <li class="opt">Opcional: Claude Code, gitlab.com, Spotify o YouTube Music</li>
     </ul>
     <div class="ways">
       <div class="way main-way">
         <h3>Con un comando <span class="tag">Recomendado</span></h3>
         <p>En Terminal, o en cualquier terminal que no sea TermIA. El mismo comando sirve para actualizar.</p>
-        <div class="install">
-          <pre id="cmd-install">curl -fsSL https://raw.githubusercontent.com/slackwero/termia/main/scripts/instalar-desde-github.sh | bash</pre>
+        <div class="install" id="sink">
+          <pre id="cmd-install"><i class="caret" aria-hidden="true"></i><span class="cmdtxt">curl -fsSL https://raw.githubusercontent.com/slackwero/termia/main/scripts/instalar-desde-github.sh <span class="nw">| bash</span></span></pre>
           <button class="btn small copy" type="button" data-copy="#cmd-install"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span>Copiar</span></button>
         </div>
         <p class="fine">¿Prefieres leerlo antes? Está en <a href="https://github.com/slackwero/termia/blob/main/scripts/instalar-desde-github.sh">scripts/instalar-desde-github.sh</a>.</p>
@@ -921,7 +995,7 @@ kbd {
       </div>
       <div class="way">
         <h3>Desde el código</h3>
-        <p>Con Node.js 22 o más nuevo y las Command Line Tools de Xcode.</p>
+        <p>Con Node.js 22.12 o más nuevo y las Command Line Tools de Xcode.</p>
 <pre class="block">git clone https://github.com/slackwero/termia.git
 cd termia
 npm install
@@ -1266,6 +1340,369 @@ cp -R release/mac-arm64/TermIA.app /Applications/</pre>
   go(0, reduce);
   setPlaying(playing);
   requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* La red neuronal (ver los estilos «La red»). Un axón nace bajo el recorrido y
+   baja con el scroll; al llegar a cada función, su neurona dispara, el texto
+   aparece y la dendrita destapa su pantalla. Detrás, una red tenue parpadea
+   cerca de lo que estás mirando y se enciende al paso de la punta. Al final, la
+   señal toca el comando de Instalar, que se escribe solo. Con «Reducir
+   movimiento», la red queda dibujada y quieta, y todo se ve desde el inicio. */
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var host = document.getElementById('neural');
+  var main = document.getElementById('contenido');
+  var sinkBox = document.getElementById('sink');
+  var demo = document.getElementById('demo');
+  var player = document.getElementById('player');
+  if (!host || !main || !sinkBox || !demo || !window.requestAnimationFrame || !document.createElementNS) return;
+  if (typeof document.createElementNS(NS, 'path').getTotalLength !== 'function') return;
+  var root = document.documentElement;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var secs = Array.prototype.slice.call(main.querySelectorAll('section[data-neuron]'));
+  var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
+
+  function S(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function box(el) {
+    var r = el.getBoundingClientRect(), m = main.getBoundingClientRect();
+    return { l: r.left - m.left, t: r.top - m.top, r: r.right - m.left, b: r.bottom - m.top, w: r.width, h: r.height };
+  }
+  function rng(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Lo que entra con la señal: el texto de cada sección y su pantalla.
+  if (!reduce) {
+    secs.forEach(function (sec) {
+      var texts = sec.id === 'instalar' ? sec.querySelectorAll('.wrap > h2, .intro, .reqs, .ways') : sec.querySelectorAll('.copytext > *');
+      each(texts, function (el, i) { el.classList.add('rv'); el.style.setProperty('--d', Math.min(i, 4) * 90 + 'ms'); });
+      var vis = sec.querySelector('.panel, .shot, .extras, .trust');
+      if (vis) {
+        vis.classList.add('um');
+        vis.addEventListener('transitionend', function (e) {
+          if (e.propertyName === 'clip-path' && sec.classList.contains('fired')) vis.classList.add('done');
+        });
+      }
+    });
+  }
+
+  var st = null, headY = 0, last = 0, arrived = false, typedOnce = false, started = false;
+
+  function build() {
+    if (st) st.svg.remove();
+    host.style.height = '0px';
+    root.classList.add('net-measure');
+    var W = main.clientWidth, H = main.offsetHeight, narrow = W < 720;
+    var mainTop = main.getBoundingClientRect().top + window.scrollY;
+    host.style.height = H + 'px';
+    var svg = S('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H }, host);
+    var defs = S('defs', null, svg);
+    var fl = S('filter', { id: 'n-glow', x: '-300%', y: '-300%', width: '700%', height: '700%' }, defs);
+    S('feGaussianBlur', { stdDeviation: '3.5', result: 'b' }, fl);
+    var mg = S('feMerge', null, fl); S('feMergeNode', { in: 'b' }, mg); S('feMergeNode', { in: 'SourceGraphic' }, mg);
+    var gBack = S('g', null, svg), gMain = S('g', null, svg), gFx = S('g', null, svg);
+    var rnd = rng(11);
+
+    var db = box(demo), pb = box(player && player.offsetHeight ? player : demo);
+    var origin = { x: db.l + db.w / 2, y: pb.b + 34 };
+    var sb = box(sinkBox), sink = { x: sb.l, y: sb.t + sb.h / 2 };
+
+    var somas = secs.map(function (sec) {
+      var h2 = sec.querySelector('h2'), hb = box(h2), lh = parseFloat(getComputedStyle(h2).lineHeight);
+      if (!(lh > 0)) lh = hb.h;
+      var bottom = hb.b;
+      each(sec.querySelectorAll('.copytext, .panel, .shot, .extras, .trust'), function (el) { bottom = Math.max(bottom, box(el).b); });
+      return {
+        sec: sec, hex: sec.getAttribute('data-neuron') || '#4fd1c5',
+        x: narrow ? Math.max(7, hb.l - 13) : Math.max(9, hb.l - 30), y: hb.t + Math.min(lh, hb.h) / 2,
+        text: box(sec.querySelector('.copytext') || h2), vis: sec.querySelector('.panel, .shot, .extras, .trust'),
+        bottom: bottom, on: false, dends: []
+      };
+    });
+
+    // La red de fondo: rodea los textos, las pantallas y la ventana del recorrido.
+    var keep = Array.prototype.map.call(main.querySelectorAll('.hero-text, .demo, .copytext, .panel, .shot, .extra, .trust li, .reqs li, .way, .install-sec .wrap > h2, .intro'), function (el) {
+      var b = box(el); return { l: b.l - 18, t: b.t - 18, r: b.r + 18, b: b.b + 18 };
+    });
+    function inside(x, y) { for (var i = 0; i < keep.length; i++) { var k = keep[i]; if (x > k.l && x < k.r && y > k.t && y < k.b) return true; } return false; }
+    function crosses(a, b) { for (var s = 1; s <= 9; s++) { var t = s / 10; if (inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return true; } return false; }
+    var nodes = [], n = Math.min(900, Math.round(W * H / 16000));
+    for (var i = 0; i < n; i++) { var np = { x: 16 + rnd() * (W - 32), y: 16 + rnd() * (H - 32) }; if (!inside(np.x, np.y)) nodes.push(np); }
+    nodes.sort(function (a, b) { return a.y - b.y; });
+    var edges = [], seen = {};
+    nodes.forEach(function (a, i) {
+      var near = [];
+      for (var dir = -1; dir <= 1; dir += 2) {
+        for (var j = i + dir; j >= 0 && j < nodes.length && Math.abs(nodes[j].y - a.y) < 220; j += dir) {
+          var dx = nodes[j].x - a.x, dy = nodes[j].y - a.y, dd = dx * dx + dy * dy;
+          if (dd < 48400) near.push([dd, j]);
+        }
+      }
+      near.sort(function (p, q) { return p[0] - q[0]; });
+      for (var q = 0, taken = 0; q < near.length && taken < 3; q++) {
+        var jj = near[q][1], key = i < jj ? i + ',' + jj : jj + ',' + i;
+        if (seen[key]) { taken++; continue; }
+        if (crosses(a, nodes[jj])) continue;
+        seen[key] = 1; edges.push({ a: i, b: jj }); taken++;
+      }
+    });
+    var md = '';
+    edges.forEach(function (e) { var a = nodes[e.a], b = nodes[e.b]; md += 'M' + a.x.toFixed(1) + ',' + a.y.toFixed(1) + 'L' + b.x.toFixed(1) + ',' + b.y.toFixed(1); });
+    if (md) S('path', { d: md, class: 'mesh' }, gBack);
+    nodes.forEach(function (nd) { S('circle', { cx: nd.x.toFixed(1), cy: nd.y.toFixed(1), r: 1.5, class: 'nd' }, gBack); });
+    var mids = edges.map(function (e) { return { x: (nodes[e.a].x + nodes[e.b].x) / 2, y: (nodes[e.a].y + nodes[e.b].y) / 2 }; });
+    var cool = new Float64Array(edges.length);
+    function flick(k) {
+      var e = edges[k], a = nodes[e.a], b = nodes[e.b];
+      var ln = S('path', { d: 'M' + a.x + ',' + a.y + 'L' + b.x + ',' + b.y, class: 'flick' }, gBack);
+      setTimeout(function () { ln.remove(); }, 1200);
+    }
+    function excite(x, y, r, max) {
+      var now = performance.now(), c = 0;
+      for (var k = 0; k < mids.length && c < max; k++) {
+        var dx = mids[k].x - x, dy = mids[k].y - y;
+        if (dx * dx + dy * dy < r * r && now - cool[k] > 1500) { cool[k] = now; flick(k); c++; }
+      }
+    }
+
+    // El axón: baja junto a cada función hasta pasar su texto y su pantalla, cruza
+    // entre secciones y, al final, entra al comando de Instalar por la izquierda.
+    var cur = { x: origin.x, y: origin.y + 36 };
+    var d = 'M' + origin.x + ',' + origin.y + ' L' + cur.x + ',' + cur.y;
+    somas.forEach(function (b, k) {
+      var dy = b.y - cur.y;
+      d += ' C' + cur.x + ',' + (cur.y + dy * 0.5) + ' ' + b.x + ',' + (b.y - dy * 0.5) + ' ' + b.x + ',' + b.y;
+      if (k < somas.length - 1) { cur = { x: b.x, y: b.bottom + 50 }; d += ' L' + cur.x + ',' + cur.y; }
+    });
+    var ls = somas[somas.length - 1], hook = Math.min(40, Math.max(10, sink.x - ls.x));
+    d += ' L' + ls.x + ',' + (sink.y - hook) + ' Q' + ls.x + ',' + sink.y + ' ' + (ls.x + hook) + ',' + sink.y + ' L' + sink.x + ',' + sink.y;
+    var halo = S('path', { d: d, class: 'trunk-halo' }, gMain);
+    var trunk = S('path', { d: d, class: 'trunk' }, gMain);
+    var total = trunk.getTotalLength();
+    trunk.style.strokeDasharray = halo.style.strokeDasharray = total;
+    var look = [], ym = -Infinity;
+    for (var l = 0; l <= total; l += 4) { ym = Math.max(ym, trunk.getPointAtLength(l).y); look.push(l, ym); }
+    function lenAtY(y) {
+      var cnt = look.length / 2;
+      if (y <= look[1]) return 0;
+      if (y >= look[(cnt - 1) * 2 + 1]) return total;
+      var lo = 0, hi = cnt - 1;
+      while (lo < hi) { var m = (lo + hi) >> 1; if (look[m * 2 + 1] < y) lo = m + 1; else hi = m; }
+      return look[lo * 2];
+    }
+    var head = S('g', null, gFx);
+    S('circle', { r: 12, class: 'head-halo' }, head);
+    S('circle', { r: 3.8, class: 'head-core', filter: 'url(#n-glow)' }, head);
+
+    // Las neuronas: una por función, del color que esa función tiene en la app.
+    function dend(so, path, w) {
+      var p = S('path', { d: path, class: 'dend', stroke: so.hex, 'stroke-width': w }, so.g);
+      var L = p.getTotalLength();
+      p.style.strokeDasharray = L; p.style.strokeDashoffset = so.on ? 0 : L;
+      var e = p.getPointAtLength(L);
+      so.dends.push({ p: p, L: L });
+      return { x: e.x, y: e.y };
+    }
+    function dot(so, pt, r) { S('circle', { cx: pt.x, cy: pt.y, r: r, fill: so.hex, class: 'term-dot' }, so.g); }
+    somas.forEach(function (so) {
+      so.len = lenAtY(so.y);
+      so.g = S('g', { class: 'soma' }, gMain);
+      so.ripple = S('circle', { cx: so.x, cy: so.y, r: 6, class: 'ripple', stroke: so.hex }, so.g);
+      S('circle', { cx: so.x, cy: so.y, r: 6.5, class: 'soma-ring', stroke: so.hex }, so.g);
+      S('circle', { cx: so.x, cy: so.y, r: 2.7, class: 'soma-core', fill: so.hex }, so.g);
+      if (narrow) return;
+      if (so.x > 44) {
+        [-165, -128, 165, 128].forEach(function (deg) {
+          var a = deg * Math.PI / 180, L = 26 + rnd() * 34;
+          var c = { x: so.x + Math.cos(a + 0.5) * L * 0.6, y: so.y + Math.sin(a + 0.5) * L * 0.6 };
+          dot(so, dend(so, 'M' + so.x + ',' + so.y + ' Q' + c.x + ',' + c.y + ' ' + (so.x + Math.cos(a) * L) + ',' + (so.y + Math.sin(a) * L), 1), 1.7);
+        });
+      }
+      if (!so.vis) return;
+      var vb = box(so.vis), below = vb.t > so.text.b - 4, end, tw;
+      if (below) {
+        // La pantalla está debajo del texto: la dendrita la toca por la izquierda.
+        var grid = so.vis.classList.contains('extras');
+        var tg = grid ? { x: vb.l + 34, y: vb.t - 12 } : { x: vb.l - 2, y: vb.t + 26 };
+        end = dend(so, 'M' + so.x + ',' + so.y + ' C' + (so.x - 18) + ',' + (so.y + (tg.y - so.y) * 0.55) + ' ' + (tg.x - 46) + ',' + tg.y + ' ' + tg.x + ',' + tg.y, 1.4);
+        tw = grid ? [[-20, 2], [20, 2]] : [[0, -20], [0, 20]];
+        if (grid) below = false;
+      } else {
+        // Al lado: se arquea por encima del texto y la toca desde arriba.
+        var right = vb.l > so.x, tgt = { x: right ? vb.l + 52 : vb.r - 52, y: vb.t - 2 }, topY = Math.min(so.y, vb.t) - 72;
+        end = dend(so, 'M' + so.x + ',' + so.y + ' C' + so.x + ',' + topY + ' ' + tgt.x + ',' + topY + ' ' + tgt.x + ',' + tgt.y, 1.4);
+        tw = [[-24, 3], [24, 3]];
+      }
+      if (!reduce) so.vis.classList.toggle('from-left', below);
+      tw.forEach(function (t) {
+        var e = { x: end.x + t[0], y: end.y + t[1] };
+        var cx = t[0] === 0 ? end.x - 6 : end.x + t[0] * 0.4, cy = t[0] === 0 ? end.y + t[1] * 0.4 : end.y - 7;
+        dot(so, dend(so, 'M' + end.x + ',' + end.y + ' Q' + cx + ',' + cy + ' ' + e.x + ',' + e.y, 1), 2);
+      });
+      dot(so, end, 2.6);
+    });
+
+    root.classList.remove('net-measure');
+    st = {
+      svg: svg, W: W, H: H, mainTop: mainTop, sink: sink, sb: sb, gFx: gFx, trunk: trunk, halo: halo, head: head,
+      total: total, lenAtY: lenAtY, somas: somas, excite: excite, flick: flick, edges: edges, nodes: nodes,
+      pulses: [], acc: 0, facc: 0
+    };
+  }
+
+  function fire(so, instant) {
+    so.on = true; so.g.classList.add('on');
+    so.dends.forEach(function (d) { d.p.style.strokeDashoffset = 0; });
+    if (!so.sec.classList.contains('fired')) {
+      so.sec.classList.add('fired');
+      if (instant && so.vis) so.vis.classList.add('done');
+    }
+    if (instant || reduce) return;
+    so.ripple.classList.remove('rip'); void so.ripple.getBBox(); so.ripple.classList.add('rip');
+    st.excite(so.x, so.y, 280, 34);
+  }
+  function unfire(so) {
+    so.on = false; so.g.classList.remove('on');
+    so.dends.forEach(function (d) { d.p.style.strokeDashoffset = d.L; });
+  }
+  function spark(so) {
+    so.g.classList.add('spark');
+    setTimeout(function () { so.g.classList.remove('spark'); }, 260);
+  }
+
+  // La llegada al comando de Instalar.
+  function onArrive() {
+    var s = st.sink, b = st.sb, r = 14, M = s.y;
+    [0, 180].forEach(function (delay) {
+      setTimeout(function () {
+        if (!st) return;
+        var rp = S('circle', { cx: s.x, cy: s.y, r: 7, class: 'ripple', stroke: '#4fd1c5' }, st.gFx);
+        void rp.getBBox(); rp.classList.add('rip');
+        setTimeout(function () { rp.remove(); }, 1300);
+      }, delay);
+    });
+    st.excite(s.x, s.y, 280, 26);
+    [
+      'M' + b.l + ',' + M + ' L' + b.l + ',' + (b.t + r) + ' Q' + b.l + ',' + b.t + ' ' + (b.l + r) + ',' + b.t + ' L' + (b.r - r) + ',' + b.t + ' Q' + b.r + ',' + b.t + ' ' + b.r + ',' + (b.t + r) + ' L' + b.r + ',' + M,
+      'M' + b.l + ',' + M + ' L' + b.l + ',' + (b.b - r) + ' Q' + b.l + ',' + b.b + ' ' + (b.l + r) + ',' + b.b + ' L' + (b.r - r) + ',' + b.b + ' Q' + b.r + ',' + b.b + ' ' + b.r + ',' + (b.b - r) + ' L' + b.r + ',' + M
+    ].forEach(function (path) {
+      var p = S('path', { d: path, class: 'trace' }, st.gFx), len = p.getTotalLength();
+      p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+      getComputedStyle(p).strokeDashoffset; // fija el estado inicial para que la transición corra
+      requestAnimationFrame(function () { p.style.strokeDashoffset = 0; p.style.opacity = 0; });
+      setTimeout(function () { p.remove(); }, 1700);
+    });
+    setTimeout(function () { if (st) st.excite(b.r, M, 240, 20); }, 750);
+    if (!typedOnce) {
+      typedOnce = true;
+      sinkBox.classList.remove('armed');
+      sinkBox.classList.add('typing');
+      setTimeout(function () { sinkBox.classList.remove('typing'); sinkBox.classList.add('typed'); }, 1500);
+    } else {
+      sinkBox.classList.remove('typed'); void sinkBox.offsetWidth;
+      setTimeout(function () { sinkBox.classList.add('typed'); }, 750);
+    }
+  }
+
+  function update(dt, instant) {
+    if (!st) return;
+    var target = window.scrollY + window.innerHeight * 0.74 - st.mainTop;
+    headY = instant || reduce ? target : headY + (target - headY) * Math.min(1, dt / 110);
+    var drawn = reduce ? st.total : Math.max(0, Math.min(st.total, st.lenAtY(headY)));
+    st.trunk.style.strokeDashoffset = st.total - drawn;
+    st.halo.style.strokeDashoffset = st.total - drawn;
+    var showHead = !reduce && drawn > 2 && drawn < st.total - 1;
+    st.head.style.opacity = showHead ? 1 : 0;
+    if (showHead) {
+      var hp = st.trunk.getPointAtLength(drawn);
+      st.head.setAttribute('transform', 'translate(' + hp.x + ',' + hp.y + ')');
+      if (!instant) st.excite(hp.x, hp.y, 150, 3);
+    }
+    st.somas.forEach(function (so) {
+      if (!so.on && drawn >= so.len) fire(so, instant);
+      else if (so.on && drawn < so.len - 8) unfire(so);
+    });
+    var now = drawn >= st.total - 2;
+    if (now && !arrived && !reduce) {
+      if (instant && typedOnce) sinkBox.classList.add('typed');
+      else setTimeout(function () { if (st) onArrive(); }, instant ? 80 : 0);
+    }
+    arrived = now;
+    sinkBox.classList.toggle('arrive', now || reduce);
+    if (reduce || instant) return;
+
+    // Parpadeo suelto de la red cerca de lo que estás mirando.
+    st.facc += dt;
+    while (st.facc > 240) {
+      st.facc -= 240;
+      for (var t = 0; t < 6; t++) {
+        var k = (Math.random() * st.edges.length) | 0, e = st.edges[k];
+        if (!e) break;
+        var y = (st.nodes[e.a].y + st.nodes[e.b].y) / 2 + st.mainTop;
+        if (y > window.scrollY - 40 && y < window.scrollY + window.innerHeight + 40) { st.flick(k); break; }
+      }
+    }
+    // Señales que viajan por el axón hacia la punta, y de ahí a las dendritas.
+    st.acc += dt;
+    if (st.acc > 1000 && drawn > 120) {
+      st.acc = 0;
+      var start = Math.max(0, st.lenAtY(window.scrollY - 60 - st.mainTop));
+      if (drawn - start > 80) st.pulses.push({ l: start, path: st.trunk, trunk: true, el: S('circle', { r: 2.6, class: 'pulse', filter: 'url(#n-glow)' }, st.gFx) });
+    }
+    for (var i = st.pulses.length - 1; i >= 0; i--) {
+      var pu = st.pulses[i], prev = pu.l;
+      pu.l += (pu.trunk ? 0.6 : 0.28) * dt;
+      var lim = pu.trunk ? drawn : pu.L;
+      if (pu.l >= lim) { pu.el.remove(); st.pulses.splice(i, 1); continue; }
+      if (pu.trunk) {
+        st.somas.forEach(function (so) {
+          if (so.on && prev < so.len && pu.l >= so.len) {
+            spark(so);
+            so.dends.forEach(function (dd) { st.pulses.push({ l: 0, L: dd.L, path: dd.p, el: S('circle', { r: 1.8, class: 'pulse', filter: 'url(#n-glow)' }, st.gFx) }); });
+          }
+        });
+      }
+      var pp = pu.path.getPointAtLength(pu.l);
+      pu.el.setAttribute('cx', pp.x); pu.el.setAttribute('cy', pp.y);
+    }
+  }
+
+  function frame(t) {
+    requestAnimationFrame(frame);
+    var dt = last ? Math.min(50, t - last) : 0;
+    last = t;
+    if (!document.hidden) update(dt, false);
+  }
+
+  var lastW = 0, lastH = 0, timer = 0;
+  function rebuild() {
+    var W = main.clientWidth, H = main.offsetHeight;
+    if (st && W === lastW && Math.abs(H - lastH) < 4) return;
+    lastW = W; lastH = H;
+    build();
+    if (!reduce) { root.classList.add('net-on'); if (!typedOnce) sinkBox.classList.add('armed'); }
+    else sinkBox.classList.add('typed');
+    root.classList.add('net-instant');
+    update(0, true);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove('net-instant'); }); });
+    if (!started && !reduce) { started = true; requestAnimationFrame(frame); }
+  }
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(rebuild, ms); }
+  window.addEventListener('resize', function () { schedule(250); });
+  if ('ResizeObserver' in window) new ResizeObserver(function () { schedule(300); }).observe(main);
+  window.addEventListener('load', function () { schedule(60); });
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(rebuild, rebuild);
 })();
 </script>
 </body>
