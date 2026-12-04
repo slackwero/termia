@@ -16,7 +16,8 @@
 set -euo pipefail
 
 REPO="slackwero/termia"
-DESTINO="/Applications/TermIA.app"
+# TERMIA_DESTINO cambia dónde queda (lo usan las pruebas).
+DESTINO="${TERMIA_DESTINO:-/Applications/TermIA.app}"
 
 falla() {
   echo "$1" >&2
@@ -45,7 +46,9 @@ case "$zip_url" in https://github.com/"$REPO"/releases/download/*) ;; *) falla "
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 zip_nombre=$(basename "$zip_url")
-echo "Bajando $zip_nombre…"
+# Las llaves importan: con un idioma UTF-8, la bash de macOS (3.2) toma la «…»
+# pegada como parte del nombre de la variable.
+echo "Bajando ${zip_nombre}…"
 curl -fL --progress-bar -o "$tmp/$zip_nombre" "$zip_url"
 curl -fsSL -o "$tmp/SHA256SUMS.txt" "$sumas_url"
 
@@ -57,8 +60,8 @@ obtenida=$(shasum -a 256 "$tmp/$zip_nombre" | awk '{ print $1 }')
 ditto -x -k "$tmp/$zip_nombre" "$tmp/app"
 [ -d "$tmp/app/TermIA.app" ] || falla "El archivo bajado no trae TermIA.app."
 
-echo "Instalando en $DESTINO…"
-if [ -w /Applications ]; then
+echo "Instalando en ${DESTINO}…"
+if [ -w "$(dirname "$DESTINO")" ]; then
   rm -rf "$DESTINO"
   ditto "$tmp/app/TermIA.app" "$DESTINO"
 else
