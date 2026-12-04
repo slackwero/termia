@@ -1,6 +1,6 @@
 # TermIA
 
-Una terminal para macOS, a medio camino entre Warp y VS Code, con [Claude Code](https://claude.com/claude-code) integrado.
+Una terminal para macOS con [Claude Code](https://claude.com/claude-code) integrado.
 
 El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y **mía**, porque está hecha a la medida de quien la usa.
 

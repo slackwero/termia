@@ -6,7 +6,7 @@
 
 ## Intención
 
-TermIA es una app de terminal para macOS hecha a la medida de quien la usa: a medio camino entre Warp y VS Code, con varias consolas, una barra de actividad que cambia lo que muestra la barra lateral, e integración con Claude Code a través de su CLI y la suscripción normal, sin API key.
+TermIA es una app de terminal para macOS hecha a la medida de quien la usa, con varias consolas, una barra de actividad que cambia lo que muestra la barra lateral, e integración con Claude Code a través de su CLI y la suscripción normal, sin API key.
 
 El prototipo 1 construye la base sobre la que se agregará todo lo demás: consolas reales en pestañas, una barra lateral con una vista que funciona y los límites de uso de Claude a la vista.
 
