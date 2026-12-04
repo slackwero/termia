@@ -2,6 +2,8 @@
 
 Una terminal para macOS con [Claude Code](https://claude.com/claude-code) integrado.
 
+**Página:** [slackwero.github.io/termia](https://slackwero.github.io/termia/), con un recorrido por todo lo que trae.
+
 El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y **mía**, porque está hecha a la medida de quien la usa.
 
 ![TermIA con dos consolas y la vista GitLab: los MRs y pipelines de los repos de cada consola, con un job fallido listo para «Ver log» o «Explicar»](docs/capturas/gitlab.png)
