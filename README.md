@@ -1,8 +1,31 @@
-# TermIA
+<div align="center">
 
-Una terminal para macOS con [Claude Code](https://claude.com/claude-code) integrado.
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme-logo-oscuro.png">
+    <img src="docs/img/readme-logo-claro.png" alt="TermIA" width="340">
+  </picture>
+</h1>
 
-**Página:** [slackwero.github.io/termia](https://slackwero.github.io/termia/), con un recorrido por todo lo que trae.
+**Todo tu trabajo de dev, en una sola terminal.**<br>
+Consolas, editor, git, Claude Code, GitLab y tu música, juntos en una ventana para macOS.<br>
+Hecha para que dejes de saltar entre apps. Gratis y de código abierto.
+
+[![macOS 13+ con Apple Silicon](https://img.shields.io/badge/macOS_13%2B-Apple_Silicon-0b0d10?style=flat-square&logo=apple&logoColor=white&labelColor=353c46)](#requisitos)
+[![Última versión](https://img.shields.io/github/v/release/slackwero/termia?style=flat-square&label=versi%C3%B3n&color=0b0d10&labelColor=353c46)](https://github.com/slackwero/termia/releases/latest)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-0b0d10?style=flat-square&labelColor=353c46)](LICENSE)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-0b0d10?style=flat-square&logo=claude&logoColor=white)](#explicar-con-claude-code)
+[![GitLab](https://img.shields.io/badge/GitLab-0b0d10?style=flat-square&logo=gitlab&logoColor=white)](#gitlab)
+[![Spotify](https://img.shields.io/badge/Spotify-0b0d10?style=flat-square&logo=spotify&logoColor=white)](#música)
+[![YouTube Music](https://img.shields.io/badge/YouTube_Music-0b0d10?style=flat-square&logo=youtubemusic&logoColor=white)](#música)
+
+[![Página: slackwero.github.io/termia](https://img.shields.io/badge/P%C3%A1gina-slackwero.github.io%2Ftermia-0b0d10?style=for-the-badge&labelColor=353c46)](https://slackwero.github.io/termia/)
+[![Descargar el .dmg o el .zip](https://img.shields.io/badge/Descargar-.dmg_%C2%B7_.zip-0b0d10?style=for-the-badge&logo=github&logoColor=white&labelColor=353c46)](https://github.com/slackwero/termia/releases/latest)
+[![Instalar con un comando](https://img.shields.io/badge/Instalar-un_comando-4fd1c5?style=for-the-badge&logo=gnubash&logoColor=white&labelColor=353c46)](#instalar)
+
+[Qué trae](#qué-trae) · [Requisitos](#requisitos) · [Instalar](#instalar) · [Consolas](#consolas-y-pestañas) · [Claude Code](#explicar-con-claude-code) · [GitLab](#gitlab) · [Música](#música) · [Configuración](#configuración) · [Privacidad](#privacidad-y-seguridad)
+
+</div>
 
 El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y **mía**, porque está hecha a la medida de quien la usa.
 
@@ -15,7 +38,7 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
 - **Sugerencias en línea** aprendidas de tu historial, en texto tenue, que Tab acepta. [Más](#sugerencias-en-línea)
 - **Barra de estado con git:** rama, cambios, adelante y atrás, operación en curso y el pipeline de la rama. [Más](#barra-de-estado-y-git)
 - **Explorador, editor y búsqueda global** con ripgrep, en un panel junto a las consolas. [Más](#panel-de-herramientas)
-- **Claude Code integrado:**
+- **Con tu Claude Code:**
   - **Explicar** el último error ([más](#explicar-con-claude-code));
   - **avisos** por pestaña y en el Dock cuando Claude te necesita o termina ([más](#avisos-de-claude-code));
   - sus **sesiones** para retomarlas ([más](#sesiones-de-claude-code));
@@ -28,12 +51,24 @@ El nombre junta tres palabras: **Term**inal, **IA** (inteligencia artificial) y 
 
 ## Requisitos
 
+Para usar TermIA no hace falta instalar ningún lenguaje: Node.js, ripgrep y el adaptador de música van dentro de la app. Lo básico:
+
 - Una **Mac con Apple Silicon** (M1 o más nueva) y **macOS 13 (Ventura)** o más nuevo.
 - **zsh,** la shell de macOS. Con otra shell TermIA funciona, pero sin la carpeta de cada consola, sus comandos ni las sugerencias.
-- **Opcional:**
-  - [Claude Code](https://claude.com/claude-code), para Explicar, los avisos, las sesiones y los límites;
-  - una cuenta de gitlab.com, para la vista GitLab;
-  - Spotify o YouTube Music, para la música.
+- **git,** para la barra de estado, el explorador y los repos de la vista GitLab. Viene con las herramientas de línea de comandos de Xcode (`xcode-select --install`).
+
+Lo demás depende de las funciones que uses. Sin ellas, el resto de TermIA funciona igual:
+
+| Para | Necesitas |
+| --- | --- |
+| Explicar, avisos y sesiones | [Claude Code](https://claude.com/claude-code) con tu sesión iniciada y `claude` en el PATH de tu shell. Los avisos piden la versión 2.1.295 o más nueva. No hace falta una API key. |
+| Límites de uso | Una línea en tu script de statusline de Claude Code ([cuál](#límites-de-uso-de-claude)). |
+| GitLab | Una cuenta de **gitlab.com** (no funciona con un GitLab propio) y una de dos: una aplicación OAuth que creas una vez en tu cuenta, con su Application ID en `config.json` ([cómo](#gitlab)), o un token personal con `read_api` guardado en el Llavero con `termia-secreto`. Los hallazgos de seguridad necesitan GitLab Ultimate. |
+| Música | La app de Spotify, o YouTube Music instalada desde music.youtube.com con Chrome. |
+| Router, en Puertos | Tus comandos para leer y cambiar el reenvío de puertos de tu router, en `puertos.reenvio` de `config.json` ([cómo](#configjson)). |
+| Servicios, en Sistema | Tus comandos de estado, encender y apagar, en `servicios` de `config.json` ([cómo](#configjson)). |
+
+TermIA no trae IA propia: lo de Claude usa el Claude Code que tú instalas, con tu cuenta y tu plan.
 
 ## Instalar
 
@@ -404,7 +439,10 @@ Lo que depende de tus herramientas personales (servicios propios, reenvío de pu
 
 ## Desarrollo
 
+Para compilar TermIA desde el código necesitas **Node.js 22.12** o más nuevo y las **herramientas de línea de comandos de Xcode** (`xcode-select --install`): `npm install` compila node-pty para Electron con clang y Python 3, y `npm run build` compila el adaptador de música. Para publicar, además, la CLI de GitHub ([`gh`](https://cli.github.com/)).
+
 ```sh
+npm install               # las dependencias, con node-pty compilado para Electron
 npm run dev               # la app con recarga en caliente
 npm run typecheck
 npm test                  # pruebas unitarias
@@ -429,3 +467,5 @@ Electron + TypeScript + React + [xterm.js](https://xtermjs.org/) + [node-pty](ht
 ## Licencia
 
 [MIT](LICENSE). El software de terceros que va dentro de la app, con sus licencias, está en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+TermIA es un proyecto independiente, sin relación con Anthropic, GitLab, Spotify ni Google. Claude, Claude Code, GitLab, Spotify y YouTube Music son marcas de sus dueños.

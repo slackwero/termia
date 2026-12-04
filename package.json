@@ -2,7 +2,7 @@
   "name": "termia",
   "productName": "TermIA",
   "version": "1.0.2",
-  "description": "Una terminal para macOS con Claude Code integrado.",
+  "description": "Una terminal para macOS que junta tu trabajo de dev en una ventana: consolas, editor, git, Claude Code, GitLab y tu música.",
   "private": true,
   "license": "MIT",
   "type": "commonjs",
