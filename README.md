@@ -11,17 +11,17 @@
 Consolas, editor, git, Claude Code, GitLab y tu música, juntos en una ventana para macOS.<br>
 Hecha para que dejes de saltar entre apps. Gratis y de código abierto.
 
-[![macOS 13+ con Apple Silicon](https://img.shields.io/badge/macOS_13%2B-Apple_Silicon-0b0d10?style=flat-square&logo=apple&logoColor=white&labelColor=353c46)](#requisitos)
-[![Última versión](https://img.shields.io/github/v/release/slackwero/termia?style=flat-square&label=versi%C3%B3n&color=0b0d10&labelColor=353c46)](https://github.com/slackwero/termia/releases/latest)
-[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-0b0d10?style=flat-square&labelColor=353c46)](LICENSE)
-[![Claude Code](https://img.shields.io/badge/Claude_Code-0b0d10?style=flat-square&logo=claude&logoColor=white)](#explicar-con-claude-code)
-[![GitLab](https://img.shields.io/badge/GitLab-0b0d10?style=flat-square&logo=gitlab&logoColor=white)](#gitlab)
-[![Spotify](https://img.shields.io/badge/Spotify-0b0d10?style=flat-square&logo=spotify&logoColor=white)](#música)
-[![YouTube Music](https://img.shields.io/badge/YouTube_Music-0b0d10?style=flat-square&logo=youtubemusic&logoColor=white)](#música)
+[![macOS 13+ con Apple Silicon](https://img.shields.io/badge/macOS_13%2B-Apple_Silicon-1a1e24?style=flat-square&logo=apple&logoColor=white&labelColor=353c46)](#requisitos)
+[![Última versión](https://img.shields.io/github/v/release/slackwero/termia?style=flat-square&label=versi%C3%B3n&color=1a1e24&labelColor=353c46)](https://github.com/slackwero/termia/releases/latest)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-1a1e24?style=flat-square&labelColor=353c46)](LICENSE)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-1a1e24?style=flat-square&logo=claude&logoColor=white)](#explicar-con-claude-code)
+[![GitLab](https://img.shields.io/badge/GitLab-1a1e24?style=flat-square&logo=gitlab&logoColor=white)](#gitlab)
+[![Spotify](https://img.shields.io/badge/Spotify-1a1e24?style=flat-square&logo=spotify&logoColor=white)](#música)
+[![YouTube Music](https://img.shields.io/badge/YouTube_Music-1a1e24?style=flat-square&logo=youtubemusic&logoColor=white)](#música)
 
-[![Página: slackwero.github.io/termia](https://img.shields.io/badge/P%C3%A1gina-slackwero.github.io%2Ftermia-0b0d10?style=for-the-badge&labelColor=353c46)](https://slackwero.github.io/termia/)
-[![Descargar el .dmg o el .zip](https://img.shields.io/badge/Descargar-.dmg_%C2%B7_.zip-0b0d10?style=for-the-badge&logo=github&logoColor=white&labelColor=353c46)](https://github.com/slackwero/termia/releases/latest)
-[![Instalar con un comando](https://img.shields.io/badge/Instalar-un_comando-4fd1c5?style=for-the-badge&logo=gnubash&logoColor=white&labelColor=353c46)](#instalar)
+[![Página: slackwero.github.io/termia](https://img.shields.io/badge/P%C3%A1gina-slackwero.github.io%2Ftermia-1a1e24?style=for-the-badge&labelColor=353c46)](https://slackwero.github.io/termia/)
+[![Descargar el .dmg o el .zip](https://img.shields.io/badge/Descargar-.dmg_%C2%B7_.zip-1a1e24?style=for-the-badge&logo=github&logoColor=white&labelColor=353c46)](https://github.com/slackwero/termia/releases/latest)
+[![Instalar con un comando](https://img.shields.io/badge/Instalar-un_comando-5fd9cd?style=for-the-badge&logo=gnubash&logoColor=white&labelColor=353c46)](#instalar)
 
 [Qué trae](#qué-trae) · [Requisitos](#requisitos) · [Instalar](#instalar) · [Consolas](#consolas-y-pestañas) · [Claude Code](#explicar-con-claude-code) · [GitLab](#gitlab) · [Música](#música) · [Configuración](#configuración) · [Privacidad](#privacidad-y-seguridad)
 
