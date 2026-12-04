@@ -28,3 +28,6 @@ playwright-report/
 # Red de seguridad: un historial de zsh nunca se publica
 .zsh_history
 release-*/
+
+# Configuración local de la herramienta de diseño
+.impeccable/
