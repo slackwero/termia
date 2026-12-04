@@ -17,7 +17,7 @@ La sección pasa a responder lo que hoy el usuario le pregunta a Claude: qué es
 ## Decisiones del usuario
 
 - **Alternativa A: «Lo que se mueve en tus consolas».** Se descartaron un monitor de pipelines sin relación con las consolas (B), un tablero de promociones `dev → intg → master` (C, quizá más adelante como otra sección) y la bandeja de To-Dos de GitLab (D).
-- **Sumarle los puntos 1 a 4 tomados de la extensión oficial de GitLab para VS Code** (GitLab Workflow), que se revisó el 2026-12-03:
+- **Sumarle los puntos 1 a 4** de la lista de funciones que se le propuso:
   1. el pipeline y el MR de la rama en la barra de estado;
   2. los jobs del pipeline, con los pipelines hijos desplegables y el log de cada job en una pestaña;
   3. un aviso cuando termina un pipeline;
@@ -27,7 +27,7 @@ La sección pasa a responder lo que hoy el usuario le pregunta a Claude: qué es
   - la automática como base, con los proyectos que Claude tocó en esa consola;
   - la manual para corregirla: seguir otro repo, o dejar de seguir uno.
 
-De la extensión de VS Code no se copia su regla de «la rama actual»: allí el pipeline solo aparece si la rama tiene un MR, y un solo proyecto por ventana. TermIA sigue los MRs y pipelines **del repo** y en **todas** las consolas a la vez.
+No se limita a «la rama actual», donde el pipeline solo aparece si la rama tiene un MR, ni a un solo proyecto por ventana: TermIA sigue los MRs y pipelines **del repo** y en **todas** las consolas a la vez.
 
 ## Qué se ve
 

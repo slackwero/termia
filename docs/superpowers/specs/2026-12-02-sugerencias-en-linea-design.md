@@ -4,7 +4,7 @@ Diseño del 2026-12-02. Las decisiones del usuario se marcan como tales. El rest
 
 ## Para qué
 
-El usuario quiere en TermIA las sugerencias que conoce de Warp. Mientras escribe, aparece en texto tenue lo más probable para completar la línea, y Tab lo acepta. Las sugerencias aprenden de dos cosas:
+El usuario quiere sugerencias en línea en TermIA. Mientras escribe, aparece en texto tenue lo más probable para completar la línea, y Tab lo acepta. Las sugerencias aprenden de dos cosas:
 - del historial: escribe `ls` y le propone `ls -la`;
 - de lo que acaba de hacer: después de `mkdir carpeta1`, el prompt vacío le ofrece `cd carpeta1`.
 
@@ -29,7 +29,7 @@ Hoy TermIA no sugiere nada. Tab completa como siempre en zsh (`expand-or-complet
 
 - **Aceptar:**
   - **Tab** acepta la sugerencia completa cuando hay una a la vista (decisión del usuario). Si no hay ninguna, Tab completa como siempre.
-  - **→ y Fin** también la aceptan si el cursor está al final de la línea. Con el cursor en otro lugar, se mueven como siempre (propuesta de Claude: es como en Warp).
+  - **→ y Fin** también la aceptan si el cursor está al final de la línea. Con el cursor en otro lugar, se mueven como siempre (propuesta de Claude).
   - Aceptar solo pone el texto en la línea. **Nunca la ejecuta.** El usuario la corre con Enter.
 - **Enter corre solo lo escrito.** El texto tenue desaparece de la pantalla antes de correr el comando: no queda en la salida ni en el historial.
 - **No hay sugerencia:**
@@ -126,7 +126,7 @@ Valen cuando el historial no tiene un par aprendido para el comando recién hech
 **Cómo se construye (decisión del usuario: la 1):**
 1. **Todo dentro de zsh, con un widget propio (elegido).** El texto tenue se dibuja con `POSTDISPLAY` y `region_highlight`, y el motor vive en la misma integración. No hay latencia ni piezas que se comuniquen entre sí.
 2. **zsh-autosuggestions (MIT) con estrategias propias.** Lo de mientras se escribe está muy probado, pero ese plugin nunca sugiere con el prompt vacío, que es el caso principal (`mkdir` → `cd`).
-3. **Motor en TermIA y texto tenue dibujado por la terminal,** como VS Code. Tiene datos limpios por consola y por carpeta, pero dibujar sobre xterm en la posición del cursor, sincronizado con lo que edita zsh, es frágil y mucho más trabajo.
+3. **Motor en TermIA y texto tenue dibujado por la terminal.** Tiene datos limpios por consola y por carpeta, pero dibujar sobre xterm en la posición del cursor, sincronizado con lo que edita zsh, es frágil y mucho más trabajo.
 
 ## Pruebas
 
@@ -154,7 +154,7 @@ Valen cuando el historial no tiene un par aprendido para el comando recién hech
 - Preferir los comandos de la carpeta actual. Queda para después, si el usuario lo extraña.
 - Sugerencias con inteligencia artificial.
 - Aceptar una sola palabra de la sugerencia.
-- Un menú de opciones, como el de completado de Warp.
+- Un menú para elegir entre varias sugerencias.
 - Sugerencias dentro de Claude Code, en ssh o en una zsh abierta desde la consola, que usan su propia configuración.
 - Cambiar cómo recorre el historial la flecha ↑.
 

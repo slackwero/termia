@@ -126,7 +126,7 @@ Los aprobó todos el usuario. Los valores por omisión son el comportamiento de 
 
 ## Enfoques
 
-- **Una pestaña de Configuración (elegido por el usuario).** Es como VS Code y encaja con las pestañas de consolas y editores. Los cambios se ven en vivo en la misma ventana.
+- **Una pestaña de Configuración (elegido por el usuario).** Encaja con las pestañas de consolas y editores. Los cambios se ven en vivo en la misma ventana.
 - **Una ventana aparte, como Ajustes de macOS.** Se descartó porque tapa la ventana mientras se ajusta.
 - **Seguir con `config.json` a mano.** Se descartó porque el usuario quiere interruptores, no editar JSON. `config.json` sigue igual para lo que ya tiene.
 

@@ -1,10 +1,10 @@
 # Consolas, Historial y colores (diseño corto)
 
-Fecha: 2026-11-23. Ajustes pedidos tras usar TermIA en el trabajo diario, con capturas comparando con Warp.
+Fecha: 2026-11-23. Ajustes pedidos tras usar TermIA en el trabajo diario, con capturas.
 
 ## Por qué
 
-El usuario quiere que la barra lateral se parezca más a las pestañas verticales de Warp: cerrar y manejar una consola desde la lista, sin ir a la tira de pestañas. Además, dos proyectos sin relación salían con el mismo color y no se distinguían.
+El usuario quiere cerrar y manejar una consola desde la lista de la barra lateral, sin ir a la tira de pestañas. Además, dos proyectos sin relación salían con el mismo color y no se distinguían.
 
 ## Qué cambia
 
@@ -20,10 +20,10 @@ El usuario quiere que la barra lateral se parezca más a las pestañas verticale
 
 ## Enfoques considerados
 
-- **Color por consola** (como Warp, sin guardarse): descartado porque el color identifica al proyecto en la tira, el agrupado de Consolas y Historial.
+- **Color por consola** (sin guardarse): descartado porque el color identifica al proyecto en la tira, el agrupado de Consolas y Historial.
 - **Color por proyecto guardado** (elegido): un mapa ruta → color en la carpeta de datos, además del color de cada favorita.
 - **Colores sin choques:** se descartó cambiar solo el hash (con 8 colores, cualquier hash choca); se asigna entre los proyectos abiertos.
 
 ## Fuera de alcance
 
-Grupos de pestañas, compartir sesión y guardar configuraciones del menú de Warp.
+Grupos de pestañas, compartir sesión y guardar configuraciones de pestañas.

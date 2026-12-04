@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** acercar la barra lateral a las pestañas verticales de Warp (cerrar y manejar una consola desde la lista), renombrar Rutas y Consolas abiertas, y que dos proyectos abiertos nunca compartan color.
+**Goal:** cerrar y manejar una consola desde la lista de la barra lateral, renombrar Rutas y Consolas abiertas, y que dos proyectos abiertos nunca compartan color.
 
 **Architecture:** todo vive en la interfaz (React + store propio en `src/renderer/src/state/store.ts`), salvo el color guardado por proyecto, que se suma al `RoutesStore` del proceso principal como un tercer JSON. La asignación de colores es una función pura en `src/shared/palette.ts` que el store aplica en cada `setState`.
 

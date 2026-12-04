@@ -16,7 +16,7 @@ Un dolor concreto lo guía: **el usuario abre muchas terminales y después no sa
 
 1. **Consolas reales en pestañas**, con la shell del usuario y una compatibilidad igual a la de Terminal.app.
 2. **Pestañas que se identifican solas:** un nombre automático `proyecto · actividad` y un color estable por proyecto.
-3. **Barra de actividad y barra lateral** al estilo VS Code, con una vista que funciona: **Rutas** (favoritas y recientes).
+3. **Barra de actividad y barra lateral,** con una vista que funciona: **Rutas** (favoritas y recientes).
 4. **Límites de uso de Claude** en la barra superior, con la antigüedad del dato.
 5. **Integración de shell:** marcas OSC 133 (inicio y fin de cada comando, con su código de salida), OSC 7 (carpeta actual) y la línea de comando que se está ejecutando.
 6. **Entorno correcto al abrir desde el Dock:** el PATH y el idioma de la shell son los mismos que en una terminal normal.
@@ -121,7 +121,7 @@ xterm.js pinta una grilla de caracteres, así que encerrar la salida de cada com
 
 ### Barra de actividad y barra lateral
 
-- **Barra de actividad** de 48 px con seis íconos: Consolas, Rutas, Merge requests, Sesiones de Claude, Puertos y Sistema. En el prototipo 1 solo funciona Rutas. Los demás aparecen deshabilitados, con el texto "más adelante" al pasar el mouse. Hacer clic en el ícono activo oculta la barra lateral, como en VS Code.
+- **Barra de actividad** de 48 px con seis íconos: Consolas, Rutas, Merge requests, Sesiones de Claude, Puertos y Sistema. En el prototipo 1 solo funciona Rutas. Los demás aparecen deshabilitados, con el texto "más adelante" al pasar el mouse. Hacer clic en el ícono activo oculta la barra lateral.
 - **Barra lateral** de 280 px.
 - **Vista Rutas:**
   - **Favoritas:** rutas fijadas por el usuario. Se agregan con clic derecho en una reciente, «Agregar a Favoritas» (la vista se llama Historial desde el 2026-11-23 y ya no tiene el botón "+"). Cada una muestra su cuadrito de color, su nombre y la ruta abreviada con `~`. Con clic derecho: abrir en esta consola, elegir color, renombrar y quitar.

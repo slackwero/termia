@@ -92,7 +92,7 @@ Los programas se lanzan con ese PATH y sin las variables `ELECTRON_*`, `TERMIA_*
 
 ### La barra de actividad
 
-Cada ícono abre su vista en la barra lateral. Un clic en el ícono de la vista abierta oculta la barra, igual que en VS Code. Quedan seis vistas: Consolas, Rutas, Merge requests, Sesiones de Claude Code, Puertos y Sistema.
+Cada ícono abre su vista en la barra lateral. Un clic en el ícono de la vista abierta oculta la barra. Quedan seis vistas: Consolas, Rutas, Merge requests, Sesiones de Claude Code, Puertos y Sistema.
 
 ## 1. La rama y el estado de git
 
